@@ -16,6 +16,7 @@ const entityTypes = [
     'folder',
     'reminder',
     'location_reminder',
+    'template',
 ] as const
 
 const ArgsSchema = {
@@ -75,6 +76,8 @@ async function nameDeletion(
             const task = await client.getTask((await client.getLocationReminder(id)).itemId)
             return `the location reminder on the task "${quote(task.content)}"`
         }
+        case 'template':
+            return `the template "${(await client.getTemplate(id)).name}"`
     }
 }
 
@@ -127,13 +130,16 @@ async function deleteEntity(client: TodoistApi, type: EntityType, id: string): P
         case 'location_reminder':
             await client.deleteLocationReminder(id)
             return
+        case 'template':
+            await client.deleteTemplate(id)
+            return
     }
 }
 
 const deleteObject = {
     name: ToolNames.DELETE_OBJECT,
     description:
-        'Delete a project, section, task, comment, label, filter, folder, reminder, or location_reminder by its ID. Projects can be deleted whether active or archived; note a workspace project must be archived before it can be deleted, while personal projects can be deleted regardless. Deleting a folder keeps its projects, moving them to the top level of the workspace.',
+        'Delete a project, section, task, comment, label, filter, folder, reminder, location_reminder, or saved template by its ID. Gallery templates cannot be deleted. Projects can be deleted whether active or archived; note a workspace project must be archived before it can be deleted, while personal projects can be deleted regardless. Deleting a folder keeps its projects, moving them to the top level of the workspace.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
