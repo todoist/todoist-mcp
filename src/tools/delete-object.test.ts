@@ -24,6 +24,7 @@ const mockTodoistApi = {
     getComment: vi.fn(),
     getLabel: vi.fn(),
     getFolder: vi.fn(),
+    getTemplate: vi.fn(),
     getReminder: vi.fn(),
     getLocationReminder: vi.fn(),
     sync: vi.fn(),
@@ -36,6 +37,7 @@ const mockTodoistApi = {
     deleteLocationReminder: vi.fn(),
     deleteFilter: vi.fn(),
     deleteFolder: vi.fn(),
+    deleteTemplate: vi.fn(),
     getWorkspaces: vi.fn(),
     getWorkspaceActiveProjects: vi.fn(),
 } as unknown as Mocked<TodoistApi>
@@ -323,6 +325,36 @@ describe(`${DELETE_OBJECT} tool`, () => {
         })
     })
 
+    describe('deleting templates', () => {
+        it('should delete a saved template by ID', async () => {
+            mockTodoistApi.deleteTemplate.mockResolvedValue(true)
+
+            const result = await deleteObject.execute(
+                { type: 'template', id: 'UT_28Rc62VC22j439VcPJMw9xgWx2' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.deleteTemplate).toHaveBeenCalledWith(
+                'UT_28Rc62VC22j439VcPJMw9xgWx2',
+            )
+            expect(result.textContent).toBe('Deleted template: id=UT_28Rc62VC22j439VcPJMw9xgWx2')
+            expect(result.structuredContent).toEqual({
+                deletedEntity: { type: 'template', id: 'UT_28Rc62VC22j439VcPJMw9xgWx2' },
+                success: true,
+            })
+        })
+
+        it('should propagate template deletion errors', async () => {
+            mockTodoistApi.deleteTemplate.mockRejectedValue(
+                new Error('API Error: Template not found'),
+            )
+
+            await expect(
+                deleteObject.execute({ type: 'template', id: 'UT_missing' }, mockTodoistApi),
+            ).rejects.toThrow('API Error: Template not found')
+        })
+    })
+
     describe('deleting reminders', () => {
         it('should delete a time-based reminder by ID', async () => {
             mockTodoistApi.deleteReminder.mockResolvedValue(true)
@@ -560,6 +592,12 @@ describe(`${DELETE_OBJECT} tool`, () => {
                 message:
                     'Delete the location reminder on the task "Pay rent"? This can\'t be undone.',
             },
+            {
+                type: 'template' as const,
+                setUp: () =>
+                    mockTodoistApi.getTemplate.mockResolvedValue({ name: 'Onboarding' } as never),
+                message: 'Delete the template "Onboarding"? This can\'t be undone.',
+            },
         ])('should name the $type it would delete', async ({ type, setUp, message }) => {
             setUp()
             const request = createMockToolRequest('asking')
@@ -653,6 +691,13 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     },
                     deleteCall: () => mockTodoistApi.deleteLocationReminder,
                     message: "Delete the location reminder (id=x1)? This can't be undone.",
+                },
+                {
+                    type: 'template' as const,
+                    setUp: () =>
+                        mockTodoistApi.getTemplate.mockRejectedValue(new Error('Bad Gateway')),
+                    deleteCall: () => mockTodoistApi.deleteTemplate,
+                    message: "Delete the template (id=x1)? This can't be undone.",
                 },
             ])(
                 'should name the $type by its ID, then delete it once the user confirms',
