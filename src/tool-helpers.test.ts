@@ -490,6 +490,13 @@ End of description.`)
             ['ab*ba', 'abba', true],
             ['a*', 'a', true],
             ['*', '', true],
+            // A middle part must end before the suffix starts.
+            ['*ab*b', 'xab', false],
+            ['*a*b', 'ab', true],
+            // Case-insensitive as a /iu regex is: σ, ς and Σ are one letter.
+            ['*σ', 'ΟΣ', true],
+            ['ος*', 'ΟΣ ΝΕΟΣ', true],
+            ['σ', 'ΟΣ', true],
         ])('matches %j against %j as %s', (query, name, expected) => {
             expect(matchesWildcardQuery(name, query)).toBe(expected)
         })

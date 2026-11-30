@@ -318,10 +318,13 @@ export type WildcardMatcher = { test(name: string): boolean }
  * substring; otherwise the whole name must match.
  *
  * Matching never backtracks: the literal parts between wildcards are found in
- * order, each at its first place after the one before. A regular expression with
- * a `.*` per wildcard instead tries every way of splitting the name between them,
- * which grows exponentially with the number of wildcards and blocks the server
- * on a query such as `*a*a*a…b`.
+ * order, each at its first place after the one before. A single regular
+ * expression with a `.*` per wildcard instead tries every way of splitting the
+ * name between them, which grows exponentially with the number of wildcards and
+ * blocks the server on a query such as `*a*a*a…b`. Each part is still matched by
+ * a case-insensitive Unicode regular expression of its literal text alone, so
+ * letters compare as they would under `/iu` (`σ`, `ς` and `Σ` are one letter),
+ * which lower-casing both sides would not give.
  *
  * Compile once and reuse the result when filtering many names (e.g. archived
  * projects), rather than calling {@link matchesWildcardQuery} per item.
@@ -343,37 +346,40 @@ export function compileWildcardQuery(query: string): WildcardMatcher {
             parts[parts.length - 1] += char
         }
     }
-    const lowerParts = parts.map((part) => part.toLowerCase())
+    const literal = (part: string, flags: string, suffix = '') =>
+        new RegExp(part.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&') + suffix, flags)
 
-    if (lowerParts.length === 1) {
+    if (parts.length === 1) {
         // No wildcard → substring match.
-        const needle = lowerParts[0] as string
-        return { test: (name) => name.toLowerCase().includes(needle) }
+        const substring = literal(parts[0] as string, 'iu')
+        return { test: (name) => substring.test(name) }
     }
-    // Wildcard → the whole name must match.
-    return { test: (name) => matchesWildcardParts(name.toLowerCase(), lowerParts) }
-}
 
-/**
- * Whether `name` is the first part, then the middle parts in order with anything
- * between them, then the last part. Takes at least two parts, all lower-cased.
- */
-function matchesWildcardParts(name: string, parts: string[]): boolean {
-    const first = parts[0] as string
-    const last = parts[parts.length - 1] as string
-    const end = name.length - last.length
-    if (end < first.length || !name.startsWith(first) || !name.endsWith(last)) {
-        return false
+    // Wildcard → the whole name must match: the first part at the start, the last
+    // at the end, and the middle parts in order between them.
+    const first = literal(parts[0] as string, 'iuy')
+    const last = literal(parts[parts.length - 1] as string, 'iu', '$')
+    const middles = parts.slice(1, -1).map((part) => literal(part, 'iug'))
+    return {
+        test(name) {
+            first.lastIndex = 0
+            const head = first.exec(name)
+            const tail = last.exec(name)
+            if (!head || !tail || tail.index < head[0].length) {
+                return false
+            }
+            let position = head[0].length
+            for (const middle of middles) {
+                middle.lastIndex = position
+                const found = middle.exec(name)
+                if (!found || found.index + found[0].length > tail.index) {
+                    return false
+                }
+                position = found.index + found[0].length
+            }
+            return true
+        },
     }
-    let position = first.length
-    for (const middle of parts.slice(1, -1)) {
-        const index = name.indexOf(middle, position)
-        if (index === -1 || index + middle.length > end) {
-            return false
-        }
-        position = index + middle.length
-    }
-    return true
 }
 
 /**
