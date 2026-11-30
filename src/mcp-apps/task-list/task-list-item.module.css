@@ -7,7 +7,7 @@
 .taskContent {
     font-size: 14px;
     line-height: 21px;
-    color: #202020;
+    color: var(--product-library-display-primary-idle-tint);
 }
 
 .taskContent a,

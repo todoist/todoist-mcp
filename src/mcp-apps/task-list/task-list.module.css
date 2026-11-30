@@ -4,7 +4,7 @@
     padding: 24px;
     display: flex;
     flex-direction: column;
-    background-color: #ffffff;
+    background-color: var(--product-library-background-base-primary);
     gap: 16px;
 }
 
@@ -22,7 +22,7 @@
     font-size: 26px;
     line-height: 35px;
     font-weight: 700;
-    color: #202020;
+    color: var(--product-library-display-primary-idle-tint);
 }
 
 .taskList {
@@ -55,7 +55,7 @@
     font-family: inherit;
     font-size: 13px;
     font-weight: 500;
-    color: #202020;
+    color: var(--product-library-display-primary-idle-tint);
     text-decoration: none;
 
     cursor: pointer;
@@ -66,7 +66,7 @@
 
 .openInTodoistButton:hover {
     background-color: var(--product-library-display-accent-primary-fill);
-    color: #fff;
+    color: var(--product-library-display-accent-primary-on-idle-fill-tint);
 }
 
 .openInTodoistButton svg {
@@ -75,13 +75,13 @@
 
 .error {
     font-size: 14px;
-    color: #b42318;
+    color: var(--product-library-actionable-destructive-idle-tint);
     min-height: 100%;
     padding: 24px;
-    background-color: #ffffff;
+    background-color: var(--product-library-background-base-primary);
 }
 
 .paginationError {
     font-size: 14px;
-    color: #b42318;
+    color: var(--product-library-actionable-destructive-idle-tint);
 }

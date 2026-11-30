@@ -10,6 +10,28 @@
     --product-library-priorities-p4-primary-idle-fill: #999999;
     --product-library-display-accent-primary-fill: #dc4c3e;
     --product-library-display-accent-secondary-fill: #fde7d8;
+    --product-library-display-accent-primary-on-idle-fill-tint: #ffffff;
+    --product-library-display-primary-idle-tint: #202020;
+    --product-library-background-base-primary: #ffffff;
+    --product-library-actionable-destructive-idle-tint: #dc4c3e;
+}
+
+/* Values from Todoist's dark theme (td-dark). `useHostStyles` sets `data-theme` from the host. */
+:root[data-theme='dark'] {
+    --product-library-priorities-p1-primary-idle-tint: #ff7066;
+    --product-library-priorities-p1-primary-idle-fill: #ff7066;
+    --product-library-priorities-p2-primary-idle-tint: #ff9a13;
+    --product-library-priorities-p2-primary-idle-fill: #ff9a13;
+    --product-library-priorities-p3-primary-idle-tint: #5297ff;
+    --product-library-priorities-p3-primary-idle-fill: #5297ff;
+    --product-library-priorities-p4-primary-idle-tint: #a9a9a9;
+    --product-library-priorities-p4-primary-idle-fill: #a9a9a9;
+    --product-library-display-accent-primary-fill: #de4c4a;
+    --product-library-display-accent-secondary-fill: #6f2625;
+    --product-library-display-accent-primary-on-idle-fill-tint: #ffffff;
+    --product-library-display-primary-idle-tint: #ffffff;
+    --product-library-background-base-primary: #1f1f1f;
+    --product-library-actionable-destructive-idle-tint: #e06155;
 }
 
 html,
@@ -27,6 +49,7 @@ body,
 
 body {
     font-family: -apple-system, BlinkMacSystemFont, 'SF Pro', 'Helvetica Neue', sans-serif;
-    background-color: #f0f0f0;
+    background-color: var(--product-library-background-base-primary);
+    color: var(--product-library-display-primary-idle-tint);
     -webkit-font-smoothing: antialiased;
 }

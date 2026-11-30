@@ -4,7 +4,7 @@
     gap: 16px;
     align-items: center;
     justify-content: center;
-    background: white;
+    background: var(--product-library-background-base-primary);
     padding: 16px;
     border-radius: 16px;
     height: 360px;
@@ -17,5 +17,5 @@
 .emtptyText {
     font-size: 14px;
     line-height: 21px;
-    color: #202020;
+    color: var(--product-library-display-primary-idle-tint);
 }
