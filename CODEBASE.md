@@ -53,7 +53,7 @@ src/
 ├─ filter-helpers.ts          # appendToQuery, buildResponsibleUserQueryFilter, resolveResponsibleUser
 ├─ tool-execution-error.ts    # formatToolExecutionError (actionable API-error formatting, incl. known error_tag hints like MAX_ITEMS_LIMIT_REACHED) + formatBatchItemError (single-line per-item failure summaries — use in batch tools instead of error.message)
 ├─ prompts/                   # MCP prompts (productivity-analysis)
-├─ skills/                    # Skills served over MCP (`io.modelcontextprotocol/skills`): one module per skill holding its SKILL.md as a string; skills.ts lists them in `registeredSkills` and serves them through the SDK's SkillsExtension
+├─ skills/                    # Skills served over MCP (`io.modelcontextprotocol/skills`): one module per skill holding its SKILL.md as a string; skills.ts lists them in `registeredSkills` and serves them through `@todoist/mcp-core/skills`
 ├─ middleware/                # require-trusted-host (Host/Origin allowlist, DNS-rebinding protection), require-valid-todoist-token (HTTP auth)
 ├─ mcp-apps/                  # React UI widgets (task list). Built separately. Ignore unless task mentions widgets.
 ├─ tools/                     # 40+ tool definitions. One file = one tool. Each <tool>.test.ts sits alongside its tool; snapshots in tools/__snapshots__/. See catalog.

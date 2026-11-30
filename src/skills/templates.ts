@@ -1,6 +1,6 @@
-import type { TodoistSkill } from './todoist-skill.js'
+import type { McpSkill } from '@todoist/mcp-core/skills'
 
-export const templates: TodoistSkill = {
+export const templates: McpSkill = {
     name: 'templates',
     files: {
         'SKILL.md': `---

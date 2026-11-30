@@ -1,6 +1,6 @@
-import type { TodoistSkill } from './todoist-skill.js'
+import type { McpSkill } from '@todoist/mcp-core/skills'
 
-export const filterQueries: TodoistSkill = {
+export const filterQueries: McpSkill = {
     name: 'filter-queries',
     files: {
         'SKILL.md': `---
