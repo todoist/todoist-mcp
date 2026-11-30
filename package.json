@@ -106,7 +106,7 @@
         "rimraf": "6.1.4",
         "semantic-release": "25.0.9",
         "snarkdown": "2.0.0",
-        "tsx": "4.22.4",
+        "tsx": "4.23.15",
         "typescript": "6.0.3",
         "vite": "7.3.7",
         "vite-plugin-dts": "4.5.4",
