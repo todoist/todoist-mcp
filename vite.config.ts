@@ -56,6 +56,7 @@ export default defineConfig({
                 '@modelcontextprotocol/server',
                 '@todoist/mcp-core',
                 '@todoist/mcp-core/host',
+                '@todoist/mcp-core/skills',
                 '@todoist/sdk',
                 'date-fns',
                 'dotenv',
