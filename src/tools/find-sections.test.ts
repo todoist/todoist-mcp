@@ -20,6 +20,34 @@ describe(`${FIND_SECTIONS} tool`, () => {
     })
 
     describe('listing all sections in a project', () => {
+        it('lists the sections on every page, not only the first', async () => {
+            mockTodoistApi.getSections
+                .mockResolvedValueOnce({
+                    results: [createMockSection({ id: 'page-1-section', name: 'To Do' })],
+                    nextCursor: 'page-2',
+                })
+                .mockResolvedValueOnce({
+                    results: [createMockSection({ id: 'page-2-section', name: 'Done' })],
+                    nextCursor: null,
+                })
+
+            const result = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getSections).toHaveBeenNthCalledWith(2, {
+                projectId: TEST_IDS.PROJECT_TEST,
+                cursor: 'page-2',
+                limit: 200,
+            })
+            expect(result.structuredContent.sections.map((section) => section.id)).toEqual([
+                'page-1-section',
+                'page-2-section',
+            ])
+            expect(result.structuredContent.totalCount).toBe(2)
+        })
+
         it('should list all sections when no search parameter is provided', async () => {
             const mockSections: Section[] = [
                 createMockSection({
@@ -59,6 +87,8 @@ describe(`${FIND_SECTIONS} tool`, () => {
 
             expect(mockTodoistApi.getSections).toHaveBeenCalledWith({
                 projectId: TEST_IDS.PROJECT_TEST,
+                cursor: null,
+                limit: 200,
             })
 
             const { textContent } = result
@@ -97,6 +127,8 @@ describe(`${FIND_SECTIONS} tool`, () => {
 
             expect(mockTodoistApi.getSections).toHaveBeenCalledWith({
                 projectId: 'empty-project-id',
+                cursor: null,
+                limit: 200,
             })
 
             const { textContent } = result
@@ -297,6 +329,8 @@ describe(`${FIND_SECTIONS} tool`, () => {
             // Verify getSections was called with resolved inbox project ID
             expect(mockTodoistApi.getSections).toHaveBeenCalledWith({
                 projectId: TEST_IDS.PROJECT_INBOX,
+                cursor: null,
+                limit: 200,
             })
 
             // Verify result contains the sections

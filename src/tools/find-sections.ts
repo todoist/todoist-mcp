@@ -4,6 +4,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import {
     compileWildcardQuery,
     fetchAllArchivedSections,
+    fetchAllSections,
     resolveInboxProjectId,
     searchAllSections,
 } from '../tool-helpers.js'
@@ -107,9 +108,7 @@ async function findActiveSections(
         // When searching, fetch ALL matching sections (server-side search)
         return searchAllSections(client, searchText, projectId)
     }
-    // Normal single-page fetch when not searching
-    const response = await client.getSections({ projectId })
-    return response.results
+    return fetchAllSections(client, projectId)
 }
 
 function toFoundSection(section: Section): FoundSection {

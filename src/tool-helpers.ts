@@ -307,6 +307,15 @@ export async function fetchAllArchivedProjects(client: TodoistApi): Promise<Proj
     })
 }
 
+/** Fetches every active section of a project, across every page. */
+export async function fetchAllSections(client: TodoistApi, projectId: string): Promise<Section[]> {
+    return fetchAllPages({
+        apiMethod: client.getSections.bind(client),
+        args: { projectId },
+        limit: ApiLimits.SECTIONS_MAX,
+    })
+}
+
 /**
  * Fetches every archived section of a project, most recently archived first.
  *
