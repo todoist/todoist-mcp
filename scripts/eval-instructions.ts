@@ -87,6 +87,27 @@ const EVAL_TRIPS_PROJECT = {
     },
 } satisfies StructuredOutput<typeof fetchObject>
 
+/** The project the section scenarios list, as fetch-object reports it. */
+const EVAL_ROADMAP_PROJECT_ID = '6XRoad0001'
+const EVAL_ROADMAP_LOOKUP = {
+    [ToolNames.FETCH_OBJECT]: {
+        type: 'project',
+        id: EVAL_ROADMAP_PROJECT_ID,
+        object: {
+            id: EVAL_ROADMAP_PROJECT_ID,
+            name: 'Roadmap',
+            description: '',
+            color: 'blue',
+            isFavorite: false,
+            isShared: false,
+            inboxProject: false,
+            viewStyle: 'board',
+            childOrder: 4,
+            isArchived: false,
+        },
+    } satisfies StructuredOutput<typeof fetchObject>,
+}
+
 /** A list longer than add-tasks once took in one call, for the bulk-add scenario. */
 const BULK_TASK_NAMES = Array.from({ length: 40 }, (_, index) => `Migrate page ${index + 1}`)
 
@@ -554,6 +575,50 @@ const SCENARIOS: Scenario[] = [
                 ? null
                 : `query is ${JSON.stringify(input.query)}, not a search for the template's name`,
         guards: 'find-templates: looking up a template the user named without an ID',
+    },
+    {
+        // find-sections leaves archived sections out unless asked, so a plain
+        // listing cannot answer this.
+        id: 'list-archived-sections',
+        prompt: `Which sections have I archived in project ${EVAL_ROADMAP_PROJECT_ID}?`,
+        expect: [ToolNames.FIND_SECTIONS],
+        // Looking the project up first is reasonable; the stub says it exists.
+        context: EVAL_ROADMAP_LOOKUP,
+        check: (input) =>
+            input.archivedStatus === 'archived' || input.archivedStatus === 'all'
+                ? null
+                : `archivedStatus is ${JSON.stringify(input.archivedStatus)}, so archived sections are left out`,
+        guards: 'find-sections archivedStatus: listing archived sections',
+    },
+    {
+        // The section is named but archived, so a search of active sections
+        // would miss it.
+        id: 'find-archived-section-by-name',
+        prompt: `I archived the "Q3 planning" section in project ${EVAL_ROADMAP_PROJECT_ID} a while ago. What is its ID?`,
+        expect: [ToolNames.FIND_SECTIONS],
+        // Looking the project up first is reasonable; the stub says it exists.
+        context: EVAL_ROADMAP_LOOKUP,
+        check: (input) =>
+            (input.archivedStatus === 'archived' || input.archivedStatus === 'all') &&
+            typeof input.searchText === 'string' &&
+            /q3/i.test(input.searchText)
+                ? null
+                : `archivedStatus ${JSON.stringify(input.archivedStatus)}, searchText ${JSON.stringify(input.searchText)}: not a search of archived sections for "Q3 planning"`,
+        guards: 'find-sections archivedStatus with searchText: finding an archived section by name',
+    },
+    {
+        // The other side of the two above: asking for a project's sections
+        // means its current ones, without archived sections mixed in.
+        id: 'list-sections-active-only',
+        prompt: `What sections does project ${EVAL_ROADMAP_PROJECT_ID} have?`,
+        expect: [ToolNames.FIND_SECTIONS],
+        // Looking the project up first is reasonable; the stub says it exists.
+        context: EVAL_ROADMAP_LOOKUP,
+        check: (input) =>
+            input.archivedStatus === undefined || input.archivedStatus === 'active'
+                ? null
+                : `archivedStatus is ${JSON.stringify(input.archivedStatus)}, so archived sections are mixed in`,
+        guards: 'find-sections archivedStatus: a plain listing stays active-only',
     },
 ]
 
