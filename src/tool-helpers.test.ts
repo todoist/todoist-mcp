@@ -475,12 +475,36 @@ End of description.`)
             expect(matchesWildcardQuery('aXb', 'a\\\\*b')).toBe(false)
         })
 
-        it('compiles a reusable case-insensitive RegExp', () => {
-            const regex = compileWildcardQuery('work*')
-            expect(regex).toBeInstanceOf(RegExp)
-            expect(regex.flags).toContain('i')
-            expect(regex.test('Work Archive')).toBe(true)
-            expect(regex.test('Old work notes')).toBe(false)
+        it('compiles a reusable case-insensitive matcher', () => {
+            const matcher = compileWildcardQuery('work*')
+            expect(matcher.test('Work Archive')).toBe(true)
+            expect(matcher.test('Old work notes')).toBe(false)
+            expect(matcher.test('WORK plan')).toBe(true)
+        })
+
+        it.each([
+            ['*ab', 'abab', true],
+            ['*a*b*', 'xaxbx', true],
+            ['*b*a*', 'xaxbx', false],
+            ['ab*ba', 'aba', false],
+            ['ab*ba', 'abba', true],
+            ['a*', 'a', true],
+            ['*', '', true],
+        ])('matches %j against %j as %s', (query, name, expected) => {
+            expect(matchesWildcardQuery(name, query)).toBe(expected)
+        })
+
+        it('matches many wildcards against a long name without backtracking', () => {
+            // A backtracking regex tries every way to split the name between the
+            // wildcards before failing, which grows exponentially with their number.
+            const matcher = compileWildcardQuery(`${'*a'.repeat(12)}b`)
+
+            const start = performance.now()
+            const matched = matcher.test('a'.repeat(30))
+            const elapsed = performance.now() - start
+
+            expect(matched).toBe(false)
+            expect(elapsed).toBeLessThan(100)
         })
     })
 

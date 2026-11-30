@@ -307,38 +307,73 @@ export async function fetchAllArchivedProjects(client: TodoistApi): Promise<Proj
     })
 }
 
+/** A compiled search query, from {@link compileWildcardQuery}. */
+export type WildcardMatcher = { test(name: string): boolean }
+
 /**
- * Compiles a search query into a case-insensitive RegExp using the same wildcard
+ * Compiles a search query into a case-insensitive matcher using the same wildcard
  * semantics as server-side search (see {@link toWildcardQuery}): `*` matches any
  * sequence, `\*` is a literal asterisk, and every other character (backslashes
  * included) is matched literally. A query without an unescaped `*` matches as a
  * substring; otherwise the whole name must match.
  *
+ * Matching never backtracks: the literal parts between wildcards are found in
+ * order, each at its first place after the one before. A regular expression with
+ * a `.*` per wildcard instead tries every way of splitting the name between them,
+ * which grows exponentially with the number of wildcards and blocks the server
+ * on a query such as `*a*a*a…b`.
+ *
  * Compile once and reuse the result when filtering many names (e.g. archived
  * projects), rather than calling {@link matchesWildcardQuery} per item.
  */
-export function compileWildcardQuery(query: string): RegExp {
-    const escapeRegex = (char: string) => char.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')
-    // Unescaped wildcard = `*` preceded by an even number of backslashes
-    const hasWildcard = /(?<!\\)(?:\\\\)*\*/.test(query)
+export function compileWildcardQuery(query: string): WildcardMatcher {
+    // The literal parts of the query, split at each unescaped `*`.
+    const parts = ['']
     const chars = [...query]
-    let pattern = ''
     for (let i = 0; i < chars.length; i++) {
         const char = chars[i] as string
-        if (char === '\\' && chars[i + 1] === '\\') {
-            pattern += '\\\\' // escaped backslash → literal backslash
-            i++
-        } else if (char === '\\' && chars[i + 1] === '*') {
-            pattern += '\\*' // escaped asterisk → literal asterisk
+        const next = chars[i + 1]
+        if (char === '\\' && (next === '\\' || next === '*')) {
+            // `\\` is a literal backslash, `\*` a literal asterisk.
+            parts[parts.length - 1] += next
             i++
         } else if (char === '*') {
-            pattern += '.*' // wildcard
+            parts.push('')
         } else {
-            pattern += escapeRegex(char)
+            parts[parts.length - 1] += char
         }
     }
-    // No wildcard → substring (unanchored) match; wildcard → match the whole name.
-    return new RegExp(hasWildcard ? `^${pattern}$` : pattern, 'iu')
+    const lowerParts = parts.map((part) => part.toLowerCase())
+
+    if (lowerParts.length === 1) {
+        // No wildcard → substring match.
+        const needle = lowerParts[0] as string
+        return { test: (name) => name.toLowerCase().includes(needle) }
+    }
+    // Wildcard → the whole name must match.
+    return { test: (name) => matchesWildcardParts(name.toLowerCase(), lowerParts) }
+}
+
+/**
+ * Whether `name` is the first part, then the middle parts in order with anything
+ * between them, then the last part. Takes at least two parts, all lower-cased.
+ */
+function matchesWildcardParts(name: string, parts: string[]): boolean {
+    const first = parts[0] as string
+    const last = parts[parts.length - 1] as string
+    const end = name.length - last.length
+    if (end < first.length || !name.startsWith(first) || !name.endsWith(last)) {
+        return false
+    }
+    let position = first.length
+    for (const middle of parts.slice(1, -1)) {
+        const index = name.indexOf(middle, position)
+        if (index === -1 || index + middle.length > end) {
+            return false
+        }
+        position = index + middle.length
+    }
+    return true
 }
 
 /**
