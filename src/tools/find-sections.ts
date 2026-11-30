@@ -132,19 +132,16 @@ function generateTextContent({
     if (searchText) {
         zeroReasonHints.push('Try broader search terms')
         zeroReasonHints.push('Check spelling')
-        if (archivedStatus === 'active') {
-            zeroReasonHints.push("Use archivedStatus: 'all' to include archived sections")
-        }
         zeroReasonHints.push('Remove searchText to see all sections')
     } else if (archivedStatus === 'archived') {
         zeroReasonHints.push('No archived sections in this project')
         zeroReasonHints.push("Use archivedStatus: 'all' to also see active sections")
     } else {
         zeroReasonHints.push('Project has no sections yet')
-        if (archivedStatus === 'active') {
-            zeroReasonHints.push("Use archivedStatus: 'all' to include archived sections")
-        }
         zeroReasonHints.push(`Use ${ADD_SECTIONS} to create sections`)
+    }
+    if (archivedStatus === 'active') {
+        zeroReasonHints.push("Use archivedStatus: 'all' to include archived sections")
     }
 
     // Data-driven next steps based on results
