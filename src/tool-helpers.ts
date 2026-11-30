@@ -307,6 +307,24 @@ export async function fetchAllArchivedProjects(client: TodoistApi): Promise<Proj
     })
 }
 
+/**
+ * Fetches every archived section of a project, most recently archived first.
+ *
+ * Like archived projects, archived sections have no server-side search, so
+ * callers that filter by name should filter client-side with
+ * {@link compileWildcardQuery}.
+ */
+export async function fetchAllArchivedSections(
+    client: TodoistApi,
+    projectId: string,
+): Promise<Section[]> {
+    return fetchAllPages({
+        apiMethod: client.getArchivedSections.bind(client),
+        args: { projectId },
+        limit: ApiLimits.SECTIONS_MAX,
+    })
+}
+
 /** A compiled search query, from {@link compileWildcardQuery}. */
 export type WildcardMatcher = { test(name: string): boolean }
 

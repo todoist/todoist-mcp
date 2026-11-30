@@ -8,6 +8,7 @@ import { findSections } from './find-sections.js'
 const mockTodoistApi = {
     getSections: vi.fn(),
     searchSections: vi.fn(),
+    getArchivedSections: vi.fn(),
     getUser: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
@@ -313,14 +314,182 @@ describe(`${FIND_SECTIONS} tool`, () => {
                     name: 'Inbox Section 1',
                     sectionOrder: 1,
                     description: undefined,
+                    isArchived: false,
                 },
                 {
                     id: TEST_IDS.SECTION_2,
                     name: 'Inbox Section 2',
                     sectionOrder: 2,
                     description: undefined,
+                    isArchived: false,
                 },
             ])
+        })
+    })
+
+    describe('archived sections', () => {
+        const archivedQ2 = createMockSection({
+            id: 'archived-q2',
+            projectId: TEST_IDS.PROJECT_TEST,
+            name: 'Q2 planning',
+            isArchived: true,
+            archivedAt: new Date('2026-08-01T12:00:00Z'),
+        })
+        const archivedQ3 = createMockSection({
+            id: 'archived-q3',
+            projectId: TEST_IDS.PROJECT_TEST,
+            name: 'Q3 planning',
+            sectionOrder: 2,
+            isArchived: true,
+            archivedAt: new Date('2026-11-02T12:00:00Z'),
+        })
+        const activeDoing = createMockSection({
+            id: TEST_IDS.SECTION_1,
+            projectId: TEST_IDS.PROJECT_TEST,
+            name: 'Doing',
+        })
+
+        function archivedPage(sections: Section[], nextCursor: string | null = null) {
+            return { results: sections, nextCursor, total: sections.length, completedInfo: [] }
+        }
+
+        it("lists every page of a project's archived sections when archivedStatus is 'archived'", async () => {
+            mockTodoistApi.getArchivedSections
+                .mockResolvedValueOnce(archivedPage([archivedQ3], 'page-2'))
+                .mockResolvedValueOnce(archivedPage([archivedQ2]))
+
+            const result = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, archivedStatus: 'archived' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getArchivedSections).toHaveBeenNthCalledWith(1, {
+                projectId: TEST_IDS.PROJECT_TEST,
+                cursor: null,
+                limit: 200,
+            })
+            expect(mockTodoistApi.getArchivedSections).toHaveBeenNthCalledWith(2, {
+                projectId: TEST_IDS.PROJECT_TEST,
+                cursor: 'page-2',
+                limit: 200,
+            })
+            expect(mockTodoistApi.getSections).not.toHaveBeenCalled()
+            expect(result.structuredContent.sections).toEqual([
+                {
+                    id: 'archived-q3',
+                    name: 'Q3 planning',
+                    sectionOrder: 2,
+                    description: undefined,
+                    isArchived: true,
+                },
+                {
+                    id: 'archived-q2',
+                    name: 'Q2 planning',
+                    sectionOrder: 1,
+                    description: undefined,
+                    isArchived: true,
+                },
+            ])
+            expect(result.textContent).toContain(
+                `Archived sections in project ${TEST_IDS.PROJECT_TEST}`,
+            )
+            expect(result.textContent).toContain('Q3 planning • Archived • id=archived-q3')
+        })
+
+        it('matches archived sections against searchText by name, with wildcards', async () => {
+            mockTodoistApi.getArchivedSections.mockResolvedValue(
+                archivedPage([archivedQ2, archivedQ3]),
+            )
+
+            const substring = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, archivedStatus: 'archived', searchText: 'q3' },
+                mockTodoistApi,
+            )
+            const wildcard = await findSections.execute(
+                {
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    archivedStatus: 'archived',
+                    searchText: '*2 plan*',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.searchSections).not.toHaveBeenCalled()
+            expect(substring.structuredContent.sections.map((s) => s.id)).toEqual(['archived-q3'])
+            expect(wildcard.structuredContent.sections.map((s) => s.id)).toEqual(['archived-q2'])
+        })
+
+        it("returns active and archived sections, each marked, when archivedStatus is 'all'", async () => {
+            mockTodoistApi.searchSections.mockResolvedValue({
+                results: [activeDoing],
+                nextCursor: null,
+            })
+            mockTodoistApi.getArchivedSections.mockResolvedValue(
+                archivedPage([archivedQ2, archivedQ3]),
+            )
+
+            const result = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, archivedStatus: 'all', searchText: 'in' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.searchSections).toHaveBeenCalledWith(
+                expect.objectContaining({ projectId: TEST_IDS.PROJECT_TEST }),
+            )
+            expect(
+                result.structuredContent.sections.map(({ id, isArchived }) => ({ id, isArchived })),
+            ).toEqual([
+                { id: TEST_IDS.SECTION_1, isArchived: false },
+                { id: 'archived-q2', isArchived: true },
+                { id: 'archived-q3', isArchived: true },
+            ])
+            expect(result.textContent).toContain('Doing • id=')
+            expect(result.textContent).toContain('Q2 planning • Archived • id=archived-q2')
+        })
+
+        it('leaves archived sections out by default', async () => {
+            mockTodoistApi.getSections.mockResolvedValue({
+                results: [activeDoing],
+                nextCursor: null,
+            })
+
+            const result = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getArchivedSections).not.toHaveBeenCalled()
+            expect(result.structuredContent.sections).toEqual([
+                expect.objectContaining({ id: TEST_IDS.SECTION_1, isArchived: false }),
+            ])
+        })
+
+        it('says when a project has no archived sections', async () => {
+            mockTodoistApi.getArchivedSections.mockResolvedValue(archivedPage([]))
+
+            const result = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, archivedStatus: 'archived' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.sections).toEqual([])
+            expect(result.textContent).toContain('No archived sections in this project')
+            expect(result.textContent).toContain(
+                "Use archivedStatus: 'all' to also see active sections",
+            )
+        })
+
+        it('suggests archived sections when a search of active ones finds nothing', async () => {
+            mockTodoistApi.searchSections.mockResolvedValue({ results: [], nextCursor: null })
+
+            const result = await findSections.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, searchText: 'Q3' },
+                mockTodoistApi,
+            )
+
+            expect(result.textContent).toContain(
+                "Use archivedStatus: 'all' to include archived sections",
+            )
         })
     })
 
