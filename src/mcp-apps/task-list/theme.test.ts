@@ -10,7 +10,14 @@ const widgetDir = join(process.cwd(), 'src/mcp-apps/task-list')
 const stylesheets = readdirSync(widgetDir).filter((file) => file.endsWith('.css'))
 
 const DARK_TOKENS_SELECTOR = ":root[data-theme='dark']"
-const COLOUR_LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?)\(|\b(?:white|black)\b/i
+const COLOUR_LITERAL =
+    /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix)\(/i
+// Custom properties count as colour properties: `.priority4` sets `--fill` for the checkbox.
+const COLOUR_PROPERTY =
+    /^(?:--[\w-]+|color|background(?:-color)?|fill|stroke|border(?:-(?:top|right|bottom|left))?(?:-color)?|outline(?:-color)?|box-shadow|text-decoration(?:-color)?|caret-color|accent-color)$/i
+// What a colour property may hold besides `var(...)`, so a named colour such as `red` is caught.
+const NON_COLOUR_WORD =
+    /^(?:none|transparent|inherit|initial|unset|currentcolor|solid|dashed|dotted|-?\d*\.?\d+(?:px|em|rem|%)?)$/i
 
 type Block = { file: string; selector: string; declarations: string[] }
 
@@ -36,11 +43,42 @@ function isDarkTokenBlock(block: Block) {
     return block.file === 'styles.css' && block.selector === DARK_TOKENS_SELECTOR
 }
 
+function splitDeclaration(declaration: string) {
+    const separator = declaration.indexOf(':')
+    return {
+        property: declaration.slice(0, separator).trim(),
+        value: declaration.slice(separator + 1).trim(),
+    }
+}
+
+function hasColourLiteral(declaration: string) {
+    if (COLOUR_LITERAL.test(declaration)) {
+        return true
+    }
+
+    const { property, value } = splitDeclaration(declaration)
+    if (!COLOUR_PROPERTY.test(property)) {
+        return false
+    }
+
+    return value
+        .replace(/var\([^)]*\)/g, ' ')
+        .split(/[\s,]+/)
+        .filter(Boolean)
+        .some((word) => !NON_COLOUR_WORD.test(word))
+}
+
+function tokens(block: Block | undefined) {
+    return new Map(
+        (block?.declarations ?? [])
+            .map(splitDeclaration)
+            .filter(({ property }) => property.startsWith('--'))
+            .map(({ property, value }) => [property, value]),
+    )
+}
+
 function tokenNames(block: Block | undefined) {
-    return (block?.declarations ?? [])
-        .map((declaration) => declaration.split(':')[0]?.trim() ?? '')
-        .filter((name) => name.startsWith('--'))
-        .sort()
+    return [...tokens(block).keys()].sort()
 }
 
 describe('task-list widget theme', () => {
@@ -49,7 +87,7 @@ describe('task-list widget theme', () => {
             .filter((block) => !isLightTokenBlock(block) && !isDarkTokenBlock(block))
             .flatMap((block) =>
                 block.declarations
-                    .filter((declaration) => COLOUR_LITERAL.test(declaration))
+                    .filter(hasColourLiteral)
                     .map((declaration) => `${block.file} ${block.selector} { ${declaration} }`),
             )
 
@@ -62,6 +100,17 @@ describe('task-list widget theme', () => {
 
         expect(lightTokens.length).toBeGreaterThan(0)
         expect(darkTokens).toEqual(lightTokens)
+    })
+
+    it.each([
+        '--product-library-background-base-primary',
+        '--product-library-display-primary-idle-tint',
+    ])('gives %s a different value in the dark theme', (token) => {
+        const light = tokens(blocks.find(isLightTokenBlock)).get(token)
+        const dark = tokens(blocks.find(isDarkTokenBlock)).get(token)
+
+        expect(light).toBeDefined()
+        expect(dark).not.toBe(light)
     })
 
     it('only references tokens that are defined', () => {
