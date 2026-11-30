@@ -74,7 +74,7 @@ A tool that writes a list of items settles each item on its own and returns the 
 
 - Declare `request?` optional, so the tool can still be called with two arguments.
 - Run every check that can refuse the call before `confirm`, and write nothing before it: the tool runs from the top again once the user answers.
-- Pass `message` as a function when naming the object costs a lookup; it is built only when the question is asked.
+- Pass `message` as a function when naming the object costs a lookup; it is built only when the question is asked. Run each lookup through the context's `lookUp`, with a small fixed `subject` (`'project'`, `'template'`), so a failure is reported and the question names the object by its ID instead. Pass `fatal` for an error that means the write cannot succeed either, such as `ProjectAccessError`.
 - On `declined`, return a normal result that writes nothing and tells the model not to try again.
 
 ### Input schemas: cap every array, type every branch

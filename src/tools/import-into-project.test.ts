@@ -1,5 +1,6 @@
+import { createMockToolRequest } from '@todoist/mcp-core/testing'
 import type { TodoistApi } from '@todoist/sdk'
-import { afterEach, type Mocked, vi } from 'vitest'
+import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
 import { formatToolExecutionError } from '../tool-execution-error.js'
 import { executeWithRetry } from '../utils/retry.js'
@@ -9,7 +10,6 @@ import {
     createMockSection,
     createMockTask,
     createMockTemplate,
-    createMockToolRequest,
     getAdvertisedPattern,
     mockUnjoinedWorkspaceProject,
     TEST_IDS,
@@ -372,14 +372,6 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
         // The names only make the question clearer: a lookup that fails for any reason but a
         // missing project must not stop an import the user may well confirm.
         describe('when a name cannot be read', () => {
-            let consoleError: ReturnType<typeof vi.spyOn>
-            beforeEach(() => {
-                consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-            })
-            afterEach(() => {
-                consoleError.mockRestore()
-            })
-
             it('should name the template by its ID when its details cannot be read', async () => {
                 mockTodoistApi.getTemplate.mockRejectedValue(new Error('not found'))
                 const request = createMockToolRequest('asking')
@@ -393,10 +385,13 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
                 expect(request.questions[0]?.message).toBe(
                     'Import the template "product-launch" into the project "Q3 Plan"? Its sections, tasks and comments are added to what\'s already there. This can\'t be undone.',
                 )
-                expect(consoleError).toHaveBeenCalledWith(
-                    'import-into-project: could not look up the template to name it',
-                    { id: 'product-launch', error: expect.stringContaining('not found') },
-                )
+                expect(request.lookupFailures).toEqual([
+                    {
+                        key: 'import',
+                        subject: 'template',
+                        error: expect.objectContaining({ message: 'not found' }),
+                    },
+                ])
             })
 
             it('should name the project by its ID when it cannot be read, then import once the user confirms', async () => {
@@ -420,10 +415,13 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
                         message: `Import the template "Launch plan" into the project (id=${TEST_IDS.PROJECT_TEST})? Its sections, tasks and comments are added to what's already there. This can't be undone.`,
                     },
                 ])
-                expect(consoleError).toHaveBeenCalledWith(
-                    'import-into-project: could not look up the project to name it',
-                    { id: TEST_IDS.PROJECT_TEST, error: expect.stringContaining('HTTP 502') },
-                )
+                expect(request.lookupFailures).toEqual([
+                    {
+                        key: 'import',
+                        subject: 'project',
+                        error: expect.objectContaining({ httpStatusCode: 502 }),
+                    },
+                ])
                 expect(mockTodoistApi.importTemplateFromId).not.toHaveBeenCalled()
 
                 mockTodoistApi.importTemplateFromId.mockResolvedValue(createImportResponse())
@@ -461,6 +459,7 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
 
             expect(formatToolExecutionError(error)).toBe(expected)
             expect(request.questions).toEqual([])
+            expect(request.lookupFailures).toEqual([])
         })
 
         it('should ask before importing CSV content', async () => {

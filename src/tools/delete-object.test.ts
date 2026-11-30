@@ -1,5 +1,6 @@
+import { createMockToolRequest } from '@todoist/mcp-core/testing'
 import type { TodoistApi } from '@todoist/sdk'
-import { afterEach, beforeEach, describe, expect, it, type Mocked, vi } from 'vitest'
+import { beforeEach, describe, expect, it, type Mocked, vi } from 'vitest'
 import { formatToolExecutionError } from '../tool-execution-error.js'
 import { filterResolver } from '../utils/filter-resolver.js'
 import {
@@ -9,7 +10,6 @@ import {
     createMockProject,
     createMockSection,
     createMockTask,
-    createMockToolRequest,
     createMockWorkspaceProject,
     mockUnjoinedWorkspaceProject,
 } from '../utils/test-helpers.js'
@@ -570,11 +570,10 @@ describe(`${DELETE_OBJECT} tool`, () => {
         })
 
         // A filter named like the ID is not the one being deleted.
-        it('should name a filter it cannot find by its ID, without logging a failure', async () => {
+        it('should name a filter it cannot find by its ID, without reporting a failure', async () => {
             mockTodoistApi.sync.mockResolvedValue({
                 filters: [createMockFilter({ id: 'f1', name: 'gone-filter' })],
             } as never)
-            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
             const request = createMockToolRequest('asking')
 
             await deleteObject.execute(
@@ -589,20 +588,11 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     message: "Delete the filter (id=gone-filter)? This can't be undone.",
                 },
             ])
-            expect(consoleError).not.toHaveBeenCalled()
-            consoleError.mockRestore()
+            expect(request.lookupFailures).toEqual([])
         })
 
         // The name only makes the question clearer: a lookup that fails must not stop a delete.
         describe('when the lookup behind the name fails', () => {
-            let consoleError: ReturnType<typeof vi.spyOn>
-            beforeEach(() => {
-                consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-            })
-            afterEach(() => {
-                consoleError.mockRestore()
-            })
-
             it.each([
                 {
                     type: 'section' as const,
@@ -673,10 +663,13 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     await deleteObject.execute({ type, id: 'x1' }, mockTodoistApi, request)
 
                     expect(request.questions).toEqual([{ key: 'delete', message }])
-                    expect(consoleError).toHaveBeenCalledWith(
-                        `delete-object: could not look up the ${type} to name it`,
-                        { id: 'x1', error: expect.stringContaining('Bad Gateway') },
-                    )
+                    expect(request.lookupFailures).toEqual([
+                        {
+                            key: 'delete',
+                            subject: type,
+                            error: expect.objectContaining({ message: 'Bad Gateway' }),
+                        },
+                    ])
                     expect(deleteCall()).not.toHaveBeenCalled()
 
                     deleteCall().mockResolvedValue(true)

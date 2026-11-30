@@ -1,7 +1,7 @@
+import type { QuestionContext } from '@todoist/mcp-core'
 import { isWorkspaceProject, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { logFailedLookup } from '../tool-execution-error.js'
 import { getProjectOrExplain } from '../tool-helpers.js'
 import { filterResolver } from '../utils/filter-resolver.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -80,17 +80,16 @@ async function nameDeletion(
 
 /**
  * The question put to the user before a delete, naming what would go. The name only makes the
- * question clearer, so a lookup that fails is logged and the question names the item by its ID
+ * question clearer, so a lookup that fails is reported and the question names the item by its ID
  * instead of stopping a delete the user may well confirm.
  */
 async function describeDeletion(
     client: TodoistApi,
     type: Exclude<EntityType, 'project'>,
     id: string,
+    { lookUp }: QuestionContext,
 ): Promise<string> {
-    const named = await nameDeletion(client, type, id).catch(
-        logFailedLookup(ToolNames.DELETE_OBJECT, type, id),
-    )
+    const named = await lookUp(type, () => nameDeletion(client, type, id))
     const subject = named ?? `the ${type.replace('_', ' ')} (id=${id})`
     const outcome =
         type === 'folder'
@@ -139,7 +138,7 @@ const deleteObject = {
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
     async execute(args, client, request?) {
-        let message: string | (() => Promise<string>)
+        let message: string | ((context: QuestionContext) => Promise<string>)
         if (args.type === 'project') {
             // Checked before asking: there is no point confirming a delete the API will refuse.
             const project = await getProjectOrExplain(client, args.id)
@@ -151,7 +150,7 @@ const deleteObject = {
             message = `Delete the project "${project.name}" and everything in it? ${CANNOT_UNDO}`
         } else {
             const type = args.type
-            message = () => describeDeletion(client, type, args.id)
+            message = (context) => describeDeletion(client, type, args.id, context)
         }
 
         const confirmation = (await request?.confirm({ key: 'delete', message })) ?? {

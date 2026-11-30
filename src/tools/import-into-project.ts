@@ -1,7 +1,8 @@
+import type { QuestionContext } from '@todoist/mcp-core'
 import type { ImportTemplateResponse, TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ErrorWithContext, logFailedLookup, ProjectAccessError } from '../tool-execution-error.js'
+import { ErrorWithContext, ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, mapComment, mapTask } from '../tool-helpers.js'
 import {
     CommentSchema,
@@ -96,40 +97,33 @@ function generateTextContent({
 
 /**
  * The question put to the user before an import, naming the template and the project. The names
- * only make the question clearer, so a lookup that fails is logged and the question names the
+ * only make the question clearer, so a lookup that fails is reported and the question names the
  * item by its ID instead. A project the user cannot reach still fails here, before asking: the
  * import would fail on it anyway, and `getProjectOrExplain` says why.
  */
 async function describeImport(
     client: TodoistApi,
     { projectId, templateId, locale }: { projectId: string; templateId?: string; locale?: string },
+    { lookUp }: QuestionContext,
 ): Promise<string> {
-    const [projectName, templateName] = await Promise.all([
-        getProjectOrExplain(client, projectId).then(
-            (project) => project.name,
-            (error: unknown) => {
-                if (error instanceof ProjectAccessError) throw error
-                return logFailedLookup(ToolNames.IMPORT_INTO_PROJECT, 'project', projectId)(error)
-            },
-        ),
+    const [project, template] = await Promise.all([
+        lookUp('project', () => getProjectOrExplain(client, projectId), {
+            fatal: (error) => error instanceof ProjectAccessError,
+        }),
         templateId
-            ? client
-                  .getTemplate(extractTemplateId(templateId), locale ? { locale } : undefined)
-                  .then(
-                      (template) => template.name,
-                      logFailedLookup(
-                          ToolNames.IMPORT_INTO_PROJECT,
-                          'template',
-                          extractTemplateId(templateId),
-                      ),
-                  )
+            ? lookUp('template', () =>
+                  client.getTemplate(
+                      extractTemplateId(templateId),
+                      locale ? { locale } : undefined,
+                  ),
+              )
             : undefined,
     ])
     const source = templateId
-        ? `the template "${templateName ?? extractTemplateId(templateId)}"`
+        ? `the template "${template?.name ?? extractTemplateId(templateId)}"`
         : 'the CSV'
-    const project = projectName ? `the project "${projectName}"` : `the project (id=${projectId})`
-    return `Import ${source} into ${project}? Its sections, tasks and comments are added to what's already there. This can't be undone.`
+    const target = project ? `the project "${project.name}"` : `the project (id=${projectId})`
+    return `Import ${source} into ${target}? Its sections, tasks and comments are added to what's already there. This can't be undone.`
 }
 
 const importIntoProject = {
@@ -148,7 +142,8 @@ const importIntoProject = {
 
         const confirmation = (await request?.confirm({
             key: 'import',
-            message: () => describeImport(client, { projectId, templateId, locale }),
+            message: (context) =>
+                describeImport(client, { projectId, templateId, locale }, context),
         })) ?? { status: 'unavailable' }
         if (confirmation.status === 'asking') return confirmation.result
         if (confirmation.status === 'declined') {
