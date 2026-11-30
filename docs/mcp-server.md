@@ -34,8 +34,8 @@ This will build the project and run the MCP inspector for manual testing.
 For convenience, we also include a function that initializes an MCP Server with all the tools available:
 
 ```js
-import { getMcpServer } from '@todoist/mcp'
 import { StdioServerTransport } from '@modelcontextprotocol/server/stdio'
+import { getMcpServer } from '@todoist/mcp'
 
 async function main() {
     const server = getMcpServer({ token: process.env.TODOIST_API_KEY })

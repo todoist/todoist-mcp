@@ -121,14 +121,13 @@ const addTasks = {
         })
         const created = await createTasks(client, ready)
 
-        const settled = prepared.map(
-            (outcome, index): PromiseSettledResult<Task> =>
-                outcome.status === 'rejected'
-                    ? outcome
-                    : (created.get(index) ?? {
-                          status: 'rejected',
-                          reason: new Error('Todoist did not report whether this task was created'),
-                      }),
+        const settled = prepared.map((outcome, index): PromiseSettledResult<Task> =>
+            outcome.status === 'rejected'
+                ? outcome
+                : (created.get(index) ?? {
+                      status: 'rejected',
+                      reason: new Error('Todoist did not report whether this task was created'),
+                  }),
         )
         const { succeeded, failures } = partitionSettled(tasks, settled, (task) => task.content)
         const newTasks = succeeded.map(({ value }) => value)
