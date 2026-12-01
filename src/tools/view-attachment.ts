@@ -80,7 +80,8 @@ function getFileNameFromUrl(url: string): string | undefined {
  * `files.todoist.com`, and the CDNs it redirects to. The SDK refuses any other
  * host, but only once the call is running; stating the same allowlist in the
  * schema lets a client see, before calling, that `fileUrl` cannot point the
- * server anywhere else.
+ * server anywhere else. The description repeats the hosts because some clients,
+ * such as Google's Connected Apps ingestion, drop the JSON Schema `pattern`.
  */
 const ATTACHMENT_URL_PATTERN =
     /^https:\/\/(?:files\.todoist\.com|todoist\.b-cdn\.net|d1ysz50cxb9zwl\.cloudfront\.net)\/\S*$/
@@ -92,7 +93,7 @@ const ArgsSchema = {
             error: "Pass the fileUrl from a comment's fileAttachment: an https URL on files.todoist.com, todoist.b-cdn.net or d1ysz50cxb9zwl.cloudfront.net.",
         })
         .describe(
-            "The URL of the attachment file to view. Get this from the fileUrl field in a comment's fileAttachment.",
+            "The fileUrl from a comment's fileAttachment. Allowed hosts (https only): files.todoist.com, todoist.b-cdn.net, d1ysz50cxb9zwl.cloudfront.net.",
         ),
 }
 
