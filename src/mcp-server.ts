@@ -17,48 +17,52 @@ import { CATALOGUE_CACHE_HINT } from './utils/constants.js'
 export const instructions = `
 ## Todoist
 
-Manage Todoist: create, update, complete and search tasks (priorities, dates, durations, assignees, labels); organise projects, sections and folders, personal or in workspaces; comments and attachments, filters, reminders, templates, collaborators, user status, activity, overviews and productivity stats.
+Manage Todoist: tasks (priorities, dates, durations, assignees, labels); projects, sections and folders, personal or in workspaces; comments and attachments, filters, reminders, templates, collaborators, user status, activity, overviews and productivity stats.
 
 **Dates**
 
 - To move a task to a different date or time use **reschedule-tasks**, never **update-tasks**. It also sets duration, for time-blocking. update-tasks replaces the whole due string, so it refuses a dueString on a recurring task unless replaceRecurrence is true.
 - Never send a task's existing projectId, sectionId or parentId back to **update-tasks** — those fields are treated as a move.
 - All dates respect the user's timezone.
-- Todoist apps show no duration of 24 hours or more ("36h", "3d"), though it is stored: only set one when the user explicitly asks for it.
+- Todoist apps hide durations of 24 hours or more ("36h", "3d"): only set one when the user explicitly asks for it.
 
 **Finding things**
 
 - For "what did I complete?", call **user-info** for the asker's user ID, then **find-activity** with objectType="task", eventType="completed", initiatorId, and dateFrom/dateTo. Without initiatorId the answer covers every collaborator. find-activity reports completion events, including each occurrence of a recurring task; **find-completed-tasks** lists completed tasks, which is not the same question.
-- To resolve a person's name or email to a user ID, or to answer "who is X?", use **find-project-collaborators** with just a searchTerm. It covers every shared project you can access plus yourself, so an empty result means they collaborate on none of them — not that they do not exist.
-- Before assigning work to someone, call **find-project-collaborators** again with the target projectId. Resolving an ID only proves they collaborate on *some* project you can see; assignment fails unless they collaborate on that one.
-- To find out whether a task hides subtasks, use **fetch-object** with includeChildren rather than a speculative **find-tasks** call.
+- To resolve a person's name or email to a user ID, or to answer "who is X?", use **find-project-collaborators** with just a searchTerm. It covers every shared project you can access plus yourself, so an empty result means they share none of them, not that they do not exist.
+- Before assigning work, call **find-project-collaborators** again with the target projectId: an ID only proves they share *some* project with you, and assignment needs that one.
+- To check whether a task has subtasks, use **fetch-object** with includeChildren, not a speculative **find-tasks**.
 - Filter tasks by label **name**. Label IDs are only for **delete-object** and **update-labels**. Shared labels can be renamed but not recoloured, reordered or favourited.
 
 **Comments**
 
 - Comments notify only the people **add-comments** is handed. When a comment mentions someone, name them in \`notifyUsers\` — writing "@Ana" in the text notifies nobody. Omit \`notifyUsers\` to notify whoever the Todoist apps would, or pass \`["none"]\` to stay silent.
-- Notification cannot be sent when editing a comment, only when adding one.
+- Editing a comment cannot notify anyone; only adding one can.
 
 **Deleting and archiving**
 
-- **delete-object** removes every object type; there is no per-type delete tool. Reminders use type "reminder", location reminders "location_reminder".
+- **delete-object** removes every object type, "reminder" and "location_reminder" included; there is no per-type delete tool.
 - A workspace project must be archived with **project-management** before it can be deleted. A personal project can be deleted directly.
 
 **Templates**
 
-- Find a template with **find-templates** when the user names one without its ID or URL. Start a new project from one with **add-projects** and its templateId; add one to an existing project with **import-into-project**. Both write immediately and cannot be undone.
-- "Save as template", a template from CSV, and a template from scratch all use **add-template**, which saves a reusable template in the user's Todoist. **export-project** returns a CSV file or download link instead. Edit, move or share a saved template with **update-template**. To change what a template contains (layout, sections, tasks), fetch it with **fetch-object**, then send the edited content back to **update-template**.
+- Use **find-templates** when the user names a template without its ID or URL. Start a project from one with **add-projects** and its templateId, or add one to an existing project with **import-into-project**; both write immediately and cannot be undone.
+- "Save as template", from CSV or from scratch, use **add-template** to save a reusable template; **export-project** returns a CSV instead. Edit, move or share a saved template with **update-template**; to change its layout, sections or tasks, read it with **fetch-object** first, then send the edited content to **update-template**.
 
 **Project health**
 
-- Health data may be stale — check the isStale flag, and call **analyze-project-health** to refresh it before reading again.
+- Health data may be stale: if isStale is true, call **analyze-project-health** to refresh it before reading again.
 
 **Batches**
 
 - Prefer a batch tool over one call per item.
-- Where a batch tool returns per-item \`failures\` alongside successes, one failure does not undo the rest: never retry the whole batch, re-send only the items whose failure reason is fixable.
+- Per-item \`failures\` from a batch tool don't undo the rest: never retry the whole batch, re-send only the failed items whose reason is fixable.
 
 For a productivity review, call **get-productivity-stats**, then find what the user completed as described under "Finding things".
+
+**Other Todoist apps**
+
+- Todoist Automations (workflows on a schedule or trigger, such as a new project, that can ask the user questions; Pro and Business plans) and Comms (team chat) are separate MCP servers on the same Todoist account: https://ai.todoist.net/mcp/automations and https://ai.todoist.net/mcp/comms. Never say one has no MCP support: tell the user they can add it.
 `
 
 /**
