@@ -47,7 +47,7 @@ Manage Todoist: tasks (priorities, dates, durations, assignees, labels); project
 **Templates**
 
 - Use **find-templates** when the user names a template without its ID or URL. Start a project from one with **add-projects** and its templateId, or add one to an existing project with **import-into-project**; both write immediately and cannot be undone.
-- "Save as template", from CSV or from scratch, use **add-template** to save a reusable template; **export-project** returns a CSV instead. Edit, move or share a saved template with **update-template**; to change its layout, sections or tasks, read it with **fetch-object** first, then send the edited content to **update-template**.
+- **add-template** saves a reusable template from a project ("Save as template"), CSV or scratch; **export-project** returns a CSV instead. Edit, move or share a saved template with **update-template**; to change its layout, sections or tasks, read it with **fetch-object** first, then send the edited content to **update-template**.
 
 **Project health**
 
