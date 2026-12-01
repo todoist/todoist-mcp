@@ -18,14 +18,11 @@ const ContentDateSchema = z.object({
     timezone: z.string().optional(),
 })
 
-// The SDK keeps a comment's attachment and the calendar settings as opaque objects. The tools carry
-// them as JSON strings: Google's Connected Apps rejects input schemas with open-ended objects
-// (`additionalProperties`), even on disabled tools.
 const ContentCommentFields = {
     content: z.string(),
     postedUid: z.string().optional(),
     postedAt: z.string().optional(),
-    fileAttachment: z.string().optional().describe('JSON. Send back as received.'),
+    fileAttachment: z.record(z.string(), z.unknown()).optional(),
 }
 
 /**
@@ -71,9 +68,9 @@ const TemplateContentSchema = z.object({
         .max(TemplateContentLimits.ITEMS),
     projectComments: z.array(z.object(ContentCommentFields)).max(TemplateContentLimits.ITEMS),
     projectViewOptionsDefaults: z
-        .array(z.string())
+        .array(z.record(z.string(), z.unknown()))
         .max(TemplateContentLimits.PROJECT_VIEW_OPTIONS)
-        .describe('Calendar settings, each as JSON. Send back as received.'),
+        .describe('Calendar settings. Send back as received.'),
 })
 
 type ToolTemplateContent = z.infer<typeof TemplateContentSchema>
@@ -111,9 +108,7 @@ function toToolTemplateContent(content: TemplateContent): ToolTemplateContent {
             ...toToolComment(comment),
         })),
         projectComments: content.projectComments.map(toToolComment),
-        projectViewOptionsDefaults: content.projectViewOptionsDefaults.map((options) =>
-            JSON.stringify(options),
-        ),
+        projectViewOptionsDefaults: content.projectViewOptionsDefaults,
     }
 }
 
@@ -135,30 +130,8 @@ function toToolComment(comment: TemplateContent['projectComments'][number]) {
         content: comment.content,
         postedUid: comment.postedUid ?? undefined,
         postedAt: comment.postedAt ?? undefined,
-        fileAttachment: comment.fileAttachment ? JSON.stringify(comment.fileAttachment) : undefined,
+        fileAttachment: comment.fileAttachment ?? undefined,
     }
-}
-
-function parseJsonObject(json: string, field: string): Record<string, unknown> {
-    let value: unknown
-    try {
-        value = JSON.parse(json)
-    } catch {
-        value = undefined
-    }
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        throw new Error(
-            `${field} must be the JSON object fetch-object returned, sent back unchanged. Nothing was saved.`,
-        )
-    }
-    return value as Record<string, unknown>
-}
-
-function toSdkComment<T extends { fileAttachment?: string }>(comment: T, field: string) {
-    const { fileAttachment, ...rest } = comment
-    return fileAttachment === undefined
-        ? rest
-        : { ...rest, fileAttachment: parseJsonObject(fileAttachment, field) }
 }
 
 /** Turns the tools' template content back into the SDK's shape. */
@@ -169,15 +142,6 @@ function toSdkTemplateContent(content: ToolTemplateContent): TemplateContent {
             ...task,
             ...(priority ? { priority: convertPriorityToNumber(priority) } : {}),
         })),
-        comments: content.comments.map((comment, index) =>
-            toSdkComment(comment, `comments[${index}].fileAttachment`),
-        ),
-        projectComments: content.projectComments.map((comment, index) =>
-            toSdkComment(comment, `projectComments[${index}].fileAttachment`),
-        ),
-        projectViewOptionsDefaults: content.projectViewOptionsDefaults.map((options, index) =>
-            parseJsonObject(options, `projectViewOptionsDefaults[${index}]`),
-        ),
     }
 }
 
