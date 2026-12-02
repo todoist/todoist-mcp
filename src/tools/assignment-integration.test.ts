@@ -1,5 +1,6 @@
 import type { Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
+import { z } from 'zod'
 import { AmbiguousUserError } from '../tool-execution-error.js'
 import { AssignmentErrorType, assignmentValidator } from '../utils/assignment-validator.js'
 import {
@@ -337,11 +338,10 @@ describe('Assignment Integration Tests', () => {
     })
 
     describe('Bulk Assignment Operations', () => {
+        const outputSchema = z.object(manageAssignments.outputSchema).strict()
+
         beforeEach(() => {
-            mockTodoistApi.getTask
-                .mockResolvedValueOnce({ ...mockTask, id: 'task-1' })
-                .mockResolvedValueOnce({ ...mockTask, id: 'task-2' })
-                .mockResolvedValueOnce({ ...mockTask, id: 'task-3' })
+            mockTodoistApi.getTask.mockImplementation(async (id) => ({ ...mockTask, id }))
         })
 
         it('should perform bulk assignment', async () => {
@@ -369,26 +369,103 @@ describe('Assignment Integration Tests', () => {
             expect(result.textContent).toContain('3 tasks were successfully assigned')
         })
 
-        it('should perform bulk unassignment', async () => {
-            const result = await manageAssignments.execute(
-                {
+        it.each([
+            {
+                dryRun: false,
+                text: '2 tasks were successfully unassigned',
+                updates: [
+                    ['task-1', { assigneeId: null }],
+                    ['task-2', { assigneeId: null }],
+                ],
+            },
+            {
+                dryRun: true,
+                text: '2 tasks would be successfully unassigned',
+                updates: [],
+            },
+        ])(
+            'returns bulk unassignment results with dryRun=$dryRun',
+            async ({ dryRun, text, updates }) => {
+                const result = await manageAssignments.execute(
+                    {
+                        operation: 'unassign',
+                        taskIds: ['task-1', 'task-2'],
+                        dryRun,
+                    },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.updateTask.mock.calls).toEqual(updates)
+                expect(outputSchema.parse(result.structuredContent)).toMatchObject({
                     operation: 'unassign',
-                    taskIds: ['task-1', 'task-2'],
+                    results: [
+                        { taskId: 'task-1', success: true },
+                        { taskId: 'task-2', success: true },
+                    ],
+                    totalRequested: 2,
+                    successful: 2,
+                    failed: 0,
+                    dryRun,
+                })
+                expect(result.textContent).toContain(text)
+            },
+        )
+
+        it.each([
+            {
+                fromAssigneeUser: 'previous-assignee',
+                results: [
+                    {
+                        taskId: 'task-1',
+                        success: true,
+                        originalAssigneeId: 'previous-assignee',
+                        newAssigneeId: 'user-123',
+                    },
+                ],
+                updates: [['task-1', { assigneeId: 'user-123' }]],
+            },
+            { fromAssigneeUser: 'absent-assignee', results: [], updates: [] },
+        ])(
+            'counts all requested tasks when reassigning from $fromAssigneeUser',
+            async ({ fromAssigneeUser, results, updates }) => {
+                mockTodoistApi.getTask
+                    .mockResolvedValueOnce({
+                        ...mockTask,
+                        id: 'task-1',
+                        responsibleUid: 'previous-assignee',
+                    })
+                    .mockResolvedValueOnce({
+                        ...mockTask,
+                        id: 'task-2',
+                        responsibleUid: 'other-assignee',
+                    })
+                vi.mocked(userResolver.resolveUser).mockResolvedValueOnce({
+                    ...mockValidUser,
+                    userId: fromAssigneeUser,
+                })
+
+                const result = await manageAssignments.execute(
+                    {
+                        operation: 'reassign',
+                        taskIds: ['task-1', 'task-2'],
+                        responsibleUser: 'john@example.com',
+                        fromAssigneeUser,
+                        dryRun: false,
+                    },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.updateTask.mock.calls).toEqual(updates)
+                expect(outputSchema.parse(result.structuredContent)).toEqual({
+                    operation: 'reassign',
+                    results,
+                    totalRequested: 2,
+                    successful: results.length,
+                    failed: 0,
                     dryRun: false,
-                },
-                mockTodoistApi,
-            )
-
-            expect(mockTodoistApi.updateTask).toHaveBeenCalledTimes(2)
-            expect(mockTodoistApi.updateTask).toHaveBeenCalledWith('task-1', {
-                assigneeId: null,
-            })
-            expect(mockTodoistApi.updateTask).toHaveBeenCalledWith('task-2', {
-                assigneeId: null,
-            })
-
-            expect(result.textContent).toContain('2 tasks were successfully unassigned')
-        })
+                })
+            },
+        )
 
         it('should handle dry-run mode', async () => {
             // Mock validation for 2 tasks
@@ -413,7 +490,7 @@ describe('Assignment Integration Tests', () => {
             expect(result.textContent).toContain('2 tasks would be successfully assigned')
         })
 
-        it('should handle mixed success and failure results', async () => {
+        it('returns mixed assignment results that match the closed MCP output schema', async () => {
             // Mock validation for 3 tasks - 2 valid, 1 invalid
             const mockAssignmentValidator = vi.mocked(assignmentValidator)
             mockAssignmentValidator.validateBulkAssignment.mockResolvedValueOnce([
@@ -439,6 +516,18 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
+            expect(outputSchema.parse(result.structuredContent)).toEqual({
+                operation: 'assign',
+                results: [
+                    { taskId: 'task-1', success: true, newAssigneeId: 'user-123' },
+                    { taskId: 'task-3', success: true, newAssigneeId: 'user-123' },
+                    { taskId: 'task-2', success: false, error: 'API Error' },
+                ],
+                totalRequested: 3,
+                successful: 2,
+                failed: 1,
+                dryRun: false,
+            })
             expect(result.textContent).toContain('2 tasks were successfully assigned')
             expect(result.textContent).toContain('1 task failed')
             expect(result.textContent).toContain('API Error')

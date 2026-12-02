@@ -15,10 +15,11 @@ const { FIND_TASKS, FIND_PROJECT_COLLABORATORS, UPDATE_TASKS } = ToolNames
 // Maximum tasks per operation to prevent abuse and timeouts
 const MAX_TASKS_PER_OPERATION = BatchLimits.BULK_ACTIONS_PER_OPERATION
 
+const AssignmentOperationSchema = z.enum(['assign', 'unassign', 'reassign'])
+type AssignmentOperation = z.infer<typeof AssignmentOperationSchema>
+
 const ArgsSchema = {
-    operation: z
-        .enum(['assign', 'unassign', 'reassign'])
-        .describe('The assignment operation to perform.'),
+    operation: AssignmentOperationSchema.describe('The assignment operation to perform.'),
     taskIds: z
         .array(z.string())
         .min(1)
@@ -52,6 +53,7 @@ export type OperationResult = {
 }
 
 const OutputSchema = {
+    operation: AssignmentOperationSchema,
     results: z
         .array(
             z.object({
@@ -69,15 +71,14 @@ const OutputSchema = {
             }),
         )
         .describe('Results of the assignment operations.'),
-    summary: z
-        .object({
-            total: z.number().describe('Total number of tasks processed.'),
-            succeeded: z.number().describe('Number of successful operations.'),
-            failed: z.number().describe('Number of failed operations.'),
-            dryRun: z.boolean().describe('Whether this was a dry run.'),
-        })
-        .optional()
-        .describe('Summary of the operation.'),
+    totalRequested: z
+        .number()
+        .int()
+        .nonnegative()
+        .describe('Requested task count, including fromAssigneeUser skips omitted from results.'),
+    successful: z.number().int().nonnegative(),
+    failed: z.number().int().nonnegative(),
+    dryRun: z.boolean(),
 }
 
 const manageAssignments = {
@@ -369,7 +370,7 @@ function generateTextContent({
     results,
     dryRun,
 }: {
-    operation: 'assign' | 'unassign' | 'reassign'
+    operation: AssignmentOperation
     results: OperationResult[]
     dryRun: boolean
 }) {
