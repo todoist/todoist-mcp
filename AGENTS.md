@@ -72,7 +72,7 @@ A tool that writes a list of items settles each item on its own and returns the 
 
 `delete-object` and `import-into-project` can ask the user to confirm before they write, through `request.confirm` from `@todoist/mcp-core` (the third argument of `execute`). A client that can show a form puts the question to the user; one that cannot gets `unavailable`, and the tool acts as it did before.
 
-This is switched off for now: `registerTools` (`src/mcp-helpers.ts`) registers every tool without its `request`, so nothing is asked over MCP. Clients that declare form elicitation don't reliably put the question to the user, and the writes could not go through at all ([#822](https://github.com/todoist/todoist-mcp/issues/822)). The tools keep their confirmation code, so removing `withoutConfirmations` turns it back on. Follow them for a new tool whose write cannot be undone:
+This is switched off for now by `ASK_BEFORE_IRREVERSIBLE_WRITES` in `src/mcp-helpers.ts`: `registerTools` registers every tool without its `request`, so nothing is asked over MCP. Clients that declare form elicitation don't reliably put the question to the user, and the writes could not go through at all ([#822](https://github.com/todoist/todoist-mcp/issues/822)). The tools keep their confirmation code, so setting that constant to `true` turns it back on. Follow them for a new tool whose write cannot be undone:
 
 - Declare `request?` optional, so the tool can still be called with two arguments.
 - Run every check that can refuse the call before `confirm`, and write nothing before it: the tool runs from the top again once the user answers.

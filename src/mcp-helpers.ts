@@ -154,6 +154,18 @@ function exposesUserEmails(toolName: string): boolean {
 }
 
 /**
+ * Whether `delete-object` and `import-into-project` ask the user to confirm over MCP before they
+ * write. Off for now: clients that declare form elicitation don't reliably put the question to the
+ * user. Headless and SDK-hosted Claude Code answers `cancel` at once, other clients never answer,
+ * and an unattended run has nobody to ask, so each of those could not write at all:
+ * https://github.com/todoist/todoist-mcp/issues/822
+ *
+ * Set it to `true` to ask again. The "irreversible writes over MCP" tests in `mcp-server.test.ts`
+ * pin it off, so they change with it.
+ */
+const ASK_BEFORE_IRREVERSIBLE_WRITES: boolean = false
+
+/**
  * Register Todoist tools in an MCP server.
  *
  * Schema caching, annotations, MCP Apps `_meta`, result shaping and turning a thrown error into
@@ -202,19 +214,15 @@ function registerTools({
     })
 
     for (const tool of tools) {
-        register(server, withoutConfirmations(tool))
+        register(server, ASK_BEFORE_IRREVERSIBLE_WRITES ? tool : withoutConfirmations(tool))
     }
 }
 
 const TOOLS_WITHOUT_CONFIRMATIONS = new WeakMap<AnyTodoistTool, AnyTodoistTool>()
 
 /**
- * The tool without the `request` it would ask the user through. Clients that declare form
- * elicitation don't reliably put the question to the user: headless and SDK-hosted Claude Code
- * answers `cancel` at once, other clients never answer, and an unattended run has nobody to ask.
- * Each of those left an irreversible write unable to go through at all. Without a request, the tool
- * settles its question as `unavailable` and writes as it does for a client that cannot ask:
- * https://github.com/todoist/todoist-mcp/issues/822
+ * The tool without the `request` it would ask the user through, so it settles its question as
+ * `unavailable` and writes as it does for a client that cannot ask.
  *
  * Each tool is wrapped once: mcp-core caches a tool's schemas against the tool object, and a server
  * is built for every request, so a fresh wrapper each time would rebuild every schema per request.
