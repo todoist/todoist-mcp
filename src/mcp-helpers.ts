@@ -202,8 +202,30 @@ function registerTools({
     })
 
     for (const tool of tools) {
-        register(server, tool)
+        register(server, withoutConfirmations(tool))
     }
+}
+
+const TOOLS_WITHOUT_CONFIRMATIONS = new WeakMap<AnyTodoistTool, AnyTodoistTool>()
+
+/**
+ * The tool without the `request` it would ask the user through. Clients that declare form
+ * elicitation don't reliably put the question to the user: headless and SDK-hosted Claude Code
+ * answers `cancel` at once, other clients never answer, and an unattended run has nobody to ask.
+ * Each of those left an irreversible write unable to go through at all. Without a request, the tool
+ * settles its question as `unavailable` and writes as it does for a client that cannot ask:
+ * https://github.com/todoist/todoist-mcp/issues/822
+ *
+ * Each tool is wrapped once: mcp-core caches a tool's schemas against the tool object, and a server
+ * is built for every request, so a fresh wrapper each time would rebuild every schema per request.
+ */
+function withoutConfirmations(tool: AnyTodoistTool): AnyTodoistTool {
+    let wrapped = TOOLS_WITHOUT_CONFIRMATIONS.get(tool)
+    if (!wrapped) {
+        wrapped = { ...tool, execute: (args, client) => tool.execute(args, client) }
+        TOOLS_WITHOUT_CONFIRMATIONS.set(tool, wrapped)
+    }
+    return wrapped
 }
 
 export {

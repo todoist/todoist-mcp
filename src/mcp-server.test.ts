@@ -2,7 +2,12 @@ import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getMcpServer } from './mcp-server.js'
-import { createMockTask, createMockUser } from './utils/test-helpers.js'
+import {
+    createMockProject,
+    createMockTask,
+    createMockTemplate,
+    createMockUser,
+} from './utils/test-helpers.js'
 
 // Claude Code cuts server instructions, and the description of any tool it loads upfront, at this
 // many characters, and the model sees only the text before the cut:
@@ -141,78 +146,99 @@ describe('server info', () => {
     })
 })
 
-// A client that can show a form gets asked before a delete, through the same retry, usage tracking
-// and result rewriting every Todoist tool call goes through.
-describe('confirming a delete over MCP', () => {
+// Clients that declare form elicitation don't reliably put the question to the user: headless and
+// SDK-hosted Claude Code answers `cancel` at once, other clients never answer, and an unattended run
+// has nobody to ask. So no tool asks, and a write goes through as it does for a client that cannot
+// ask: https://github.com/todoist/todoist-mcp/issues/822
+describe('irreversible writes over MCP', () => {
     afterEach(() => {
         vi.restoreAllMocks()
     })
 
-    /** Deletes a task over MCP with a client that confirms, declines, or cannot show a form. */
-    async function deleteTaskAnswering(answer: 'confirm' | 'decline' | 'cannot ask') {
-        vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(
-            createMockTask({ content: 'Buy milk' }),
-        )
-        const deleteTask = vi.spyOn(TodoistApi.prototype, 'deleteTask').mockResolvedValue(true)
+    /**
+     * Calls a tool over MCP with a client that cancels every question it is asked, as headless
+     * Claude Code does, or that declares no elicitation at all. Returns the questions it was asked.
+     */
+    async function callAnswering(
+        answer: 'cancel' | 'cannot ask',
+        name: string,
+        args: Record<string, unknown>,
+    ) {
         const questions: string[] = []
-
         const server = getMcpServer({ token: 'test-token' })
         const client = new Client(
             { name: 'mcp-server-test', version: '1.0.0' },
             answer === 'cannot ask' ? {} : { capabilities: { elicitation: {} } },
         )
-        if (answer !== 'cannot ask') {
+        if (answer === 'cancel') {
             client.setRequestHandler('elicitation/create', async (request) => {
                 questions.push(request.params.message)
-                return answer === 'confirm'
-                    ? { action: 'accept', content: { confirm: true } }
-                    : { action: 'decline' }
+                return { action: 'cancel' }
             })
         }
         const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
         await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
         try {
-            const result = await client.callTool({
-                name: 'delete-object',
-                arguments: { type: 'task', id: '8485093748' },
-            })
-            return { questions, deleteTask, structuredContent: result.structuredContent }
+            const result = await client.callTool({ name, arguments: args })
+            return { questions, structuredContent: result.structuredContent }
         } finally {
             await client.close()
             await server.close()
         }
     }
 
-    it('should delete the task once the user confirms', async () => {
-        const { questions, deleteTask, structuredContent } = await deleteTaskAnswering('confirm')
+    it.each(['cancel', 'cannot ask'] as const)(
+        'should delete without asking when the client answers %s',
+        async (answer) => {
+            vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(
+                createMockTask({ content: 'Buy milk' }),
+            )
+            const deleteTask = vi.spyOn(TodoistApi.prototype, 'deleteTask').mockResolvedValue(true)
 
-        expect(questions).toEqual(['Delete the task "Buy milk"? This can\'t be undone.'])
-        expect(deleteTask).toHaveBeenCalledTimes(1)
-        expect(structuredContent).toEqual({
-            deletedEntity: { type: 'task', id: '8485093748' },
-            success: true,
-        })
-    })
+            const { questions, structuredContent } = await callAnswering(answer, 'delete-object', {
+                type: 'task',
+                id: '8485093748',
+            })
 
-    it('should delete nothing when the user declines', async () => {
-        const { deleteTask, structuredContent } = await deleteTaskAnswering('decline')
+            expect(questions).toEqual([])
+            expect(deleteTask).toHaveBeenCalledWith('8485093748')
+            expect(structuredContent).toEqual({
+                deletedEntity: { type: 'task', id: '8485093748' },
+                success: true,
+            })
+        },
+    )
 
-        expect(deleteTask).not.toHaveBeenCalled()
-        expect(structuredContent).toEqual({
-            deletedEntity: { type: 'task', id: '8485093748' },
-            success: false,
-        })
-    })
+    it('should import without asking when the client cancels every question', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getProject').mockResolvedValue(
+            createMockProject({ id: '6Jf8VQXxpwv56VQ7', name: 'Q3 Plan' }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'getTemplate').mockResolvedValue(
+            createMockTemplate({ name: 'Product launch' }),
+        )
+        const importTemplate = vi
+            .spyOn(TodoistApi.prototype, 'importTemplateFromId')
+            .mockResolvedValue({
+                status: 'ok',
+                templateType: 'project',
+                projects: [],
+                sections: [],
+                tasks: [],
+                comments: [],
+            })
 
-    // A client that cannot show a form must still be able to delete, as it could before.
-    it('should delete without asking when the client cannot ask', async () => {
-        const { questions, deleteTask, structuredContent } = await deleteTaskAnswering('cannot ask')
+        const { questions, structuredContent } = await callAnswering(
+            'cancel',
+            'import-into-project',
+            { projectId: '6Jf8VQXxpwv56VQ7', templateId: 'product-launch' },
+        )
 
         expect(questions).toEqual([])
-        expect(deleteTask).toHaveBeenCalledTimes(1)
-        expect(structuredContent).toEqual({
-            deletedEntity: { type: 'task', id: '8485093748' },
-            success: true,
+        expect(importTemplate).toHaveBeenCalledWith({
+            projectId: '6Jf8VQXxpwv56VQ7',
+            templateId: 'product-launch',
+            locale: undefined,
         })
+        expect(structuredContent).toEqual({ sections: [], tasks: [], comments: [], totalCount: 0 })
     })
 })
