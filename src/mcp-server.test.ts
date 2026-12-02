@@ -190,9 +190,10 @@ describe('irreversible writes over MCP', () => {
     it.each(['cancel', 'cannot ask'] as const)(
         'should delete without asking when the client answers %s',
         async (answer) => {
-            vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(
-                createMockTask({ content: 'Buy milk' }),
-            )
+            // Only the question names the task, so nothing should look it up.
+            const getTask = vi
+                .spyOn(TodoistApi.prototype, 'getTask')
+                .mockResolvedValue(createMockTask({ content: 'Buy milk' }))
             const deleteTask = vi.spyOn(TodoistApi.prototype, 'deleteTask').mockResolvedValue(true)
 
             const { questions, structuredContent } = await callAnswering(answer, 'delete-object', {
@@ -201,6 +202,7 @@ describe('irreversible writes over MCP', () => {
             })
 
             expect(questions).toEqual([])
+            expect(getTask).not.toHaveBeenCalled()
             expect(deleteTask).toHaveBeenCalledWith('8485093748')
             expect(structuredContent).toEqual({
                 deletedEntity: { type: 'task', id: '8485093748' },
@@ -210,12 +212,13 @@ describe('irreversible writes over MCP', () => {
     )
 
     it('should import without asking when the client cancels every question', async () => {
-        vi.spyOn(TodoistApi.prototype, 'getProject').mockResolvedValue(
-            createMockProject({ id: '6Jf8VQXxpwv56VQ7', name: 'Q3 Plan' }),
-        )
-        vi.spyOn(TodoistApi.prototype, 'getTemplate').mockResolvedValue(
-            createMockTemplate({ name: 'Product launch' }),
-        )
+        // Only the question names the project and the template, so nothing should look them up.
+        const getProject = vi
+            .spyOn(TodoistApi.prototype, 'getProject')
+            .mockResolvedValue(createMockProject({ id: '6Jf8VQXxpwv56VQ7', name: 'Q3 Plan' }))
+        const getTemplate = vi
+            .spyOn(TodoistApi.prototype, 'getTemplate')
+            .mockResolvedValue(createMockTemplate({ name: 'Product launch' }))
         const importTemplate = vi
             .spyOn(TodoistApi.prototype, 'importTemplateFromId')
             .mockResolvedValue({
@@ -234,6 +237,8 @@ describe('irreversible writes over MCP', () => {
         )
 
         expect(questions).toEqual([])
+        expect(getProject).not.toHaveBeenCalled()
+        expect(getTemplate).not.toHaveBeenCalled()
         expect(importTemplate).toHaveBeenCalledWith({
             projectId: '6Jf8VQXxpwv56VQ7',
             templateId: 'product-launch',
