@@ -1,11 +1,14 @@
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { TodoistApi } from '@todoist/sdk'
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createHttpApp } from './http-app.js'
 import { taskListResourceUri } from './mcp-apps/resources.js'
 import { DEFAULT_ALLOWED_HOSTS } from './middleware/require-trusted-host.js'
 import { clearTokenValidationCache } from './middleware/require-valid-todoist-token.js'
+import { TODOIST_MCP_VERSION } from './usage-tracking.js'
+import { createMockTask } from './utils/test-helpers.js'
 
 vi.mock('./utils/validate-todoist-token.js', () => ({
     validateTodoistToken: vi.fn(),
@@ -100,7 +103,7 @@ function modernRequest(
     id: number,
     method: string,
     params: Record<string, unknown> = {},
-    options: { name?: string } = {},
+    options: { name?: string; envelope?: Record<string, unknown> } = {},
 ) {
     return {
         headers: {
@@ -114,7 +117,7 @@ function modernRequest(
             jsonrpc: '2.0',
             id,
             method,
-            params: { ...params, _meta: ENVELOPE_2026 },
+            params: { ...params, _meta: { ...ENVELOPE_2026, ...options.envelope } },
         }),
     }
 }
@@ -374,6 +377,165 @@ describe('createHttpApp protocol revisions', () => {
         const result = firstJsonRpcResult(res.body)
         expect(result.protocolVersion).toBe(PROTOCOL_2025)
         expect(result.serverInfo).toMatchObject({ name: 'todoist-mcp-server' })
+    })
+
+    describe('delete confirmation diagnostics', () => {
+        afterEach(() => {
+            vi.restoreAllMocks()
+        })
+
+        it('logs asks, dropped replays and malformed or valid acceptance', async () => {
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+            vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(
+                createMockTask({ content: 'PRIVATE_TASK_TITLE' }),
+            )
+            const deleteTask = vi.spyOn(TodoistApi.prototype, 'deleteTask').mockResolvedValue(true)
+            const envelope = {
+                'io.modelcontextprotocol/clientInfo': { name: 'claude-code', version: '2.1.4' },
+                'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } },
+            }
+            async function sendDelete(inputResponses?: Record<string, unknown>) {
+                const modern = modernRequest(
+                    20,
+                    'tools/call',
+                    {
+                        name: 'delete-object',
+                        arguments: { type: 'task', id: 'PRIVATE_ENTITY_ID' },
+                        ...(inputResponses ? { inputResponses } : {}),
+                    },
+                    { name: 'delete-object', envelope },
+                )
+                const res = await request(port, {
+                    method: 'POST',
+                    path: '/mcp',
+                    headers: { ...modern.headers, host: `127.0.0.1:${port}` },
+                    body: modern.body,
+                })
+                expect(res.status).toBe(200)
+                return firstJsonRpcResult(res.body)
+            }
+
+            const asked = await sendDelete()
+            expect(asked).toMatchObject({
+                resultType: 'input_required',
+                inputRequests: {
+                    delete: {
+                        method: 'elicitation/create',
+                        params: {
+                            requestedSchema: {
+                                properties: { confirm: { type: 'boolean', default: true } },
+                                required: ['confirm'],
+                            },
+                        },
+                    },
+                },
+            })
+            expect(deleteTask).not.toHaveBeenCalled()
+            expect(log.mock.calls).toHaveLength(1)
+
+            expect(
+                await sendDelete({
+                    delete: {
+                        method: 'elicitation/create',
+                        result: { action: 'accept', content: { confirm: true } },
+                    },
+                }),
+            ).toEqual(asked)
+            expect(deleteTask).not.toHaveBeenCalled()
+
+            expect(
+                await sendDelete({
+                    delete: { action: 'accept', content: { private: 'PRIVATE_RESPONSE' } },
+                }),
+            ).toMatchObject({ structuredContent: { success: false } })
+            expect(deleteTask).not.toHaveBeenCalled()
+            expect(
+                await sendDelete({
+                    delete: { action: 'accept', content: { confirm: true } },
+                }),
+            ).toMatchObject({ structuredContent: { success: true } })
+            expect(deleteTask).toHaveBeenCalledExactlyOnceWith('PRIVATE_ENTITY_ID')
+
+            const base = { level: 'info', server: 'Todoist', tool: 'delete-object' }
+            const diagnostics = {
+                serverVersion: TODOIST_MCP_VERSION,
+                protocolEra: 'modern',
+                clientFamily: 'claude_code',
+                clientVersion: '2.1.4',
+                identitySource: 'envelope',
+                capability: 'form_explicit',
+            }
+            expect(log.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+                {
+                    ...base,
+                    message: 'MCP tool confirmation requested',
+                    diagnostics: { ...diagnostics, answerShape: 'missing_answer' },
+                },
+                {
+                    ...base,
+                    message: 'MCP tool confirmation requested',
+                    diagnostics: { ...diagnostics, answerShape: 'dropped_answer' },
+                },
+                {
+                    ...base,
+                    message: 'MCP tool confirmation settled',
+                    outcome: 'declined',
+                    diagnostics: { ...diagnostics, answerShape: 'accepted_missing_confirm' },
+                },
+                {
+                    ...base,
+                    message: 'MCP tool confirmation settled',
+                    outcome: 'confirmed',
+                    diagnostics: { ...diagnostics, answerShape: 'accepted_true' },
+                },
+            ])
+            expect(JSON.stringify(log.mock.calls)).not.toMatch(/PRIVATE|claude-code/)
+        })
+
+        it('identifies stateless legacy unavailability after capable initialize', async () => {
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+            const getTask = vi
+                .spyOn(TodoistApi.prototype, 'getTask')
+                .mockResolvedValue(createMockTask())
+            const deleteTask = vi.spyOn(TodoistApi.prototype, 'deleteTask').mockResolvedValue(true)
+            const init = legacyRequest(21, 'initialize', {
+                protocolVersion: PROTOCOL_2025,
+                capabilities: { elicitation: {} },
+                clientInfo: { name: 'claude', version: '1.2.3' },
+            })
+            const initialized = await request(port, { method: 'POST', path: '/mcp', ...init })
+            expect(initialized.status).toBe(200)
+            const legacy = legacyRequest(22, 'tools/call', {
+                name: 'delete-object',
+                arguments: { type: 'task', id: 'PRIVATE_ENTITY_ID' },
+            })
+            const res = await request(port, { method: 'POST', path: '/mcp', ...legacy })
+
+            expect(res.status).toBe(200)
+            expect(firstJsonRpcResult(res.body)).toMatchObject({
+                structuredContent: { success: true },
+            })
+            expect(getTask).not.toHaveBeenCalled()
+            expect(deleteTask).toHaveBeenCalledExactlyOnceWith('PRIVATE_ENTITY_ID')
+            expect(log.mock.calls.map(([line]) => JSON.parse(line as string))).toEqual([
+                {
+                    level: 'info',
+                    message: 'MCP tool confirmation settled',
+                    server: 'Todoist',
+                    tool: 'delete-object',
+                    outcome: 'unavailable',
+                    diagnostics: {
+                        serverVersion: TODOIST_MCP_VERSION,
+                        protocolEra: 'legacy',
+                        clientFamily: 'missing',
+                        clientVersion: 'unknown',
+                        identitySource: 'absent',
+                        capability: 'no_declaration',
+                        answerShape: 'missing_answer',
+                    },
+                },
+            ])
+        })
     })
 
     it('serves tools/list to a 2025-era client without a session', async () => {

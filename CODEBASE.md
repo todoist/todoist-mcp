@@ -75,7 +75,10 @@ src/
    shapes results (`getToolOutput`: JSON block first, nulls stripped) and turns a
    throw into an error result. Todoist's part is the hooks: `execute()` runs
    inside retry logic (`src/utils/retry.ts`) and usage tracking, `strip_emails`
-   rewrites the result, and errors go through `formatToolExecutionError`.
+   rewrites the result, and errors go through `formatToolExecutionError`. Delete confirmation
+   logs add an invocation-local, content-free request/answer projection through the registrar
+   hooks (`src/utils/confirmation-diagnostics.ts`); the temporary observation window and queries
+   are in [`docs/confirmation-diagnostics.md`](docs/confirmation-diagnostics.md).
 4. Each tool's `execute(args, client)` calls the Todoist SDK and returns
    `{ textContent?, structuredContent?, contentItems? }`.
 

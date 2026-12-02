@@ -1,11 +1,20 @@
 import { inspect } from 'node:util'
-import type { ContentBlock, StandardSchemaWithJSON } from '@modelcontextprotocol/server'
+import type {
+    CallToolResult,
+    ContentBlock,
+    InputRequiredResult,
+    ServerContext,
+    StandardSchemaWithJSON,
+} from '@modelcontextprotocol/server'
+import { subscribeToConfirmations } from '@todoist/mcp-core/host'
 import type { TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, type Mocked, vi } from 'vitest'
 import { z } from 'zod'
 import { registerTools, stripEmailsFromObject, stripEmailsFromText } from './mcp-helpers.js'
 import { addTasks } from './tools/add-tasks.js'
-import { answerTaskCreates } from './utils/test-helpers.js'
+import { deleteObject } from './tools/delete-object.js'
+import { TODOIST_MCP_VERSION } from './usage-tracking.js'
+import { answerTaskCreates, createMockProject, createMockTask } from './utils/test-helpers.js'
 
 type RegisterToolsArgs = Parameters<typeof registerTools>[0]
 type ToolFixture = RegisterToolsArgs['tools'][number]
@@ -484,6 +493,258 @@ describe('registerTools error path', () => {
         expect(text).toContain('`every year on July 1`')
         expect(text).toContain("don't prefix it with `recurring`")
         expect(text).toContain('Change only `dueString` and retry.')
+    })
+})
+
+describe('registerTools confirmation diagnostics', () => {
+    afterEach(() => {
+        vi.useRealTimers()
+        vi.restoreAllMocks()
+    })
+
+    type Callback = (
+        args: Record<string, unknown>,
+        context: ServerContext,
+    ) => Promise<CallToolResult | InputRequiredResult>
+
+    function contextFor(name: string, version: string, answer?: Record<string, unknown>) {
+        const mcpReq: Partial<ServerContext['mcpReq']> = {
+            envelope: {
+                'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+                'io.modelcontextprotocol/clientInfo': { name, version },
+                'io.modelcontextprotocol/clientCapabilities': { elicitation: { form: {} } },
+            },
+            ...(answer ? { inputResponses: { delete: answer } } : {}),
+        }
+        return { mcpReq } as ServerContext
+    }
+
+    function registerDelete(client: TodoistApi) {
+        const { mock, server } = captureRegisterToolMock()
+        registerTools({ tools: [deleteObject], server, client })
+        return mock.mock.calls[0]?.[2] as Callback
+    }
+
+    it('reports one enriched settlement and host count across a retry', async () => {
+        vi.useFakeTimers()
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const reports = vi.fn()
+        const unsubscribe = subscribeToConfirmations(reports)
+        const deleteTask = vi
+            .fn()
+            .mockRejectedValueOnce({ httpStatusCode: 503 })
+            .mockResolvedValue(true)
+        const invoke = registerDelete({ deleteTask } as unknown as TodoistApi)
+
+        try {
+            const pending = invoke(
+                { type: 'task', id: 'PRIVATE_ENTITY_ID' },
+                contextFor('Claude Code', '2.1.4', {
+                    action: 'accept',
+                    content: { confirm: true, private: 'PRIVATE_RESPONSE' },
+                }),
+            )
+            await vi.runAllTimersAsync()
+            expect(await pending).toMatchObject({
+                structuredContent: {
+                    deletedEntity: { type: 'task', id: 'PRIVATE_ENTITY_ID' },
+                    success: true,
+                },
+            })
+            expect(deleteTask).toHaveBeenCalledTimes(2)
+            expect(deleteTask).toHaveBeenCalledWith('PRIVATE_ENTITY_ID')
+            expect(log.mock.calls).toHaveLength(1)
+            expect(JSON.parse(log.mock.calls[0]?.[0] as string)).toEqual({
+                level: 'info',
+                message: 'MCP tool confirmation settled',
+                server: 'Todoist',
+                tool: 'delete-object',
+                outcome: 'confirmed',
+                diagnostics: {
+                    serverVersion: TODOIST_MCP_VERSION,
+                    protocolEra: 'modern',
+                    clientFamily: 'claude_code',
+                    clientVersion: '2.1.4',
+                    identitySource: 'envelope',
+                    capability: 'form_explicit',
+                    answerShape: 'accepted_true',
+                },
+            })
+            expect(JSON.stringify(log.mock.calls)).not.toMatch(/PRIVATE|Claude Code/)
+            expect(reports.mock.calls).toEqual([
+                [{ server: 'Todoist', tool: 'delete-object', kind: 'settled', outcome: 'confirmed' }],
+            ])
+        } finally {
+            unsubscribe()
+        }
+    })
+
+    it('isolates simultaneous client identities during a project lookup', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        let releaseProject: (project: ReturnType<typeof createMockProject>) => void = () => {}
+        const project = new Promise<ReturnType<typeof createMockProject>>((resolve) => {
+            releaseProject = resolve
+        })
+        const deleteProject = vi.fn().mockResolvedValue(true)
+        const deleteTask = vi.fn()
+        const invoke = registerDelete({
+            getProject: vi.fn().mockReturnValue(project),
+            deleteProject,
+            deleteTask,
+        } as unknown as TodoistApi)
+
+        const first = invoke(
+            { type: 'project', id: 'PRIVATE_PROJECT_ID' },
+            contextFor('claude-code', '2.1.4', { action: 'accept', content: { confirm: true } }),
+        )
+        const second = await invoke(
+            { type: 'task', id: 'PRIVATE_TASK_ID' },
+            contextFor('claude-desktop', '1.0.123', { action: 'cancel' }),
+        )
+        releaseProject(createMockProject())
+
+        expect(await first).toMatchObject({ structuredContent: { success: true } })
+        expect(second).toMatchObject({ structuredContent: { success: false } })
+        expect(deleteProject).toHaveBeenCalledWith('PRIVATE_PROJECT_ID')
+        expect(deleteTask).not.toHaveBeenCalled()
+        expect(
+            log.mock.calls.map(([line]) => {
+                const { outcome, diagnostics } = JSON.parse(line as string)
+                const { clientFamily, clientVersion, answerShape } = diagnostics
+                return { outcome, clientFamily, clientVersion, answerShape }
+            }),
+        ).toEqual([
+            {
+                outcome: 'declined',
+                clientFamily: 'claude',
+                clientVersion: '1.0.123',
+                answerShape: 'explicit_cancel',
+            },
+            {
+                outcome: 'confirmed',
+                clientFamily: 'claude_code',
+                clientVersion: '2.1.4',
+                answerShape: 'accepted_true',
+            },
+        ])
+    })
+
+    it('preserves lookup and other-tool events without extra asks', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        const { mock, server } = captureRegisterToolMock()
+        const client = {
+            getTask: vi.fn().mockRejectedValue(
+                new AggregateError([
+                    new Error('HTTP 503: lookup unavailable'),
+                    new Error('Lookup of "PRIVATE_NAME" failed'),
+                ]),
+            ),
+            deleteTask: vi.fn(),
+        }
+        registerTools({
+            tools: [
+                deleteObject,
+                buildToolFixture({
+                    name: 'other-confirming-tool',
+                    execute: async (_args, _client, request) => {
+                        const confirmation = await request?.confirm({
+                            key: 'delete',
+                            message: 'PRIVATE_QUESTION',
+                        })
+                        return confirmation?.status === 'asking'
+                            ? confirmation.result
+                            : { textContent: 'Not changed.' }
+                    },
+                }),
+            ],
+            server,
+            client: client as unknown as TodoistApi,
+        })
+        const invokeDelete = mock.mock.calls[0]?.[2] as Callback
+        const invokeOther = mock.mock.calls[1]?.[2] as Callback
+        const context = contextFor('claude', '1.2.3')
+
+        const reports = vi.fn()
+        const unsubscribe = subscribeToConfirmations(reports)
+        try {
+            expect(await invokeDelete({ type: 'task', id: 'PRIVATE_ID' }, context)).toMatchObject({
+                resultType: 'input_required',
+                inputRequests: { delete: { method: 'elicitation/create' } },
+            })
+            expect(await invokeOther({}, context)).toMatchObject({ resultType: 'input_required' })
+            await invokeOther({}, contextFor('claude', '1.2.3', { action: 'decline' }))
+        } finally {
+            unsubscribe()
+        }
+        expect(reports.mock.calls).toEqual([
+            [{ server: 'Todoist', tool: 'delete-object', kind: 'lookup-failed', subject: 'task' }],
+            [
+                {
+                    server: 'Todoist',
+                    tool: 'other-confirming-tool',
+                    kind: 'settled',
+                    outcome: 'declined',
+                },
+            ],
+        ])
+
+        const events = log.mock.calls.map(([line]) => JSON.parse(line as string))
+        expect(events).toHaveLength(3)
+        expect(events[0]).toEqual({
+            level: 'warn',
+            message: 'MCP confirmation lookup failed',
+            server: 'Todoist',
+            tool: 'delete-object',
+            subject: 'task',
+            error: 'HTTP 503: lookup unavailable; Lookup of "[redacted]" failed',
+        })
+        expect(events[1]).toMatchObject({
+            level: 'info',
+            message: 'MCP tool confirmation requested',
+            server: 'Todoist',
+            tool: 'delete-object',
+            diagnostics: { answerShape: 'missing_answer' },
+        })
+        expect(events[2]).toEqual({
+            level: 'info',
+            message: 'MCP tool confirmation settled',
+            server: 'Todoist',
+            tool: 'other-confirming-tool',
+            outcome: 'declined',
+        })
+        expect(client.deleteTask).not.toHaveBeenCalled()
+        expect(JSON.stringify(events)).not.toContain('PRIVATE')
+    })
+
+    it('preserves questions and refusals when logging throws', async () => {
+        const log = vi
+            .spyOn(console, 'error')
+            .mockImplementation(() => {})
+            .mockImplementationOnce(() => {
+                throw new Error('Logger unavailable')
+            })
+        const deleteTask = vi.fn()
+        const invoke = registerDelete({
+            getTask: vi.fn().mockResolvedValue(createMockTask()),
+            deleteTask,
+        } as unknown as TodoistApi)
+        const args = { type: 'task', id: 'PRIVATE_ID' }
+
+        expect(await invoke(args, contextFor('claude', '1.2.3'))).toMatchObject({
+            resultType: 'input_required',
+            inputRequests: { delete: { method: 'elicitation/create' } },
+        })
+        log.mockImplementationOnce(() => {
+            throw new Error('Logger unavailable')
+        })
+        expect(
+            await invoke(args, contextFor('claude', '1.2.3', { action: 'decline' })),
+        ).toMatchObject({ structuredContent: { success: false } })
+        expect(deleteTask).not.toHaveBeenCalled()
+        expect(JSON.parse(log.mock.calls.at(-1)?.[0] as string)).toMatchObject({
+            message: 'MCP confirmation reporting failed',
+            stage: 'onConfirmation',
+        })
     })
 })
 

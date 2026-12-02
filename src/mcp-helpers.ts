@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import type { McpServer } from '@modelcontextprotocol/server'
 import { createToolRegistrar } from '@todoist/mcp-core'
 import type { TodoistApi } from '@todoist/sdk'
@@ -5,6 +6,10 @@ import type { AnyTodoistTool } from './todoist-tool.js'
 import { formatToolExecutionError } from './tool-execution-error.js'
 import { runWithUsageTrackingContext } from './usage-tracking.js'
 import { redactQuotedText } from './utils/batch-failures.js'
+import {
+    type ConfirmationDiagnostics,
+    getConfirmationDiagnostics,
+} from './utils/confirmation-diagnostics.js'
 import { executeWithRetry } from './utils/retry.js'
 import { ToolNames } from './utils/tool-names.js'
 
@@ -97,6 +102,14 @@ function redactLoggedError(error: unknown): unknown {
     return redacted
 }
 
+/** Preserve mcp-core's aggregate lookup reasons and Todoist's quoted-text redaction. */
+function describeConfirmationLookupError(error: unknown): string {
+    if (error instanceof AggregateError) {
+        return error.errors.map(describeConfirmationLookupError).join('; ')
+    }
+    return redactQuotedText(error instanceof Error ? error.message : String(error))
+}
+
 /**
  * Tools that expose user emails in their outputs.
  * When adding new tools that return user emails, update this list
@@ -153,13 +166,17 @@ function exposesUserEmails(toolName: string): boolean {
     return TOOLS_WITH_USER_EMAILS.includes(toolName as (typeof TOOLS_WITH_USER_EMAILS)[number])
 }
 
+// onConfirmation has no ServerContext. Share only its safe projection, scoped to one call
+// (including retries), never raw requests/answers. Reuse the storage across per-request servers.
+const confirmationContext = new AsyncLocalStorage<{ diagnostics?: ConfirmationDiagnostics }>()
+
 /**
  * Register Todoist tools in an MCP server.
  *
  * Schema caching, annotations, MCP Apps `_meta`, result shaping and turning a thrown error into
  * an error result come from `@todoist/mcp-core`. What is Todoist's own is wired in here: the API
- * client, retries, usage tracking, `strip_emails`, and the API error formatting. One registrar
- * serves every tool, since none of that depends on the tool.
+ * client, retries, usage tracking, `strip_emails`, confirmation diagnostics and API error formatting.
+ * One registrar serves every tool.
  */
 function registerTools({
     tools,
@@ -176,22 +193,75 @@ function registerTools({
 
     const register = createToolRegistrar<TodoistApi>({
         titlePrefix: 'Todoist',
-        createContext: () => client,
+        createContext: (tool, serverContext) => {
+            const invocation = confirmationContext.getStore()
+            if (tool.name === ToolNames.DELETE_OBJECT && invocation && !invocation.diagnostics) {
+                invocation.diagnostics = getConfirmationDiagnostics(server, serverContext)
+            }
+            return client
+        },
         formatError: formatToolExecutionError,
         structuredContentAsText: !USE_STRUCTURED_CONTENT,
-        wrapExecute: async (tool, run) => {
-            const result = await runWithUsageTrackingContext(tool.name, () => executeWithRetry(run))
-            if (!stripEmails || !exposesUserEmails(tool.name)) {
-                return result
-            }
+        wrapExecute: (tool, run) =>
+            confirmationContext.run({}, async () => {
+                const result = await runWithUsageTrackingContext(tool.name, () =>
+                    executeWithRetry(run),
+                )
+                if (
+                    tool.name === ToolNames.DELETE_OBJECT &&
+                    result.inputRequired?.inputRequests?.delete?.method === 'elicitation/create'
+                ) {
+                    // An unanswered ask never settles. Log its production, not an inferred timeout
+                    // or delivery to a UI, once after retries; keep the input-required result intact.
+                    try {
+                        console.error(
+                            JSON.stringify({
+                                level: 'info',
+                                message: 'MCP tool confirmation requested',
+                                server: 'Todoist',
+                                tool: tool.name,
+                                diagnostics: confirmationContext.getStore()?.diagnostics,
+                            }),
+                        )
+                    } catch {
+                        // A failed diagnostic write must not change the returned question.
+                    }
+                }
+                if (!stripEmails || !exposesUserEmails(tool.name)) {
+                    return result
+                }
 
-            // Strip emails from outputs for ChatGPT clients on collaborator-related tools
-            return {
-                ...result,
-                textContent: result.textContent && stripEmailsFromText(result.textContent),
-                structuredContent:
-                    result.structuredContent && stripEmailsFromObject(result.structuredContent),
-            }
+                // Strip emails from outputs for ChatGPT clients on collaborator-related tools
+                return {
+                    ...result,
+                    textContent: result.textContent && stripEmailsFromText(result.textContent),
+                    structuredContent:
+                        result.structuredContent && stripEmailsFromObject(result.structuredContent),
+                }
+            }),
+        onConfirmation: (event) => {
+            // Replaces the core's default line; it still owns deduplication, failure isolation
+            // and diagnostics-channel publication. Do not publish or log a second settlement.
+            const common = { server: 'Todoist', tool: event.tool.name }
+            const line =
+                event.kind === 'settled'
+                    ? {
+                          level: 'info',
+                          message: 'MCP tool confirmation settled',
+                          ...common,
+                          outcome: event.outcome,
+                          ...(event.tool.name === ToolNames.DELETE_OBJECT && event.key === 'delete'
+                              ? { diagnostics: confirmationContext.getStore()?.diagnostics }
+                              : {}),
+                      }
+                    : {
+                          level: 'warn',
+                          message: 'MCP confirmation lookup failed',
+                          ...common,
+                          subject: event.subject,
+                          error: describeConfirmationLookupError(event.error),
+                      }
+            console.error(JSON.stringify(line))
         },
         onError: ({ tool, args, error }) => {
             console.error(`Error executing tool ${tool.name}:`, {
