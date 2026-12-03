@@ -10,7 +10,7 @@ Apply to every change that touches code or tests. The quality bar is `.agents/sk
 - A new `vi.mock` of an internal module, or a mock of the function under test.
 - An expected value computed by the code under test.
 - `DEFAULT_TOKEN_BUDGET` raised, or a contract test's exception list grown (`batch-failures-contract.test.ts`), without a reason in the description.
-- Config that runs fewer tests: `vite.config.ts` `include`/`exclude`, the scripts in `package.json`, `.github/workflows/ci.yml` steps.
+- Config that runs fewer tests: `vite.config.ts` or `vitest.agents.config.ts` `include`/`exclude`, the `onlyWhenChanged` paths of a verify step, the scripts in `package.json`, `.github/workflows/ci.yml` steps.
 
 ## Fine
 

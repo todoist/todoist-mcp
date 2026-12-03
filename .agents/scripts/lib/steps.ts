@@ -16,6 +16,37 @@ export const VERIFY_STEPS: Step[] = [
     { name: 'types', command: bin('tsc'), args: ['--noEmit'] },
     { name: 'types:tools', command: bin('tsc'), args: ['--noEmit', '-p', '.agents/scripts'] },
     { name: 'tests', command: bin('vitest'), args: ['run'], env: CI_ENV },
+    {
+        name: 'tests:agents',
+        command: bin('vitest'),
+        args: ['run', '--config', 'vitest.agents.config.ts'],
+        env: CI_ENV,
+        // Everything in the checkout the agent tooling's tests read, so other changes can't affect
+        // them. One gap: instructions.test.ts fails when a file the agent docs name is renamed or
+        // deleted, which only CI catches.
+        onlyWhenChanged: [
+            '.agents/',
+            'vitest.agents.config.ts',
+            // The scripts the docs name, the commands CI runs and what `npm pack` includes.
+            'package.json',
+            // The oxfmt, tsc and lefthook the tests run.
+            'package-lock.json',
+            // Extended by .agents/scripts/tsconfig.json, which the Pi extension test runs tsc on.
+            'tsconfig.json',
+            '.oxfmtrc.json',
+            '.github/workflows/',
+            'lefthook.yml',
+            '.claude/',
+            '.codex/',
+            // Absent on purpose: hook-wiring.test.ts checks it stays so, and adding it must run them.
+            '.cursor/',
+            '.pi/',
+            'AGENTS.md',
+            'CODEBASE.md',
+            'docs/agents.md',
+            'src/utils/test-helpers.ts',
+        ],
+    },
     { name: 'build', command: 'npm', args: ['run', '--silent', 'build'], env: CI_ENV },
     {
         name: 'schemas',
@@ -41,6 +72,7 @@ export const VERIFY_STEPS: Step[] = [
 export const CI_EQUIVALENTS: { run: string; steps: string[] }[] = [
     { run: 'npm ci', steps: [] }, // the preflight checks node_modules matches the lockfile
     { run: 'npm run test', steps: ['tests'] },
+    { run: 'npm run test:agents', steps: ['tests:agents'] },
     { run: 'npm run type-check', steps: ['types', 'types:tools'] },
     { run: 'npm run format:check', steps: ['lint', 'format'] },
     { run: 'npm run lint:schemas', steps: ['build', 'schemas'] },

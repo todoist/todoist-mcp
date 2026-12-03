@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
@@ -48,6 +48,15 @@ describe('verify covers CI', () => {
         for (const step of VERIFY_STEPS) {
             if (step.after) expect(names).toContain(step.after)
         }
+    })
+
+    // A path that doesn't exist never changes, so a typo or a rename would skip the step for good.
+    // `.cursor/` is the one absent on purpose: hook-wiring.test.ts checks it stays absent.
+    it('runs a step only when paths that exist change', () => {
+        const watched = VERIFY_STEPS.flatMap((step) => step.onlyWhenChanged ?? [])
+        expect(watched.length).toBeGreaterThan(0)
+        const missing = watched.filter((path) => !existsSync(join(REPO_ROOT, path)))
+        expect(missing).toEqual(['.cursor/'])
     })
 })
 

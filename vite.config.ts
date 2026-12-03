@@ -93,7 +93,9 @@ export default defineConfig({
     test: {
         globals: true, // Enable global test APIs (describe, it, expect, etc.)
         environment: 'node',
-        include: ['src/**/*.{test,spec}.{js,ts}', '.agents/scripts/**/*.test.ts'],
+        // The package's tests only, what ships: `prepublishOnly` runs them. The agent tooling's tests
+        // run from vitest.agents.config.ts.
+        include: ['src/**/*.{test,spec}.{js,ts}'],
         exclude: ['node_modules', 'dist'],
         // Optimize for CI - avoid unnecessary bundling
         server: {

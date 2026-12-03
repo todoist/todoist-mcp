@@ -41,7 +41,7 @@ This repository is set up so coding agents prove their work before they call it 
 
 - **`pre-commit`** refuses a commit on `main`, then lints and formats the staged files (re-staging what the tools fix), runs the schema check when a tool file is staged, and runs the type check. Unstaged changes in a partly staged file are left alone.
 - **`commit-msg`** refuses a commit on `main` again. Lefthook runs no pre-commit job when nothing is staged, so without it an empty commit would get past.
-- **`pre-push`** refuses a push to `main`, then runs the tests. It checks `git push --dry-run` too.
+- **`pre-push`** refuses a push to `main`, then runs the package tests (`npm test`). It checks `git push --dry-run` too.
 - If node is not on `PATH` (some GUI git clients), both hooks still apply the branch rule, skip the checks, and say so. CI runs the same checks.
 - The default branch is read from `origin/HEAD`, falling back to `main`.
 
@@ -49,11 +49,12 @@ The release workflow commits and pushes to `main` from GitHub Actions, and `npm 
 
 ## `npm run verify`
 
-One command, every check a pull request's CI runs: lint, format, both type checks, all tests, the build, schema validation and the executable smoke test. It takes about ten seconds, so it always checks the whole tree. Picking only the affected tests would save two seconds and add a way to miss something.
+One command, every check a pull request's CI runs: lint, format, both type checks, the package tests, the agent tooling tests, the build, schema validation and the executable smoke test. It takes about ten seconds, so it always checks the whole tree. Picking only the affected tests would save two seconds and add a way to miss something. The agent tooling tests are the one exception, below.
 
 - **Before the checks** it stops if Node is older than `package.json` requires, or if `node_modules` does not match the lockfile. Both make checks fail for reasons unrelated to your change.
 - **Only docs changed** since the branch left `main`: it says there is nothing to check. Docs here means only what no local check reads, `CHANGELOG.md` and `LICENSE`: the format check (oxfmt) reads every other Markdown file, and the JSON and YAML under `.github/`, so a README edit needs verify like code. Adding or deleting a doc counts as code too, since the agent instructions may name it. `.agents/scripts/lib/tree.test.ts` checks that oxfmt leaves alone every file verify leaves out.
 - **Only CI files changed** (`.nvmrc`, which picks the release workflow's Node version): it says no local check reads them.
+- **The agent tooling tests** (`npm run test:agents`) run only when something they read changed since the branch left `main`: `.agents/`, the agent docs and hook configs, `package.json` and the lockfile, the workflows and the other files listed on the step in `.agents/scripts/lib/steps.ts`. Otherwise verify says it skipped them, and counts them as passed. CI runs them on every pull request.
 - **`MCP_TOKEN_BUDGET`** raises the token budget test's limit. CI never sets it, so verify ignores it and says so.
 - **Output:** one line per step. A failing step prints the last 30 lines of its log and the log's path under `.tmp/agents/logs/`.
 - **The record:** after a full pass it writes a content hash of every file local checks read (not docs, not CI-only files) to `.tmp/agents/verified.json`. A run that fails, or sees files change while it runs, deletes it. The push check reads it. When the tree verify passed is exactly the last commit, it also records that commit's changes since `main` by patch, in `.tmp/agents/verified-patches.json`, for the push check's rebase exemption. A run that checks anything first drops from that record the branch's changes, and what's staged or uncommitted, as after `git reset HEAD~1`; so does a run the preflight stops. If it can't rewrite the record it deletes it, and if it can't delete it either, verify fails.
@@ -150,7 +151,8 @@ Your part: answer the decision questions, and read the evidence report, especial
 
 - `.agents/scripts/` holds scripts and their tests, next to the skills and review checks. It is not under `scripts/`, which holds the project's own developer scripts, nor a top-level "tools" folder, which would read as MCP tools (`src/tools/`).
 - The tooling runs straight from TypeScript with Node's type stripping, so it only uses erasable syntax (`.agents/scripts/tsconfig.json` enforces this). `npm run type-check` covers it.
-- Tests run in `npm test` and CI. They copy the tools into throwaway git repositories and never touch your checkout. A test helper clears the variables git exports to hooks, since `npm test` itself runs inside `pre-push`.
+- The tooling's tests run apart from the package's. `npm test` runs only the package's tests, what ships: `prepublishOnly` runs it before every publish, and `pre-push` before every push. `npm run test:agents` (`vitest.agents.config.ts`) runs the tooling's tests: in CI on every pull request, and in `npm run verify` when the tooling, or something its tests read, changed. Run it when you change the tooling.
+- The tooling's tests copy the tools into throwaway git repositories and never touch your checkout. A test helper clears the variables git exports to hooks, so a test run from a hook can't act on the real repository.
 
 ## Releases
 

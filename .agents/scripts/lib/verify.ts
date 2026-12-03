@@ -21,6 +21,11 @@ export type Step = {
     /** Runs only after this step has passed. Steps without one start together. */
     after?: string
     env?: Record<string, string>
+    /**
+     * Runs only when a path changed since the base starts with one of these. CI runs the step on
+     * every pull request regardless.
+     */
+    onlyWhenChanged?: string[]
 }
 
 export type VerifyOptions = {
@@ -39,10 +44,10 @@ const LOG_TAIL_LINES = 30
 export async function runVerify(options: VerifyOptions): Promise<VerifyResult> {
     const { root, steps, base, baseName = 'main', out = console.log } = options
 
-    if (base === undefined) {
+    const changes = base === undefined ? undefined : changedSince(root, base)
+    if (changes === undefined) {
         out(`No ${baseName} branch found, so checking the whole tree.`)
     } else {
-        const changes = changedSince(root, base)
         const kinds = new Set(
             changes.map((path) => (needsChecks(root, path) ? 'code' : classify(path))),
         )
@@ -69,7 +74,7 @@ export async function runVerify(options: VerifyOptions): Promise<VerifyResult> {
 
     const logDir = join(stateDir(root), 'logs')
     mkdirSync(logDir, { recursive: true })
-    const passed = await runSteps(root, steps, logDir, out)
+    const passed = await runSteps(root, steps, logDir, out, { changes, baseName })
     if (!passed) return { ok: false, recorded: false }
 
     const after = snapshot(root)
@@ -93,16 +98,34 @@ export async function runVerify(options: VerifyOptions): Promise<VerifyResult> {
     return { ok: true, recorded: true }
 }
 
+/** Whether a step has anything to check: every step does when there is no base to compare with. */
+function readsAChange(step: Step, changes: string[] | undefined): boolean {
+    const prefixes = step.onlyWhenChanged
+    if (prefixes === undefined || changes === undefined) return true
+    return changes.some((path) => prefixes.some((prefix) => path.startsWith(prefix)))
+}
+
 async function runSteps(
     root: string,
     steps: Step[],
     logDir: string,
     out: (line: string) => void,
+    since: { changes: string[] | undefined; baseName: string },
 ): Promise<boolean> {
     const results = new Map<string, Promise<boolean>>()
     const start = (step: Step): Promise<boolean> => {
         const existing = results.get(step.name)
         if (existing) return existing
+        // A skipped step counts as passed, so the steps after it still run.
+        if (!readsAChange(step, since.changes)) {
+            out(
+                `- ${step.name} skipped: nothing it reads changed since ${since.baseName}; ` +
+                    'CI runs it on every pull request',
+            )
+            const skipped = Promise.resolve(true)
+            results.set(step.name, skipped)
+            return skipped
+        }
         const dependency = step.after ? steps.find((s) => s.name === step.after) : undefined
         if (step.after && !dependency)
             throw new Error(`step ${step.name} runs after unknown ${step.after}`)

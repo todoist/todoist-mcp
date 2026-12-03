@@ -53,6 +53,9 @@ jobs:
             - name: Run unit tests
               run: npm run test
 
+            - name: Run agent tooling tests
+              run: npm run test:agents
+
             - name: Run type checks
               run: npm run type-check
 

@@ -37,6 +37,7 @@ Reviewers, Doistbot included, apply these to every change:
 - Commits and pushes to `main` are refused by the git hooks. Work on a branch.
 - Your `git push` and `gh pr create` are stopped until `npm run verify` has passed on exactly the commit being pushed, or on the same changes before a rebase that only moved `main` under them (Claude Code, Codex and Cursor hooks, and a Pi extension; start Pi at the repository root). Verify, then commit exactly what it saw, or commit first and verify the clean tree. If something must be pushed unverified, ask the person you're working with to push it.
 - Agent tooling lives in `.agents/scripts/`, never in `scripts/`, which holds the project's own developer scripts. Neither ships in the npm package; `.agents/scripts/package-contents.test.ts` enforces it.
+- `npm test` runs the package's tests, what ships. Changing the agent tooling? `npm run test:agents` runs its tests; `npm run verify` runs them when the tooling changed, and CI on every pull request.
 - How it all fits together: [`docs/agents.md`](docs/agents.md).
 
 ## Tool Schema Design Rules
