@@ -6,6 +6,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { git } from './lib/git.ts'
 import { REPO_ROOT } from './lib/test-repo.ts'
+import { AGENT_DOCS, TEST_HELPER_PATHS } from './lib/tree.ts'
 
 const SKILLS_DIR = join(REPO_ROOT, '.agents/skills')
 const skills = readdirSync(SKILLS_DIR).filter((name) => !name.startsWith('.'))
@@ -19,9 +20,7 @@ function markdownFiles(dir: string): string[] {
 }
 
 const DOCS = [
-    join(REPO_ROOT, 'AGENTS.md'),
-    join(REPO_ROOT, 'CODEBASE.md'),
-    join(REPO_ROOT, 'docs/agents.md'),
+    ...[...AGENT_DOCS].map((path) => join(REPO_ROOT, path)),
     ...markdownFiles(join(REPO_ROOT, '.agents')),
 ]
 
@@ -146,7 +145,9 @@ it('names only test helpers that src/utils/test-helpers.ts exports', () => {
     const skill = readFileSync(join(SKILLS_DIR, 'write-tests/SKILL.md'), 'utf8')
     const section = skill.split('## Helpers')[1]?.split('\n## ')[0] ?? ''
     const named = [...section.matchAll(/`(\w+)`/g)].map((match) => match[1] ?? '')
-    const helpers = readFileSync(join(REPO_ROOT, 'src/utils/test-helpers.ts'), 'utf8')
+    const helpers = TEST_HELPER_PATHS.map((path) =>
+        readFileSync(join(REPO_ROOT, path), 'utf8'),
+    ).join('\n')
     const exported = [...helpers.matchAll(/^export (?:function|const) (\w+)/gm)].map((m) => m[1])
     expect(named.length).toBeGreaterThan(5)
     expect(named.filter((name) => !exported.includes(name))).toEqual([])

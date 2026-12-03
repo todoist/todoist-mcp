@@ -69,6 +69,12 @@ export function commitFingerprint(root: string, commit: string): string {
     return codeFingerprint(snapshotCommit(root, commit))
 }
 
+/** The agent instructions outside .agents/. instructions.test.ts checks every path they name. */
+export const AGENT_DOCS = new Set(['AGENTS.md', 'CODEBASE.md', 'docs/agents.md'])
+
+/** Where the test helpers the write-tests skill names live; instructions.test.ts reads them. */
+export const TEST_HELPER_PATHS = ['src/utils/test-helpers.ts']
+
 /** The kind of file, as far as local checks are concerned. */
 export type FileKind = 'docs' | 'unchecked' | 'code'
 

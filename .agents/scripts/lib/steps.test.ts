@@ -51,12 +51,15 @@ describe('verify covers CI', () => {
     })
 
     // A path that doesn't exist never changes, so a typo or a rename would skip the step for good.
-    // `.cursor/` is the one absent on purpose: hook-wiring.test.ts checks it stays absent.
+    // `.cursor/` is the one allowed to be absent: hook-wiring.test.ts checks the repository has no
+    // Cursor hooks, though a contributor may have a local, untracked `.cursor/`.
     it('runs a step only when paths that exist change', () => {
         const watched = VERIFY_STEPS.flatMap((step) => step.onlyWhenChanged ?? [])
-        expect(watched.length).toBeGreaterThan(0)
-        const missing = watched.filter((path) => !existsSync(join(REPO_ROOT, path)))
-        expect(missing).toEqual(['.cursor/'])
+        expect(watched).toContain('.cursor/')
+        const missing = watched.filter(
+            (path) => path !== '.cursor/' && !existsSync(join(REPO_ROOT, path)),
+        )
+        expect(missing).toEqual([])
     })
 })
 

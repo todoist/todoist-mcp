@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { readJson } from './state.ts'
+import { AGENT_DOCS, TEST_HELPER_PATHS } from './tree.ts'
 import type { Step } from './verify.ts'
 
 const bin = (tool: string) => `node_modules/.bin/${tool}`
@@ -21,9 +22,11 @@ export const VERIFY_STEPS: Step[] = [
         command: bin('vitest'),
         args: ['run', '--config', 'vitest.agents.config.ts'],
         env: CI_ENV,
+        // After the package tests, so two vitest pools don't slow each other into timeouts.
+        after: 'tests',
         // Everything in the checkout the agent tooling's tests read, so other changes can't affect
-        // them. One gap: instructions.test.ts fails when a file the agent docs name is renamed or
-        // deleted, which only CI catches.
+        // them. A deleted or renamed file runs them too, since instructions.test.ts checks every
+        // path the agent docs name exists.
         onlyWhenChanged: [
             '.agents/',
             'vitest.agents.config.ts',
@@ -41,10 +44,8 @@ export const VERIFY_STEPS: Step[] = [
             // Absent on purpose: hook-wiring.test.ts checks it stays so, and adding it must run them.
             '.cursor/',
             '.pi/',
-            'AGENTS.md',
-            'CODEBASE.md',
-            'docs/agents.md',
-            'src/utils/test-helpers.ts',
+            ...AGENT_DOCS,
+            ...TEST_HELPER_PATHS,
         ],
     },
     { name: 'build', command: 'npm', args: ['run', '--silent', 'build'], env: CI_ENV },

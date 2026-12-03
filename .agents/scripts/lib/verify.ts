@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process'
-import { createWriteStream, mkdirSync, readFileSync } from 'node:fs'
+import { createWriteStream, existsSync, mkdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { cleanGitEnv, resolveCommit } from './git.ts'
 import { forgetPassedChanges, recordPassedPatch } from './patches.ts'
@@ -22,8 +22,9 @@ export type Step = {
     after?: string
     env?: Record<string, string>
     /**
-     * Runs only when a path changed since the base starts with one of these. CI runs the step on
-     * every pull request regardless.
+     * Runs only when a path changed since the base starts with one of these, or a file was deleted
+     * or renamed (the agent docs may name it). With nothing changed it runs, as every step does. CI
+     * runs the step on every pull request regardless.
      */
     onlyWhenChanged?: string[]
 }
@@ -98,11 +99,17 @@ export async function runVerify(options: VerifyOptions): Promise<VerifyResult> {
     return { ok: true, recorded: true }
 }
 
-/** Whether a step has anything to check: every step does when there is no base to compare with. */
-function readsAChange(step: Step, changes: string[] | undefined): boolean {
+/**
+ * Whether a step has anything to check. Every step does without a base to compare with or with
+ * nothing changed since it, and when a file was deleted or renamed, since the agent docs may name it.
+ */
+function readsAChange(root: string, step: Step, changes: string[] | undefined): boolean {
     const prefixes = step.onlyWhenChanged
-    if (prefixes === undefined || changes === undefined) return true
-    return changes.some((path) => prefixes.some((prefix) => path.startsWith(prefix)))
+    if (prefixes === undefined || changes === undefined || changes.length === 0) return true
+    return changes.some(
+        (path) =>
+            !existsSync(join(root, path)) || prefixes.some((prefix) => path.startsWith(prefix)),
+    )
 }
 
 async function runSteps(
@@ -117,7 +124,7 @@ async function runSteps(
         const existing = results.get(step.name)
         if (existing) return existing
         // A skipped step counts as passed, so the steps after it still run.
-        if (!readsAChange(step, since.changes)) {
+        if (!readsAChange(root, step, since.changes)) {
             out(
                 `- ${step.name} skipped: nothing it reads changed since ${since.baseName}; ` +
                     'CI runs it on every pull request',
