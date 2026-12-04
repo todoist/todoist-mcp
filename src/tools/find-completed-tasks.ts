@@ -84,7 +84,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe(
-            'Filter completed tasks assigned to this user. User ID, name, or email. For personal queries (summaries, plans, reports), set to current user from user-info to exclude collaborators. Defaults to all collaborators.',
+            "Filter completed tasks assigned to this user. User ID, name, or email. For personal queries (summaries, plans, reports), set to the current user's ID to exclude collaborators. Defaults to all collaborators.",
         ),
 
     limit: z
@@ -114,7 +114,7 @@ const OutputSchema = {
 const findCompletedTasks = {
     name: ToolNames.FIND_COMPLETED_TASKS,
     description:
-        'Get completed tasks in a date range. Neither getBy mode returns completions of a recurring task that is still active. For "what did I complete/get done" questions, or whenever recurring work should count, use find-activity instead — it reports completion events, including every occurrence of a recurring task. since/until are optional and default to a 7-day window when omitted. Includes all collaborators by default. Person-specific queries (summaries, plans, reports) require responsibleUser.',
+        'Get completed tasks in a date range. Neither getBy mode returns completions of a recurring task that is still active, so it cannot fully answer "what did I complete/get done", or any question where recurring work should count: the activity log reports every completion, including each occurrence of a recurring task. since/until are optional and default to a 7-day window when omitted. Includes all collaborators by default. Person-specific queries (summaries, plans, reports) require responsibleUser.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

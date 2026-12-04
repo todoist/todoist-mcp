@@ -9,7 +9,7 @@ import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { type ResolvedWorkspace, workspaceResolver } from '../utils/workspace-resolver.js'
 
-const { ADD_FOLDERS, FIND_PROJECTS, LIST_WORKSPACES } = ToolNames
+const { ADD_FOLDERS } = ToolNames
 
 const ArgsSchema = {
     workspace: z
@@ -18,7 +18,7 @@ const ArgsSchema = {
         .min(1)
         .optional()
         .describe(
-            `The workspace to list folders for, by name or ID (see ${LIST_WORKSPACES}). Omit to list the folders of every workspace.`,
+            'The workspace to list folders for, by name or ID. Omit to list the folders of every workspace.',
         ),
 }
 
@@ -31,7 +31,7 @@ type WorkspaceFolders = ResolvedWorkspace & { folders: FolderSummary[] }
 
 const findFolders = {
     name: ToolNames.FIND_FOLDERS,
-    description: `List the folders that group a workspace's projects. Only workspace projects go in folders; personal projects nest under a parent project instead. To see a folder's projects, use ${FIND_PROJECTS} with folderId.`,
+    description: `List the folders that group a workspace's projects. Only workspace projects go in folders; personal projects nest under a parent project instead.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

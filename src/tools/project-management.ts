@@ -9,8 +9,6 @@ import {
 } from '../utils/personal-project-limit.js'
 import { ToolNames } from '../utils/tool-names.js'
 
-const { FIND_PROJECTS } = ToolNames
-
 const ArgsSchema = {
     action: z
         .enum(['archive', 'unarchive', 'join'])
@@ -31,7 +29,8 @@ const PAST_TENSE = {
 
 const projectManagement = {
     name: ToolNames.PROJECT_MANAGEMENT,
-    description: `Archive or unarchive a project by its ID, or join a workspace project the user hasn't joined (see ${FIND_PROJECTS} includeUnjoined) when they ask to.`,
+    description:
+        "Archive or unarchive a project by its ID, or join a workspace project the user hasn't joined when they ask to.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },

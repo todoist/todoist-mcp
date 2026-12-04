@@ -21,16 +21,14 @@ const ArgsSchema = {
         .describe('A saved template ID ("UT_28Ex...") or its Todoist URL.'),
     name: z.string().trim().min(1).optional(),
     description: z.string().trim().min(1).optional(),
-    color: colorSchemaWithDefault(
-        'Unrecognized colors are omitted. Omit to keep the current color.',
-    ),
+    color: colorSchemaWithDefault('Omit to keep the current color.'),
     projectId: z
         .string()
         .min(1)
         .optional()
         .describe("Replace the template's content with this project's current content."),
     content: TemplateContentSchema.optional().describe(
-        "Replace the template's content: the `content` fetch-object returns for the template, with your edits, all of it. Anything left out is removed. Task IDs change on every save, so fetch the template again before each edit. Not with `projectId`.",
+        "Replace the template's content: its current content, read by its ID, with your edits, all of it. Anything left out is removed. Task IDs change on every save, so read the template again before each edit. Not with `projectId`.",
     ),
     workspace: z
         .string()

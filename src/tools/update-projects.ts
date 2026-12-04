@@ -15,8 +15,6 @@ import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
-const { FIND_FOLDERS } = ToolNames
-
 const ProjectUpdateSchema = z.object({
     id: z.string().min(1).describe('The ID of the project to update.'),
     name: z.string().min(1).optional().describe('The new name of the project.'),
@@ -24,14 +22,14 @@ const ProjectUpdateSchema = z.object({
     viewStyle: z.enum(PROJECT_VIEW_STYLES).optional().describe('The project view style.'),
     description: z
         .preprocess(
-            // `null` is the advertised clear value; the param schema stays a
-            // plain string (Gemini forbids nullable schemas, not preprocessing),
-            // so `null` is normalised to "" before the project wire clear.
+            // An empty string clears it. `null` is still accepted from callers
+            // that send it and normalised to "": the param schema stays a plain
+            // string, since Gemini forbids nullable schemas.
             (value) => (value === null ? '' : value),
             z
                 .string()
                 .describe(
-                    'The description of the project (Markdown). Pass null (or an empty string) to clear it.',
+                    'The description of the project (Markdown). Pass an empty string to clear it.',
                 ),
         )
         .optional(),
@@ -45,7 +43,7 @@ const ProjectUpdateSchema = z.object({
         .min(1)
         .optional()
         .describe(
-            `Move a workspace project into this folder (see ${FIND_FOLDERS}), or "remove" for the workspace's top level.`,
+            'The ID of a folder to move a workspace project into, or "remove" for the top level of its workspace.',
         ),
 })
 

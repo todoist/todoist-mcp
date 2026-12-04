@@ -36,7 +36,7 @@ const ArgsSchema = {
         .boolean()
         .optional()
         .describe(
-            'Also return the direct children of the object: subtasks for a task, sub-projects for a project. Returns childCount plus a compact list, flagging each child that has children of its own. Use this to check whether a task hides subtasks instead of a speculative find-tasks lookup. Ignored for comments, sections and templates.',
+            'Also return the direct children of the object: subtasks for a task, sub-projects for a project. Returns childCount plus a compact list, flagging each child that has children of its own. Use this to check whether a task has subtasks. Ignored for comments, sections and templates.',
         ),
 }
 
@@ -47,14 +47,14 @@ const TemplateSchema = z.object({
     color: ColorOutputSchema,
     ...TemplateOriginFields,
     sharedWithWorkspaceMembers: z.boolean().optional(),
-    canEdit: z.boolean().optional().describe('Whether update-template can change it.'),
+    canEdit: z.boolean().optional().describe('Whether the user can edit it.'),
     // Declared loosely to keep the tool surface small; update-template's `content` input
     // documents the full shape, which is what this returns.
     content: z
         .record(z.string(), z.unknown())
         .optional()
         .describe(
-            "The template's content, in the shape update-template's `content` takes. Absent for setup templates.",
+            "The template's content, in the shape used to replace it. Absent for setup templates.",
         ),
 })
 
@@ -70,7 +70,7 @@ const OutputSchema = {
 const fetchObject = {
     name: ToolNames.FETCH_OBJECT,
     description:
-        "Fetch a single task, project, comment, section, or template by its ID. Use this when you have a specific object ID and want to retrieve its full details. Set includeChildren to also get its direct subtasks or sub-projects. A template comes with its full content (layout, sections, tasks, comments): to edit a saved template's content, change it and send all of it back to update-template as `content`.",
+        "Fetch a single task, project, comment, section, or template by its ID. Use this when you have a specific object ID and want to retrieve its full details. Set includeChildren to also get its direct subtasks or sub-projects. A template comes with its full content (layout, sections, tasks, comments), in the shape used to replace a saved template's content.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

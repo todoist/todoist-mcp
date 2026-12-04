@@ -46,7 +46,7 @@ const ChildrenOutputSchema = {
         .boolean()
         .optional()
         .describe(
-            `Present when the object has more than ${ApiLimits.CHILDREN_MAX} direct children and the list was truncated. Page through the rest with find-tasks by parentId for subtasks, or find-projects for sub-projects.`,
+            `Present when the object has more than ${ApiLimits.CHILDREN_MAX} direct children and the list was truncated.`,
         ),
     childrenError: z
         .string()

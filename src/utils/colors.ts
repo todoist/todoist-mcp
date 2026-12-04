@@ -13,24 +13,22 @@ function normalizeColor(val: unknown): string | undefined {
     return found?.key // undefined if not recognized
 }
 
-const colorChoices =
-    'Color for the entity. Accepts a color key (e.g. "berry_red") or display name (e.g. "Berry Red"). ' +
-    `Valid colors: ${colorKeys.join(', ')}. `
-
-const colorDescription =
-    colorChoices + 'Unrecognized colors are omitted and charcoal will be used as the default.'
+// Only the keys are advertised. A display name ("Berry Red") is still normalised to its key, and an
+// unrecognised color is still dropped, but the schema is an enum of keys, so a description offering
+// anything else would tell the model to send a value the schema rejects.
+const colorChoices = `Color for the entity. Valid colors: ${colorKeys.join(', ')}.`
 
 // For INPUT: normalizes key or display name → canonical key (or undefined if unrecognized)
 export const ColorSchema = z
     .preprocess(normalizeColor, z.enum(colorKeys).optional())
-    .describe(colorDescription)
+    .describe(colorChoices)
 
 /**
- * ColorSchema with a different default: keeps the list of valid colors and swaps the last
- * sentence, since `.describe()` replaces the whole description.
+ * ColorSchema with a sentence on its default: keeps the list of valid colors and adds the sentence,
+ * since `.describe()` replaces the whole description.
  */
 export function colorSchemaWithDefault(defaultText: string) {
-    return ColorSchema.describe(colorChoices + defaultText)
+    return ColorSchema.describe(`${colorChoices} ${defaultText}`)
 }
 
 // For OUTPUT: strict enum. Kept for reference — output schemas use ColorOutputSchema.

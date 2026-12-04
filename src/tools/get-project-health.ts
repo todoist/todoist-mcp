@@ -81,7 +81,7 @@ function generateTextContent(
 const getProjectHealth = {
     name: ToolNames.GET_PROJECT_HEALTH,
     description:
-        'Get a comprehensive health assessment for a project including completion progress, health status (EXCELLENT, ON_TRACK, AT_RISK, CRITICAL), and a written assessment. Use find-tasks and find-completed-tasks for task-level detail.',
+        'Get a comprehensive health assessment for a project including completion progress, health status (EXCELLENT, ON_TRACK, AT_RISK, CRITICAL), and a written assessment. It does not list the tasks themselves.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {

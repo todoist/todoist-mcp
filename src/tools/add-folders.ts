@@ -13,15 +13,13 @@ import { executeCreateWithRetry, executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { workspaceResolver } from '../utils/workspace-resolver.js'
 
-const { ADD_PROJECTS, LIST_WORKSPACES, UPDATE_PROJECTS } = ToolNames
-
 const FolderSchema = z.object({
     name: z.string().min(1).describe('The name of the folder.'),
     workspace: z
         .string()
         .trim()
         .min(1)
-        .describe(`The workspace to create the folder in, by name or ID (see ${LIST_WORKSPACES}).`),
+        .describe('The workspace to create the folder in, by name or ID.'),
 })
 
 const ArgsSchema = {
@@ -45,7 +43,8 @@ type Failure = { item: string; error: string }
 
 const addFolders = {
     name: ToolNames.ADD_FOLDERS,
-    description: `Add one or more folders to group a workspace's projects. Put projects in one with ${ADD_PROJECTS} or ${UPDATE_PROJECTS} folderId.`,
+    description:
+        "Add one or more folders to group a workspace's projects. A project goes into a folder through its folderId.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

@@ -28,7 +28,7 @@ const ArgsSchema = {
         .min(1)
         .optional()
         .describe(
-            'Start from this CSV, e.g. from export-project or a file the user shared. Not with projectId.',
+            'Start from this CSV, e.g. from a project export or a file the user shared. Not with projectId.',
         ),
     preview: z
         .boolean()
@@ -53,9 +53,7 @@ const ArgsSchema = {
         .describe(
             'Required to save. If the user gave none, write a one-sentence summary of the content.',
         ),
-    color: colorSchemaWithDefault(
-        "Unrecognized colors are omitted. Defaults to the project's color, or charcoal.",
-    ),
+    color: colorSchemaWithDefault("Defaults to the project's color, or charcoal."),
     workspace: z
         .string()
         .trim()

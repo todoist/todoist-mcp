@@ -20,14 +20,14 @@ const ArgsSchema = {
         .regex(TEMPLATE_ID_PATTERN, { error: TEMPLATE_ID_ERROR })
         .optional()
         .describe(
-            'The template to import — either a gallery slug ("product-launch"), a personal template ID ("UT_28Ex..."), or a full Todoist template URL, which is reduced to the ID automatically. Gallery templates work for anyone; personal templates only for the account that owns them. Find one with find-templates. Not with `csvFileContent`.',
+            'The template to import — either a gallery slug ("product-launch"), a personal template ID ("UT_28Ex..."), or a full Todoist template URL, which is reduced to the ID automatically. Gallery templates work for anyone; personal templates only for the account that owns them. Not with `csvFileContent`.',
         ),
     csvFileContent: z
         .string()
         .min(1)
         .optional()
         .describe(
-            'CSV content to import, e.g. from export-project or a file the user shared. Not with `templateId`.',
+            'CSV content to import, e.g. from a project export or a file the user shared. Not with `templateId`.',
         ),
     locale: z.string().optional().describe('Locale for a template\'s content. Defaults to "en".'),
 }
@@ -129,7 +129,7 @@ async function describeImport(
 const importIntoProject = {
     name: ToolNames.IMPORT_INTO_PROJECT,
     description:
-        'Import a template (by ID or URL) or CSV content into an existing project, like the app\'s "Import from CSV", adding its tasks, sections and comments to whatever is already there. To start a new project from a template, use add-projects with templateId instead. This writes immediately and cannot be undone, so only run it against a project the user named.',
+        'Import a template (by ID or URL) or CSV content into an existing project, like the app\'s "Import from CSV", adding its tasks, sections and comments to whatever is already there. This writes immediately and cannot be undone, so only run it against a project the user named.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

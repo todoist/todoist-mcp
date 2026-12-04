@@ -30,7 +30,7 @@ import { extractTemplateId, TEMPLATE_ID_PATTERN } from '../utils/template-ids.js
 import { ToolNames } from '../utils/tool-names.js'
 import { workspaceResolver } from '../utils/workspace-resolver.js'
 
-const { FIND_FOLDERS, FIND_PROJECTS } = ToolNames
+const { FIND_PROJECTS } = ToolNames
 
 const CREATED_PROJECT: CreatedItem = { noun: 'project', findWith: FIND_PROJECTS }
 
@@ -47,7 +47,7 @@ const ProjectSchema = z.object({
         .regex(TEMPLATE_ID_PATTERN)
         .optional()
         .describe(
-            'Create the project from a template, with its sections, tasks and comments: a gallery slug ("product-launch"), a saved template ID ("UT_28Ex..."), or a Todoist template URL. With a template, only name, workspace, folderId and locale apply. To add a template to an existing project, use import-into-project.',
+            'Create the project from a template, with its sections, tasks and comments: a gallery slug ("product-launch"), a saved template ID ("UT_28Ex..."), or a Todoist template URL. With a template, only name, workspace, folderId and locale apply.',
         ),
     parentId: z
         .string()
@@ -77,14 +77,14 @@ const ProjectSchema = z.object({
         .optional()
         .describe(
             'The workspace to create the project in. Accepts a workspace name or workspace ID. ' +
-                'If not provided, creates a personal project. Use list-workspaces to see available workspaces.',
+                'If not provided, creates a personal project.',
         ),
     folderId: z
         .string()
         .min(1)
         .optional()
         .describe(
-            `Create it in this workspace folder (see ${FIND_FOLDERS}). The folder sets the workspace, so workspace can be omitted.`,
+            'The ID of the workspace folder to create it in. The folder sets the workspace, so workspace can be omitted.',
         ),
     locale: z
         .string()

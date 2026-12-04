@@ -47,18 +47,18 @@ const ArgsSchema = {
         .enum(['active', 'archived', 'all'])
         .optional()
         .describe(
-            "Which projects to return by archive status: 'active' (default, non-archived only), 'archived' (archived only), or 'all' (both active and archived). Each project includes an isArchived field. Archived projects can be deleted via the delete-object tool (type: 'project').",
+            "Which projects to return by archive status: 'active' (default, non-archived only), 'archived' (archived only), or 'all' (both active and archived). Each project includes an isArchived field.",
         ),
     folderId: z
         .string()
         .min(1)
         .optional()
-        .describe(`Only projects in this workspace folder (see ${FIND_FOLDERS}).`),
+        .describe('Only projects in the workspace folder with this ID.'),
     includeUnjoined: z
         .boolean()
         .optional()
         .describe(
-            `Also list workspace projects the user can join but hasn't, in unjoinedProjects (first page only). They can't be read until joined; join with ${PROJECT_MANAGEMENT} (action 'join') only when the user asks.`,
+            `Also list workspace projects the user can join but hasn't, in unjoinedProjects (first page only). They can't be read until the user joins them.`,
         ),
 }
 

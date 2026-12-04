@@ -48,8 +48,8 @@ const rescheduleTasks = {
     name: ToolNames.RESCHEDULE_TASKS,
     description:
         'Reschedule tasks to new dates while preserving recurring schedules. ' +
-        'Unlike update-tasks (which replaces the entire due string and can wipe recurrence), ' +
-        'this tool changes only the date (and duration, if given), keeping recurrence patterns intact. ' +
+        'Only the date (and duration, if given) changes, so recurrence patterns stay intact, ' +
+        'where replacing the whole due string would wipe them. ' +
         'Use this when moving recurring tasks to a different date or time without altering their repeat pattern. ' +
         'Without a due date, the deadline moves.',
     parameters: ArgsSchema,

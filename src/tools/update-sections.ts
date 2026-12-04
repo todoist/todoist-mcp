@@ -19,24 +19,22 @@ const SectionUpdateSchema = z
         name: z.string().min(1).optional().describe('The new name of the section.'),
         description: z
             .preprocess(
-                // `null` is the advertised clear value; the param schema stays a
-                // plain string (Gemini forbids nullable schemas, not preprocessing),
-                // so `null` is normalised to "" and then mapped to the section
-                // wire clear (`null`) at execute.
+                // An empty string clears it. `null` is still accepted from callers
+                // that send it and normalised to "": the param schema stays a plain
+                // string, since Gemini forbids nullable schemas. "" is mapped to the
+                // section wire clear (`null`) at execute.
                 (value) => (value === null ? '' : value),
                 z
                     .string()
                     .describe(
-                        'The description of the section (Markdown). Pass null (or an empty string) to clear it.',
+                        'The description of the section (Markdown). Pass an empty string to clear it.',
                     ),
             )
             .optional(),
         isArchived: z
             .boolean()
             .optional()
-            .describe(
-                `true archives (keeping its tasks, unlike ${ToolNames.DELETE_OBJECT}), false unarchives.`,
-            ),
+            .describe('true archives (keeping its tasks, unlike deleting it), false unarchives.'),
     })
     .refine(
         (data) =>

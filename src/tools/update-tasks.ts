@@ -67,7 +67,7 @@ const TasksUpdateSchema = z.object({
             z
                 .string()
                 .describe(
-                    'The new due date for the task in natural language (e.g., "tomorrow at 5pm"). Use "remove" to clear the due date. Replaces any recurrence, so it is refused on a recurring task unless replaceRecurrence is true. To move a task, use reschedule-tasks.',
+                    'The new due date for the task in natural language (e.g., "tomorrow at 5pm"). Use "remove" to clear the due date. Replaces any recurrence, so it is refused on a recurring task unless replaceRecurrence is true.',
                 ),
         )
         .optional(),
