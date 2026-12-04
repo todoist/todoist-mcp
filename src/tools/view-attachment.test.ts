@@ -1,8 +1,7 @@
-import type { FileResponse, TodoistApi } from '@todoist/sdk'
+import type { Comment, FileResponse, TodoistApi } from '@todoist/sdk'
 import type { Mocked } from 'vitest'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { getAdvertisedPattern } from '../utils/test-helpers.js'
 import { viewAttachment } from './view-attachment.js'
 
 function createMockResponse({
@@ -42,8 +41,34 @@ function createMockResponse({
 }
 
 const mockTodoistApi = {
+    getComment: vi.fn(),
     viewAttachment: vi.fn(),
 } as unknown as Mocked<TodoistApi>
+
+const COMMENT_ID = 'comment-1'
+
+function createMockComment(fileAttachment: Comment['fileAttachment']): Comment {
+    return {
+        id: COMMENT_ID,
+        content: 'See attached',
+        postedAt: new Date('2026-01-01T12:00:00Z'),
+        postedUid: 'user-1',
+        taskId: 'task-1',
+        projectId: undefined,
+        fileAttachment,
+        uidsToNotify: null,
+        reactions: null,
+        isDeleted: false,
+    }
+}
+
+/** Views the attachment of a comment whose file is stored at `fileUrl`. */
+function viewFileAt(fileUrl: string) {
+    mockTodoistApi.getComment.mockResolvedValue(
+        createMockComment({ resourceType: 'file', fileUrl }),
+    )
+    return viewAttachment.execute({ commentId: COMMENT_ID }, mockTodoistApi)
+}
 
 describe('view-attachment tool', () => {
     beforeEach(() => {
@@ -62,44 +87,28 @@ describe('view-attachment tool', () => {
         expect(viewAttachment.annotations.idempotentHint).toBe(true)
     })
 
-    // The model can be steered by text in a shared task or comment, so fileUrl must not be able to
-    // point the server at an arbitrary host. Clients read the advertised JSON Schema pattern; the
-    // server enforces the same rule through the Zod schema.
-    describe('fileUrl validation', () => {
+    // The model can be steered by text in a shared task or comment, so it must not be able to
+    // point the server at a URL. It names a comment; the URL comes from that comment.
+    describe('input', () => {
         const schema = z.object(viewAttachment.parameters)
-        const advertisedPattern = getAdvertisedPattern(viewAttachment.parameters, 'fileUrl')
 
-        it.each([
-            'https://files.todoist.com/upload/file.png',
-            'https://todoist.b-cdn.net/upload/file.png?token=abc',
-            'https://d1ysz50cxb9zwl.cloudfront.net/upload/file.pdf',
-        ])('should accept the Todoist attachment URL %s', (fileUrl) => {
-            expect(schema.safeParse({ fileUrl }).success).toBe(true)
-            expect(advertisedPattern.test(fileUrl)).toBe(true)
+        it('should take a comment ID', () => {
+            expect(schema.safeParse({ commentId: COMMENT_ID }).success).toBe(true)
         })
 
-        it.each([
-            ['an external host', 'https://attacker.example/collect?task=secret'],
-            ['plain http', 'http://files.todoist.com/upload/file.png'],
-            ['a look-alike host', 'https://files.todoist.com.attacker.example/file.png'],
-            ['credentials before the host', 'https://files.todoist.com@attacker.example/file.png'],
-            ['an explicit port', 'https://files.todoist.com:8443/file.png'],
-            ['another Todoist host', 'https://api.todoist.com/api/v1/user'],
-        ])('should reject %s', (_name, fileUrl) => {
-            expect(schema.safeParse({ fileUrl }).success).toBe(false)
-            expect(advertisedPattern.test(fileUrl)).toBe(false)
-        })
-
-        it('should explain a rejected fileUrl in words, not as the pattern', () => {
-            const result = schema.safeParse({ fileUrl: 'https://attacker.example/collect' })
-
-            expect(result.error?.issues[0]?.message).toBe(
-                "Pass the fileUrl from a comment's fileAttachment: an https URL on files.todoist.com, todoist.b-cdn.net or d1ysz50cxb9zwl.cloudfront.net.",
-            )
+        it('should not take a URL in place of the comment ID', () => {
+            expect(
+                schema.safeParse({ fileUrl: 'https://files.todoist.com/upload/file.png' }).success,
+            ).toBe(false)
         })
     })
 
-    it('should call client.viewAttachment with the file URL', async () => {
+    it("should fetch the file attached to the comment it's given", async () => {
+        const comment = createMockComment({
+            resourceType: 'file',
+            fileUrl: 'https://files.todoist.com/file.txt',
+        })
+        mockTodoistApi.getComment.mockResolvedValue(comment)
         mockTodoistApi.viewAttachment.mockResolvedValue(
             createMockResponse({
                 contentType: 'text/plain',
@@ -107,14 +116,26 @@ describe('view-attachment tool', () => {
             }),
         )
 
-        await viewAttachment.execute(
-            { fileUrl: 'https://files.todoist.com/file.txt' },
-            mockTodoistApi,
-        )
+        const result = await viewAttachment.execute({ commentId: COMMENT_ID }, mockTodoistApi)
 
-        expect(mockTodoistApi.viewAttachment).toHaveBeenCalledWith(
-            'https://files.todoist.com/file.txt',
-        )
+        expect(mockTodoistApi.getComment).toHaveBeenCalledWith(COMMENT_ID)
+        expect(mockTodoistApi.viewAttachment).toHaveBeenCalledWith(comment)
+        expect(result.contentItems).toEqual([{ type: 'text', text: 'hello' }])
+    })
+
+    it.each([
+        ['no attachment', null],
+        [
+            'a link instead of a file',
+            { resourceType: 'url', url: 'https://example.com/page', title: 'A page' },
+        ],
+    ])('should refuse a comment with %s, without fetching anything', async (_name, attachment) => {
+        mockTodoistApi.getComment.mockResolvedValue(createMockComment(attachment))
+
+        await expect(
+            viewAttachment.execute({ commentId: COMMENT_ID }, mockTodoistApi),
+        ).rejects.toThrow(`Comment ${COMMENT_ID} has no file attachment to view.`)
+        expect(mockTodoistApi.viewAttachment).not.toHaveBeenCalled()
     })
 
     describe('image files', () => {
@@ -128,10 +149,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/file.png' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/file.png')
 
             expect(result.contentItems).toHaveLength(1)
             expect(result.contentItems?.[0]).toEqual({
@@ -152,10 +170,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/photo.jpg' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/photo.jpg')
 
             expect(result.contentItems?.[0]).toMatchObject({
                 type: 'image',
@@ -171,10 +186,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/anim.gif' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/anim.gif')
 
             expect(result.contentItems?.[0]).toMatchObject({
                 type: 'image',
@@ -190,10 +202,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/image.webp' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/image.webp')
 
             expect(result.contentItems?.[0]).toMatchObject({
                 type: 'image',
@@ -212,10 +221,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/notes.txt' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/notes.txt')
 
             expect(result.contentItems).toHaveLength(1)
             expect(result.contentItems?.[0]).toEqual({
@@ -234,10 +240,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/data.json' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/data.json')
 
             expect(result.contentItems?.[0]).toEqual({
                 type: 'text',
@@ -254,10 +257,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/data.csv' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/data.csv')
 
             expect(result.contentItems?.[0]).toEqual({
                 type: 'text',
@@ -273,10 +273,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/page.html' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/page.html')
 
             expect(result.contentItems?.[0]).toEqual({
                 type: 'text',
@@ -298,7 +295,7 @@ describe('view-attachment tool', () => {
             )
 
             const fileUrl = 'https://files.todoist.com/upload/document.pdf'
-            const result = await viewAttachment.execute({ fileUrl }, mockTodoistApi)
+            const result = await viewFileAt(fileUrl)
 
             expect(result.contentItems).toHaveLength(1)
             expect(result.contentItems?.[0]).toEqual({
@@ -320,10 +317,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/archive.zip' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/archive.zip')
 
             expect(result.contentItems?.[0]).toMatchObject({
                 type: 'resource',
@@ -341,10 +335,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/file.txt' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/file.txt')
 
             expect(result.textContent).toContain('text/plain')
             expect(result.contentItems?.[0]).toMatchObject({ type: 'text' })
@@ -359,10 +350,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/photo.png' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/photo.png')
 
             expect(result.textContent).toContain('image/png')
             expect(result.contentItems?.[0]).toMatchObject({ type: 'image', mimeType: 'image/png' })
@@ -376,10 +364,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/noextension' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/noextension')
 
             expect(result.textContent).toContain('application/octet-stream')
             expect(result.contentItems?.[0]).toMatchObject({ type: 'resource' })
@@ -393,10 +378,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/doc.pdf' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/doc.pdf')
 
             expect(result.textContent).toContain('application/pdf')
         })
@@ -413,10 +395,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/huge.png' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/huge.png')
 
             expect(result.contentItems).toBeUndefined()
             expect(result.textContent).toContain('too large')
@@ -432,10 +411,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/huge.png' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/huge.png')
 
             expect(result.contentItems).toBeUndefined()
             expect(result.textContent).toContain('too large')
@@ -449,10 +425,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/file.txt' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/file.txt')
 
             expect(result.contentItems?.[0]).toEqual({
                 type: 'text',
@@ -469,22 +442,16 @@ describe('view-attachment tool', () => {
             )
 
             await expect(
-                viewAttachment.execute(
-                    { fileUrl: 'https://files.todoist.com/upload/missing.png' },
-                    mockTodoistApi,
-                ),
+                viewFileAt('https://files.todoist.com/upload/missing.png'),
             ).rejects.toThrow('Failed to fetch attachment: 404 Not Found')
         })
 
         it('should propagate network errors', async () => {
             mockTodoistApi.viewAttachment.mockRejectedValue(new Error('Network error'))
 
-            await expect(
-                viewAttachment.execute(
-                    { fileUrl: 'https://files.todoist.com/upload/file.png' },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow('Network error')
+            await expect(viewFileAt('https://files.todoist.com/upload/file.png')).rejects.toThrow(
+                'Network error',
+            )
         })
     })
 
@@ -497,10 +464,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/upload/screenshot.png' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/upload/screenshot.png')
 
             expect(result.textContent).toContain('screenshot.png')
             expect(result.textContent).toContain('image/png')
@@ -514,10 +478,7 @@ describe('view-attachment tool', () => {
                 }),
             )
 
-            const result = await viewAttachment.execute(
-                { fileUrl: 'https://files.todoist.com/' },
-                mockTodoistApi,
-            )
+            const result = await viewFileAt('https://files.todoist.com/')
 
             expect(result.textContent).toContain('unknown')
         })

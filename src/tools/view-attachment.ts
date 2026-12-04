@@ -75,40 +75,31 @@ function getFileNameFromUrl(url: string): string | undefined {
     }
 }
 
-/**
- * The attachment hosts the SDK will fetch from: the authenticated
- * `files.todoist.com`, and the CDNs it redirects to. The SDK refuses any other
- * host, but only once the call is running; stating the same allowlist in the
- * schema lets a client see, before calling, that `fileUrl` cannot point the
- * server anywhere else. The description repeats the hosts because some clients,
- * such as Google's Connected Apps ingestion, drop the JSON Schema `pattern`.
- */
-const ATTACHMENT_URL_PATTERN =
-    /^https:\/\/(?:files\.todoist\.com|todoist\.b-cdn\.net|d1ysz50cxb9zwl\.cloudfront\.net)\/\S*$/
-
+// The model names a comment, never a URL: text in a shared task or comment can steer the model,
+// so the server reads the file URL from the comment itself, and the SDK fetches it only from
+// Todoist's attachment hosts.
 const ArgsSchema = {
-    fileUrl: z
-        .url()
-        .regex(ATTACHMENT_URL_PATTERN, {
-            error: "Pass the fileUrl from a comment's fileAttachment: an https URL on files.todoist.com, todoist.b-cdn.net or d1ysz50cxb9zwl.cloudfront.net.",
-        })
-        .describe(
-            "The fileUrl from a comment's fileAttachment. Allowed hosts (https only): files.todoist.com, todoist.b-cdn.net, d1ysz50cxb9zwl.cloudfront.net.",
-        ),
+    commentId: z.string().min(1).describe('The ID of the comment whose attached file to view.'),
 }
 
 const viewAttachment = {
     name: ToolNames.VIEW_ATTACHMENT,
     description:
-        "View a file attachment from a Todoist comment. Pass the fileUrl from a comment's fileAttachment field. Supports images (returned inline), text files (returned as text), and binary files like PDFs (returned as embedded resources).",
+        'View the file attached to a Todoist comment. Images are returned inline, text files as text, and other files such as PDFs as embedded resources.',
     parameters: ArgsSchema,
     annotations: {
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,
     },
-    async execute({ fileUrl }, client) {
-        const response = await client.viewAttachment(fileUrl)
+    async execute({ commentId }, client) {
+        const comment = await client.getComment(commentId)
+        const fileUrl = comment.fileAttachment?.fileUrl
+        if (!fileUrl) {
+            throw new Error(`Comment ${commentId} has no file attachment to view.`)
+        }
+
+        const response = await client.viewAttachment(comment)
 
         const contentLength = response.headers['content-length']
         const headerFileSize = contentLength ? Number.parseInt(contentLength, 10) : undefined
