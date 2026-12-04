@@ -16,7 +16,7 @@ const ArgsSchema = {
         .min(1)
         .optional()
         .describe(
-            'Optional. If provided, searches only collaborators of this project. If omitted, searches across the collaborators of all shared projects the authenticated user can access (plus the authenticated user themselves) — use this for general "find a user" / "who is X" lookups.',
+            'Optional. If provided, searches only collaborators of this project. If omitted, searches the collaborators of every shared project the user can access, plus the user themselves.',
         ),
     searchTerm: z
         .string()
@@ -47,7 +47,7 @@ const OutputSchema = {
 const findProjectCollaborators = {
     name: ToolNames.FIND_PROJECT_COLLABORATORS,
     description:
-        'Find Todoist users (collaborators, teammates) by name or email to look up their user ID. Use this whenever the user asks to find, look up, or identify a person — e.g. "find Carrie\'s user ID", "who is Ernesto", "look up a user". When projectId is omitted, searches across the collaborators of every shared project the authenticated user has access to, plus the authenticated user themselves — an empty result means the person is not a collaborator on any project you share with them, not necessarily that they do not exist in Todoist. When projectId is provided, searches only that project. Partial, case-insensitive match on name and email.',
+        'Find people who share Todoist projects with the user (collaborators, teammates) by name or email, to get their user ID, for example to assign them a task. When projectId is omitted, searches the collaborators of every shared project the user can access, plus the user themselves; an empty result means the person shares none of those projects, not that they have no Todoist account. When projectId is provided, searches only that project. Partial, case-insensitive match on name and email.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
