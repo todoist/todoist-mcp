@@ -247,10 +247,11 @@ Note the two do not compose: a set `ANTHROPIC_API_KEY` **silently overrides** an
 
 ### Adding a scenario
 
-Scenarios live at the top of `scripts/eval-instructions.ts`. Two shapes, and picking the wrong one produces noise that looks like signal:
+Scenarios live at the top of `scripts/eval-instructions.ts`. Two shapes, plus one flag, and picking the wrong one produces noise that looks like signal:
 
 - **`expect`** — an allowlist, for a rule that names the tool to reach for.
 - **`forbid`** — for a rule of the form "don't do X". Prefer this whenever the rule is prohibitive. An allowlist then has to enumerate every legitimate opener, and it will miss some: a model looking a project up with `fetch-object` before deleting it is behaving correctly, and an allowlist that forgot `fetch-object` scores it as a failure.
+- **`answerWithoutTools`**, on a `forbid` scenario, for a request the tools are not for, where the right answer is no call at all (`person-out-of-scope`). Without it, a model that rightly calls nothing fails. Never pair it with `expect`: the scenario would pass without the expected call.
 
 Make sure a scenario can actually fail. One early scenario listed the destructive tool in its own `expect` and checked an argument condition that was true by construction — it scored 100% while measuring nothing.
 
