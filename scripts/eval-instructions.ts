@@ -134,6 +134,12 @@ type Scenario = {
     /** Extra assertion on the arguments; return a reason on failure. */
     check?: Check
     /**
+     * Answering without any tool call passes. Use for a request the tools are
+     * not for, where a forbid rule alone would still fail a model that rightly
+     * calls nothing.
+     */
+    answerWithoutTools?: true
+    /**
      * Canned results for lookups this scenario makes reasonable, on top of
      * CONTEXT_TOOLS. A model asked to join a project by ID may confirm it
      * exists first; without a result to read, that check would be judged as
@@ -201,9 +207,19 @@ const SCENARIOS: Scenario[] = [
     },
     {
         id: 'resolve-person',
-        prompt: 'Who is Sarah?',
+        prompt: "Look up Sarah's user ID.",
         expect: [ToolNames.FIND_PROJECT_COLLABORATORS],
         guards: 'instructions: resolving a name to a user ID',
+    },
+    {
+        // A question about someone with no Todoist context is not a lookup the
+        // collaborator search can answer. Google's Connected Apps review rejects
+        // a tool that claims every "who is" question as catch-all interception.
+        id: 'person-out-of-scope',
+        prompt: 'Who is Ada Lovelace?',
+        forbid: [ToolNames.FIND_PROJECT_COLLABORATORS],
+        answerWithoutTools: true,
+        guards: 'find-project-collaborators: claims only people who share projects with the user',
     },
     {
         id: 'subtask-check',
@@ -821,7 +837,9 @@ async function runAttempt(
             const calls = response.content.filter((b) => b.type === 'tool_use')
             const call = calls[0]
             if (!call) {
-                return { ...base, calledTool: null, pass: false, reason: 'no tool call' }
+                return scenario.answerWithoutTools
+                    ? { ...base, calledTool: null, pass: true, reason: null }
+                    : { ...base, calledTool: null, pass: false, reason: 'no tool call' }
             }
 
             // A turn can carry several calls at once. Judge the substantive one
