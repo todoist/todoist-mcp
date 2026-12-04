@@ -47,7 +47,7 @@ const TemplateSchema = z.object({
     color: ColorOutputSchema,
     ...TemplateOriginFields,
     sharedWithWorkspaceMembers: z.boolean().optional(),
-    canEdit: z.boolean().optional().describe('Whether the user can edit it.'),
+    canEdit: z.boolean().optional(),
     // Declared loosely to keep the tool surface small; update-template's `content` input
     // documents the full shape, which is what this returns.
     content: z

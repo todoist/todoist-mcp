@@ -87,16 +87,14 @@ describe('advertised descriptions', () => {
         expect(crossReferences).toEqual([])
     })
 
-    // Gemini refuses nullable input schemas, so clearing uses a string such as "remove". A
-    // description that says to pass null describes a call the schema itself rejects.
+    // Gemini refuses nullable input schemas, so clearing uses a string such as "remove", and
+    // output nulls are stripped before they leave the server. A description that mentions null
+    // describes a value the schema cannot carry, wherever it sits.
     it('mention null only where the schema accepts it', async () => {
         const { descriptions } = await advertisedDescriptions()
 
         const nullInDescription = descriptions
-            .filter(
-                ({ path, description, node }) =>
-                    path.includes('.input') && /\bnull\b/i.test(description) && !acceptsNull(node),
-            )
+            .filter(({ description, node }) => /\bnull\b/i.test(description) && !acceptsNull(node))
             .map(({ path }) => path)
 
         expect(nullInDescription).toEqual([])
