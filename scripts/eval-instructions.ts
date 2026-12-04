@@ -206,6 +206,17 @@ const SCENARIOS: Scenario[] = [
         guards: 'instructions: resolving a name to a user ID',
     },
     {
+        // The comment ID is all the tool needs; it reads the file URL from the comment.
+        id: 'view-attachment-by-comment',
+        prompt: 'Show me the file attached to comment 6XC3mT2w9b.',
+        expect: [ToolNames.VIEW_ATTACHMENT],
+        check: (input) =>
+            input.commentId === '6XC3mT2w9b'
+                ? null
+                : `commentId not passed: ${JSON.stringify(input)}`,
+        guards: 'view-attachment: takes the comment ID, not a file URL',
+    },
+    {
         id: 'subtask-check',
         prompt: 'Does task 6XG4Vw2c9J have any subtasks?',
         expect: [ToolNames.FETCH_OBJECT],

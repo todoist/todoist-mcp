@@ -1,3 +1,4 @@
+import type { Comment } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
     buildUsageTrackingHeaders,
@@ -372,6 +373,34 @@ describe('createTodoistClient viewAttachment safety (todoist/Issues#20430)', () 
             /known Todoist attachment host/i,
         )
         await expect(client.viewAttachment('https://app.todoist.com/app')).rejects.toThrow(
+            /known Todoist attachment host/i,
+        )
+
+        expect(fetchSpy).not.toHaveBeenCalled()
+    })
+
+    // view-attachment hands the SDK the comment itself, so the allowlist has to hold for that
+    // overload too, not only for a URL string.
+    it('rejects a comment whose file is on another host, without making a request', async () => {
+        const fetchSpy = vi.spyOn(globalThis, 'fetch')
+        const client = createTodoistClient('test-token')
+        const comment: Comment = {
+            id: 'comment-1',
+            content: 'See attached',
+            postedAt: new Date('2026-01-01T12:00:00Z'),
+            postedUid: 'user-1',
+            taskId: 'task-1',
+            projectId: undefined,
+            fileAttachment: {
+                resourceType: 'file',
+                fileUrl: 'https://api.todoist.com/api/v1/tasks',
+            },
+            uidsToNotify: null,
+            reactions: null,
+            isDeleted: false,
+        }
+
+        await expect(client.viewAttachment(comment)).rejects.toThrow(
             /known Todoist attachment host/i,
         )
 

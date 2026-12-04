@@ -96,10 +96,13 @@ describe('view-attachment tool', () => {
             expect(schema.safeParse({ commentId: COMMENT_ID }).success).toBe(true)
         })
 
-        it('should not take a URL in place of the comment ID', () => {
-            expect(
-                schema.safeParse({ fileUrl: 'https://files.todoist.com/upload/file.png' }).success,
-            ).toBe(false)
+        it('should not take a URL alongside or in place of the comment ID', () => {
+            const fileUrl = 'https://files.todoist.com/upload/file.png'
+
+            expect(schema.safeParse({ fileUrl }).success).toBe(false)
+            expect(schema.strict().safeParse({ commentId: COMMENT_ID, fileUrl }).success).toBe(
+                false,
+            )
         })
     })
 
