@@ -5,13 +5,9 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
-const IMAGE_MIME_TYPES = new Set([
-    'image/png',
-    'image/jpeg',
-    'image/gif',
-    'image/webp',
-    'image/svg+xml',
-])
+// The image formats models accept. Any other image sent as an image block is refused
+// ("Could not process image"), which can break the conversation.
+const IMAGE_MIME_TYPES = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp'])
 
 const TEXT_MIME_TYPES = new Set([
     'text/plain',
@@ -21,6 +17,8 @@ const TEXT_MIME_TYPES = new Set([
     'application/json',
     'application/xml',
     'text/xml',
+    // SVG is XML, so it is read as text.
+    'image/svg+xml',
 ])
 
 const EXTENSION_TO_MIME: Record<string, string> = {

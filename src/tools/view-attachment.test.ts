@@ -284,6 +284,34 @@ describe('view-attachment tool', () => {
             })
             expect((result as Record<string, unknown>).structuredContent).toBeUndefined()
         })
+
+        // An SVG is XML. Models take images only as JPEG, PNG, GIF or WebP, so an SVG sent as
+        // an image block is refused ("Could not process image") and can break the conversation.
+        it('should return TextContent for SVG files, not ImageContent', async () => {
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg"><circle r="4"/></svg>'
+            mockTodoistApi.viewAttachment.mockResolvedValue(
+                createMockResponse({
+                    contentType: 'image/svg+xml',
+                    body: svg,
+                }),
+            )
+
+            const result = await viewFileAt('https://files.todoist.com/upload/logo.svg')
+
+            expect(result.contentItems).toEqual([{ type: 'text', text: svg }])
+            expect(result.textContent).toContain('image/svg+xml')
+        })
+
+        it('should return TextContent for an SVG file served as octet-stream', async () => {
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'
+            mockTodoistApi.viewAttachment.mockResolvedValue(
+                createMockResponse({ contentType: 'application/octet-stream', body: svg }),
+            )
+
+            const result = await viewFileAt('https://files.todoist.com/upload/logo.svg')
+
+            expect(result.contentItems).toEqual([{ type: 'text', text: svg }])
+        })
     })
 
     describe('binary files', () => {
