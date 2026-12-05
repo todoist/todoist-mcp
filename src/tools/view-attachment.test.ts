@@ -486,4 +486,65 @@ describe('view-attachment tool', () => {
             expect(result.textContent).toContain('unknown')
         })
     })
+
+    // Todoist stores uploads under a generic name (".../file.pdf"), so the name the user gave the
+    // file is only on the comment's attachment.
+    describe('the comment attachment details', () => {
+        function viewAttachmentOf(fileAttachment: Comment['fileAttachment']) {
+            mockTodoistApi.getComment.mockResolvedValue(createMockComment(fileAttachment))
+            return viewAttachment.execute({ commentId: COMMENT_ID }, mockTodoistApi)
+        }
+
+        it("should name the file by the attachment's file name, not the URL", async () => {
+            mockTodoistApi.viewAttachment.mockResolvedValue(
+                createMockResponse({ contentType: 'application/pdf', body: new ArrayBuffer(4) }),
+            )
+
+            const result = await viewAttachmentOf({
+                resourceType: 'file',
+                fileUrl: 'https://files.todoist.com/user_upload/v2/2242230095/file.pdf',
+                fileName: 'Q3 budget.pdf',
+            })
+
+            expect(result.textContent).toBe('Attachment: Q3 budget.pdf (application/pdf, 0.0KB)')
+        })
+
+        it("should name a file too large to show by the attachment's file name", async () => {
+            mockTodoistApi.viewAttachment.mockResolvedValue(
+                createMockResponse({
+                    contentType: 'image/png',
+                    contentLength: (11 * 1024 * 1024).toString(),
+                }),
+            )
+
+            const result = await viewAttachmentOf({
+                resourceType: 'file',
+                fileUrl: 'https://files.todoist.com/user_upload/v2/2242230082/file.png',
+                fileName: 'Whiteboard photo.png',
+            })
+
+            expect(result.textContent).toContain('Attachment "Whiteboard photo.png" is too large')
+        })
+
+        it("should take the attachment's file type when the server sends a generic one", async () => {
+            mockTodoistApi.viewAttachment.mockResolvedValue(
+                createMockResponse({
+                    contentType: 'application/octet-stream',
+                    body: new ArrayBuffer(4),
+                }),
+            )
+
+            const result = await viewAttachmentOf({
+                resourceType: 'file',
+                fileUrl: 'https://files.todoist.com/user_upload/v2/2242230115/file',
+                fileName: 'photo',
+                fileType: 'image/jpeg',
+            })
+
+            expect(result.contentItems?.[0]).toMatchObject({
+                type: 'image',
+                mimeType: 'image/jpeg',
+            })
+        })
+    })
 })

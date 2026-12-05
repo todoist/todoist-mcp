@@ -103,14 +103,20 @@ const viewAttachment = {
 
         const contentLength = response.headers['content-length']
         const headerFileSize = contentLength ? Number.parseInt(contentLength, 10) : undefined
-        const fileName = getFileNameFromUrl(fileUrl)
+        // Todoist stores uploads under a generic name, so the comment's attachment has the real one.
+        const fileName = comment.fileAttachment?.fileName || getFileNameFromUrl(fileUrl)
 
         const rawContentType = response.headers['content-type']
         const headerMime = rawContentType ? parseMimeType(rawContentType) : undefined
+        const attachmentType = comment.fileAttachment?.fileType
+        const attachmentMime = attachmentType ? parseMimeType(attachmentType) : undefined
         const mimeType =
-            headerMime && headerMime !== 'application/octet-stream'
-                ? headerMime
-                : (getMimeTypeFromUrl(fileUrl) ?? headerMime ?? 'application/octet-stream')
+            [headerMime, attachmentMime].find(
+                (mime) => mime && mime !== 'application/octet-stream',
+            ) ??
+            getMimeTypeFromUrl(fileUrl) ??
+            headerMime ??
+            'application/octet-stream'
 
         if (headerFileSize && headerFileSize > MAX_FILE_SIZE) {
             return {
