@@ -244,6 +244,22 @@ describe('UserResolver', () => {
         })
     })
 
+    describe('resolveProjectCollaborator', () => {
+        it('leaves an exact name two people on the project share to the account-wide lookup', async () => {
+            mockClient.getProjectCollaborators = vi.fn().mockResolvedValue({
+                results: [
+                    { id: 'u1', name: 'Alex Kim', email: 'alex.kim@example.com' },
+                    { id: 'u2', name: 'Alex Kim', email: 'akim@example.org' },
+                ],
+                nextCursor: null,
+            }) as unknown as typeof mockClient.getProjectCollaborators
+
+            await expect(
+                resolver.resolveProjectCollaborator(mockClient, 'project-1', 'Alex Kim'),
+            ).resolves.toBeNull()
+        })
+    })
+
     describe('getUserShortNames', () => {
         it('maps the collaborators of every project to their short names', async () => {
             mockClient.getProjectCollaborators = vi.fn((projectId: string) =>
@@ -537,6 +553,48 @@ describe('UserResolver', () => {
 
                 await expect(resolver.resolveUser(mockClient, 'ann')).resolves.toMatchObject({
                     userId: 'u2',
+                })
+            })
+
+            // Two different people can share a full name; picking the first would assign and
+            // notify the wrong one without a word.
+            it('names the people an exact name fits instead of guessing between them', async () => {
+                mockCollaborators([
+                    { id: 'u1', name: 'Alex Kim', email: 'alex.kim@example.com' },
+                    { id: 'u2', name: 'Alex Kim', email: 'akim@example.org' },
+                ])
+
+                await expect(resolver.resolveUser(mockClient, 'alex kim')).rejects.toThrow(
+                    '"alex kim" matches 2 people: "Alex Kim" (ID u1), "Alex Kim" (ID u2). Retry with the ID of the one you mean.',
+                )
+            })
+
+            it('still resolves an exact name shared by two people by email', async () => {
+                mockCollaborators([
+                    { id: 'u1', name: 'Alex Kim', email: 'alex.kim@example.com' },
+                    { id: 'u2', name: 'Alex Kim', email: 'akim@example.org' },
+                ])
+
+                await expect(
+                    resolver.resolveUser(mockClient, 'akim@example.org'),
+                ).resolves.toMatchObject({ userId: 'u2' })
+            })
+
+            it('resolves an exact name once for a person met on several projects', async () => {
+                mockClient.getProjects.mockResolvedValue({
+                    results: [
+                        { id: 'project-1', isShared: true },
+                        { id: 'project-2', isShared: true },
+                    ],
+                    nextCursor: null,
+                } as unknown as Awaited<ReturnType<TodoistApi['getProjects']>>)
+                mockClient.getProjectCollaborators = vi.fn().mockResolvedValue({
+                    results: [{ id: 'u1', name: 'Alex Kim', email: 'alex.kim@example.com' }],
+                    nextCursor: null,
+                }) as unknown as typeof mockClient.getProjectCollaborators
+
+                await expect(resolver.resolveUser(mockClient, 'Alex Kim')).resolves.toMatchObject({
+                    userId: 'u1',
                 })
             })
         })

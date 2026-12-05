@@ -178,23 +178,31 @@ function isUserIdLike(input: string): boolean {
 }
 
 /**
- * Finds the collaborator a reference names exactly: an ID, then (unless it
- * looks like an ID) a name or an email, case-insensitively.
+ * Finds the collaborators a reference names exactly: an ID, then (unless it
+ * looks like an ID) a name or an email, case-insensitively. Usually one person,
+ * but two different people can share a full name, and then both are returned
+ * so the caller doesn't guess between them.
  */
-function findCollaborator(
+function findCollaborators(
     collaborators: ProjectCollaborator[],
     input: string,
-): ProjectCollaborator | undefined {
+): ProjectCollaborator[] {
     const byId = collaborators.find((c) => c.id === input)
     if (byId || isUserIdLike(input)) {
-        return byId
+        return byId ? [byId] : []
     }
 
     const searchTerm = input.toLowerCase()
-    return (
-        collaborators.find((c) => c.name.toLowerCase() === searchTerm) ??
-        collaborators.find((c) => c.email.toLowerCase() === searchTerm)
-    )
+    const byName = uniqueById(collaborators.filter((c) => c.name.toLowerCase() === searchTerm))
+    if (byName.length > 0) return byName
+
+    const byEmail = collaborators.find((c) => c.email.toLowerCase() === searchTerm)
+    return byEmail ? [byEmail] : []
+}
+
+/** Counts a person once however many projects they share. */
+function uniqueById(collaborators: ProjectCollaborator[]): ProjectCollaborator[] {
+    return [...new Map(collaborators.map((c) => [c.id, c])).values()]
 }
 
 /**
@@ -213,7 +221,19 @@ function findPartialMatches(
         byName.length > 0
             ? byName
             : collaborators.filter((c) => c.email.toLowerCase().includes(searchTerm))
-    return [...new Map(matches.map((c) => [c.id, c])).values()]
+    return uniqueById(matches)
+}
+
+/** One person settles a reference; several are named so the caller can pick. */
+function toUserMatch(matches: ProjectCollaborator[]): UserMatch {
+    const [onlyMatch] = matches
+    if (matches.length > 1) {
+        return {
+            named: matches.slice(0, MAX_NAMED_MATCHES).map(toResolvedUser),
+            total: matches.length,
+        }
+    }
+    return onlyMatch ? toResolvedUser(onlyMatch) : null
 }
 
 function toResolvedUser(collaborator: ProjectCollaborator): ResolvedUser {
@@ -315,20 +335,12 @@ export class UserResolver {
                 return cacheResult(unmatched)
             }
 
-            const match = findCollaborator(allCollaborators, trimmedInput)
-            if (match || looksLikeUserId) {
-                return cacheResult(match ? toResolvedUser(match) : unmatched)
+            const exactMatches = findCollaborators(allCollaborators, trimmedInput)
+            if (exactMatches.length > 0 || looksLikeUserId) {
+                return cacheResult(toUserMatch(exactMatches) ?? unmatched)
             }
 
-            const partialMatches = findPartialMatches(allCollaborators, trimmedInput)
-            if (partialMatches.length > 1) {
-                return cacheResult({
-                    named: partialMatches.slice(0, MAX_NAMED_MATCHES).map(toResolvedUser),
-                    total: partialMatches.length,
-                })
-            }
-            const [onlyMatch] = partialMatches
-            return cacheResult(onlyMatch ? toResolvedUser(onlyMatch) : null)
+            return cacheResult(toUserMatch(findPartialMatches(allCollaborators, trimmedInput)))
         } catch (_error) {
             // If we can't fetch collaborators, a name resolves to nothing rather
             // than a guess, and an ID is returned as given
@@ -356,8 +368,11 @@ export class UserResolver {
         }
 
         const collaborators = await this.getProjectCollaborators(client, projectId)
-        const match = findCollaborator(collaborators, trimmedInput)
-        return match ? toResolvedUser(match) : null
+        const matches = findCollaborators(collaborators, trimmedInput)
+        // Two people here sharing the name is left to the account-wide lookup,
+        // which names them both.
+        const [onlyMatch] = matches
+        return matches.length === 1 && onlyMatch ? toResolvedUser(onlyMatch) : null
     }
 
     /**

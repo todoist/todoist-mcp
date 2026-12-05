@@ -167,6 +167,29 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
         })
     })
 
+    it('names both people when two collaborators of the target project share a full name', async () => {
+        const otherAda = { id: 'ada-2-id', name: 'Ada Lovelace', email: 'a.lovelace@example.org' }
+        client.getProjectCollaborators.mockImplementation(async (projectId: string) =>
+            page(projectId === TARGET_PROJECT_ID ? [ada, otherAda] : [grace]),
+        )
+
+        const result = await assignmentValidator.validateTaskCreationAssignment(
+            client,
+            TARGET_PROJECT_ID,
+            'Ada Lovelace',
+        )
+
+        expect(result).toEqual({
+            isValid: false,
+            projectId: TARGET_PROJECT_ID,
+            error: {
+                type: AssignmentErrorType.USER_AMBIGUOUS,
+                message:
+                    '"Ada Lovelace" matches 2 people: "Ada Lovelace" (ID ada-id), "Ada Lovelace" (ID ada-2-id). Retry with the ID of the one you mean.',
+            },
+        })
+    })
+
     it('resolves "me" to the current user', async () => {
         client.getProjectCollaborators.mockResolvedValue(
             page([ada, { id: createMockUser().id, name: 'Test User', email: 'test@example.com' }]),
