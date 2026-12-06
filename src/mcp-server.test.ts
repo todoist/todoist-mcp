@@ -1,8 +1,9 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
-import { TodoistApi } from '@todoist/sdk'
+import { type ColorKey, TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { getMcpServer } from './mcp-server.js'
 import {
+    createMockApiResponse,
     createMockProject,
     createMockTask,
     createMockTemplate,
@@ -245,5 +246,52 @@ describe('irreversible writes over MCP', () => {
             locale: undefined,
         })
         expect(structuredContent).toEqual({ sections: [], tasks: [], comments: [], totalCount: 0 })
+    })
+})
+
+describe('tool results over MCP', () => {
+    afterEach(() => {
+        vi.restoreAllMocks()
+    })
+
+    // The API can send a colour the server doesn't know, and the advertised output schema lists
+    // only the colours it does. A client that checks results against that schema would reject the
+    // whole listing, so the server sends the project without its colour instead.
+    it('should send a project with an unrecognised colour without the colour', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getWorkspaces').mockResolvedValue([])
+        vi.spyOn(TodoistApi.prototype, 'getProjects').mockResolvedValue(
+            createMockApiResponse([
+                createMockProject({
+                    id: 'inbox',
+                    name: 'Inbox',
+                    color: 'gray' as ColorKey,
+                    inboxProject: true,
+                }),
+                createMockProject({ id: 'work', name: 'Work', color: 'blue' }),
+            ]),
+        )
+
+        const server = getMcpServer({ token: 'test-token' })
+        const client = new Client({ name: 'mcp-server-test', version: '1.0.0' })
+        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+        await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+        try {
+            // The client checks a result against the tool's output schema only once it has listed it.
+            await client.listTools()
+            const result = await client.callTool({ name: 'find-projects', arguments: {} })
+
+            expect(result.isError).toBeFalsy()
+            const { projects } = result.structuredContent as {
+                projects: Array<{ name: string; color?: string }>
+            }
+            expect(projects).toEqual([
+                expect.not.objectContaining({ color: expect.anything() }),
+                expect.objectContaining({ name: 'Work', color: 'blue' }),
+            ])
+            expect(projects[0]?.name).toBe('Inbox')
+        } finally {
+            await client.close()
+            await server.close()
+        }
     })
 })

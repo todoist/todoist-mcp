@@ -228,6 +228,11 @@ describe('registerTools config', () => {
 })
 
 describe('registerTools strip_emails', () => {
+    const collaboratorOutputSchema = {
+        collaborators: z.array(
+            z.object({ id: z.string(), name: z.string(), email: z.email().optional() }),
+        ),
+    }
     const collaboratorResult = {
         textContent: '• Ada (ada@example.com) - ID: 1',
         structuredContent: { collaborators: [{ id: '1', name: 'Ada', email: 'ada@example.com' }] },
@@ -239,7 +244,7 @@ describe('registerTools strip_emails', () => {
             tools: [
                 buildToolFixture({
                     name: toolName,
-                    outputSchema: {},
+                    outputSchema: collaboratorOutputSchema,
                     execute: async () => collaboratorResult,
                 }),
             ],
@@ -274,7 +279,7 @@ describe('registerTools strip_emails', () => {
             tools: ['find-tasks', 'find-project-collaborators'].map((name) =>
                 buildToolFixture({
                     name,
-                    outputSchema: {},
+                    outputSchema: collaboratorOutputSchema,
                     execute: async () => collaboratorResult,
                 }),
             ),
@@ -496,10 +501,21 @@ describe('registerTools content ordering', () => {
     type InvokeArgs = {
         textContent?: string
         structuredContent?: Record<string, unknown>
+        outputSchema: Record<string, unknown>
         contentItems?: ContentBlock[]
     }
 
-    async function invokeCallback({ textContent, structuredContent, contentItems }: InvokeArgs) {
+    const taskListOutputSchema = {
+        tasks: z.array(z.object({ id: z.string(), title: z.string() })),
+        totalCount: z.number(),
+    }
+
+    async function invokeCallback({
+        textContent,
+        structuredContent,
+        outputSchema,
+        contentItems,
+    }: InvokeArgs) {
         // resetModules() before the import so the freshly-stubbed env vars
         // are read at module evaluation (the USE_STRUCTURED_CONTENT and
         // NODE_ENV checks both run at import time).
@@ -511,7 +527,7 @@ describe('registerTools content ordering', () => {
             tools: [
                 buildToolFixture({
                     name: 'ordering-tool',
-                    outputSchema: {},
+                    outputSchema,
                     execute: async () => ({ textContent, structuredContent, contentItems }),
                 }),
             ],
@@ -539,6 +555,7 @@ describe('registerTools content ordering', () => {
         const output = await invokeCallback({
             textContent: 'Tasks matching filter: 1.',
             structuredContent,
+            outputSchema: taskListOutputSchema,
         })
 
         expect(output.structuredContent).toEqual(structuredContent)
@@ -571,6 +588,7 @@ describe('registerTools content ordering', () => {
         const output = await invokeCallback({
             textContent: 'Attachment: attachment.png',
             structuredContent,
+            outputSchema: { fileName: z.string() },
             contentItems: [image],
         })
 
@@ -597,6 +615,7 @@ describe('registerTools content ordering', () => {
         const output = await invokeCallback({
             textContent: 'No tasks.',
             structuredContent,
+            outputSchema: taskListOutputSchema,
         })
 
         expect(output.structuredContent).toEqual(structuredContent)
