@@ -15,12 +15,26 @@ import {
 // https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search
 const CLAUDE_CODE_DESCRIPTION_LIMIT = 4_096
 
-async function readServerCatalogue() {
+/**
+ * Connects `client` to a fresh server, hands it to `use`, and closes both once `use` settles.
+ */
+async function withClient<T>(
+    use: (client: Client) => Promise<T>,
+    client = new Client({ name: 'mcp-server-test', version: '1.0.0' }),
+): Promise<T> {
     const server = getMcpServer({ token: 'test-token' })
-    const client = new Client({ name: 'mcp-server-test', version: '1.0.0' })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
     try {
+        return await use(client)
+    } finally {
+        await client.close()
+        await server.close()
+    }
+}
+
+function readServerCatalogue() {
+    return withClient(async (client) => {
         const [{ prompts }, { tools }] = await Promise.all([
             client.listPrompts(),
             client.listTools(),
@@ -30,10 +44,7 @@ async function readServerCatalogue() {
             tools,
             instructions: client.getInstructions() ?? '',
         }
-    } finally {
-        await client.close()
-        await server.close()
-    }
+    })
 }
 
 describe('server instructions', () => {
@@ -103,24 +114,12 @@ describe('productivity-analysis prompt', () => {
             }),
         )
 
-        const server = getMcpServer({ token: 'test-token' })
-        const client = new Client({ name: 'mcp-server-test', version: '1.0.0' })
-        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-        await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
-        try {
-            const result = await client.getPrompt({
-                name: 'productivity-analysis',
-                arguments: { period: 'today' },
-            })
-            const content = result.messages[0]?.content
+        const result = await withClient((client) =>
+            client.getPrompt({ name: 'productivity-analysis', arguments: { period: 'today' } }),
+        )
+        const content = result.messages[0]?.content
 
-            expect(content?.type === 'text' ? content.text : '').toContain(
-                '(2026-11-24 to 2026-11-24)',
-            )
-        } finally {
-            await client.close()
-            await server.close()
-        }
+        expect(content?.type === 'text' ? content.text : '').toContain('(2026-11-24 to 2026-11-24)')
     })
 })
 
@@ -128,22 +127,15 @@ describe('server info', () => {
     // The description tells the people using a client what the server is for, in a server list
     // or a connector directory, before any tool is listed or called.
     it('should describe what the server does', async () => {
-        const server = getMcpServer({ token: 'test-token' })
-        const client = new Client({ name: 'mcp-server-test', version: '1.0.0' })
-        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-        await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
-        try {
-            expect(client.getServerVersion()).toEqual(
-                expect.objectContaining({
-                    name: 'todoist-mcp-server',
-                    description:
-                        'The official Todoist MCP server. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.',
-                }),
-            )
-        } finally {
-            await client.close()
-            await server.close()
-        }
+        const serverVersion = await withClient(async (client) => client.getServerVersion())
+
+        expect(serverVersion).toEqual(
+            expect.objectContaining({
+                name: 'todoist-mcp-server',
+                description:
+                    'The official Todoist MCP server. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.',
+            }),
+        )
     })
 })
 
@@ -166,7 +158,6 @@ describe('irreversible writes over MCP', () => {
         args: Record<string, unknown>,
     ) {
         const questions: string[] = []
-        const server = getMcpServer({ token: 'test-token' })
         const client = new Client(
             { name: 'mcp-server-test', version: '1.0.0' },
             answer === 'cannot ask' ? {} : { capabilities: { elicitation: {} } },
@@ -177,15 +168,11 @@ describe('irreversible writes over MCP', () => {
                 return { action: 'cancel' }
             })
         }
-        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-        await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
-        try {
-            const result = await client.callTool({ name, arguments: args })
-            return { questions, structuredContent: result.structuredContent }
-        } finally {
-            await client.close()
-            await server.close()
-        }
+        const result = await withClient(
+            (connected) => connected.callTool({ name, arguments: args }),
+            client,
+        )
+        return { questions, structuredContent: result.structuredContent }
     }
 
     it.each(['cancel', 'cannot ask'] as const)(
@@ -271,27 +258,20 @@ describe('tool results over MCP', () => {
             ]),
         )
 
-        const server = getMcpServer({ token: 'test-token' })
-        const client = new Client({ name: 'mcp-server-test', version: '1.0.0' })
-        const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
-        await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
-        try {
+        const result = await withClient(async (client) => {
             // The client checks a result against the tool's output schema only once it has listed it.
             await client.listTools()
-            const result = await client.callTool({ name: 'find-projects', arguments: {} })
+            return client.callTool({ name: 'find-projects', arguments: {} })
+        })
 
-            expect(result.isError).toBeFalsy()
-            const { projects } = result.structuredContent as {
-                projects: Array<{ name: string; color?: string }>
-            }
-            expect(projects).toEqual([
-                expect.not.objectContaining({ color: expect.anything() }),
-                expect.objectContaining({ name: 'Work', color: 'blue' }),
-            ])
-            expect(projects[0]?.name).toBe('Inbox')
-        } finally {
-            await client.close()
-            await server.close()
+        expect(result.isError).toBeFalsy()
+        const { projects } = result.structuredContent as {
+            projects: Array<{ name: string; color?: string }>
         }
+        expect(projects).toEqual([
+            expect.not.objectContaining({ color: expect.anything() }),
+            expect.objectContaining({ name: 'Work', color: 'blue' }),
+        ])
+        expect(projects[0]?.name).toBe('Inbox')
     })
 })
