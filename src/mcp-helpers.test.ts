@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, type Mocked, vi } from 'vitest'
 import { z } from 'zod'
 import { registerTools, stripEmailsFromObject, stripEmailsFromText } from './mcp-helpers.js'
 import { addTasks } from './tools/add-tasks.js'
+import { CollaboratorSchema } from './utils/output-schemas.js'
 import { answerTaskCreates } from './utils/test-helpers.js'
 
 type RegisterToolsArgs = Parameters<typeof registerTools>[0]
@@ -228,11 +229,8 @@ describe('registerTools config', () => {
 })
 
 describe('registerTools strip_emails', () => {
-    const collaboratorOutputSchema = {
-        collaborators: z.array(
-            z.object({ id: z.string(), name: z.string(), email: z.email().optional() }),
-        ),
-    }
+    // The schema `find-project-collaborators` advertises, which requires `email`.
+    const collaboratorOutputSchema = { collaborators: z.array(CollaboratorSchema) }
     const collaboratorResult = {
         textContent: '• Ada (ada@example.com) - ID: 1',
         structuredContent: { collaborators: [{ id: '1', name: 'Ada', email: 'ada@example.com' }] },
@@ -259,6 +257,8 @@ describe('registerTools strip_emails', () => {
         return callback({}, {})
     }
 
+    // The stripped result lacks the `email` the schema requires, so it no longer matches the schema
+    // and goes out as it is rather than cut down to the declared fields.
     it('strips emails from a collaborator tool when the feature is on', async () => {
         expect(await callWith('find-project-collaborators', [{ name: 'strip_emails' }])).toEqual({
             content: [{ type: 'text', text: '• Ada - ID: 1' }],
