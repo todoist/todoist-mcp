@@ -1,3 +1,6 @@
+// A Latin letter followed by the accents NFD split off it.
+const LATIN_ACCENTS = /(\p{Script=Latin})[\u0300-\u036f]+/gu
+
 /**
  * A person's name in the form names are compared in: case and Latin accents
  * ignored, so "Zoë" and "zoe" are the same name.
@@ -9,9 +12,5 @@
  * resolve to the wrong person.
  */
 export function toComparablePersonName(name: string): string {
-    return name
-        .normalize('NFD')
-        .replace(/(\p{Script=Latin})[\u0300-\u036f]+/gu, '$1')
-        .normalize('NFC')
-        .toLowerCase()
+    return name.normalize('NFD').replace(LATIN_ACCENTS, '$1').normalize('NFC').toLowerCase()
 }
