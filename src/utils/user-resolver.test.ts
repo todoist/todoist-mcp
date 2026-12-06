@@ -558,6 +558,31 @@ describe('UserResolver', () => {
                 })
             })
 
+            it('matches a name whatever its accents, in full or in part', async () => {
+                mockCollaborators([
+                    { id: 'u1', name: 'Zoë Smith', email: 'zs@example.com' },
+                    { id: 'u2', name: 'Bo Lee', email: 'bo@example.com' },
+                ])
+
+                await expect(resolver.resolveUser(mockClient, 'zoe smith')).resolves.toMatchObject({
+                    userId: 'u1',
+                })
+                await expect(resolver.resolveUser(mockClient, 'Zoé')).resolves.toMatchObject({
+                    userId: 'u1',
+                })
+            })
+
+            it('names two people whose names differ only by accents instead of guessing', async () => {
+                mockCollaborators([
+                    { id: 'u1', name: 'Zoë Smith', email: 'zs@example.com' },
+                    { id: 'u2', name: 'Zoe Smith', email: 'zoe.smith@example.org' },
+                ])
+
+                await expect(resolver.resolveUser(mockClient, 'Zoe Smith')).rejects.toThrow(
+                    AmbiguousUserError,
+                )
+            })
+
             // Two different people can share a full name; picking the first would assign and
             // notify the wrong one without a word.
             it('names the people an exact name fits instead of guessing between them', async () => {

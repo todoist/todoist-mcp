@@ -105,6 +105,19 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.textContent).toContain('matching "ERNES"')
         })
 
+        it('finds a collaborator by name whatever its accents', async () => {
+            const zoe = { id: 'user-4', name: 'Zoë Smith', email: 'zs@example.com' }
+            mockTodoistApi.getProject.mockResolvedValue(sharedProject)
+            vi.mocked(userResolver.getProjectCollaborators).mockResolvedValue([carrie, zoe])
+
+            const result = await findProjectCollaborators.execute(
+                { projectId: sharedProject.id, searchTerm: 'zoe' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.collaborators).toEqual([zoe])
+        })
+
         it('returns empty result with helpful message for non-shared projects', async () => {
             mockTodoistApi.getProject.mockResolvedValue(unsharedProject)
 

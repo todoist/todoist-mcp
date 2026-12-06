@@ -6,6 +6,7 @@ import {
 } from '@todoist/sdk'
 import { AmbiguousUserError } from '../tool-execution-error.js'
 import { fetchAllPages } from '../tool-helpers.js'
+import { toComparablePersonName } from './person-names.js'
 import { ToolNames } from './tool-names.js'
 
 export type ResolvedUser = {
@@ -179,9 +180,10 @@ function isUserIdLike(input: string): boolean {
 
 /**
  * Finds the collaborators a reference names exactly: an ID, then (unless it
- * looks like an ID) a name or an email, case-insensitively. Usually one person,
- * but two different people can share a full name, and then both are returned
- * so the caller doesn't guess between them.
+ * looks like an ID) a name or an email, ignoring case, and accents in names
+ * (see {@link toComparablePersonName}). Usually one person, but two different
+ * people can share a full name, and then both are returned so the caller
+ * doesn't guess between them.
  */
 function findCollaborators(
     collaborators: ProjectCollaborator[],
@@ -193,7 +195,8 @@ function findCollaborators(
     }
 
     const searchTerm = input.toLowerCase()
-    const byName = collaborators.filter((c) => c.name.toLowerCase() === searchTerm)
+    const name = toComparablePersonName(input)
+    const byName = collaborators.filter((c) => toComparablePersonName(c.name) === name)
     if (byName.length > 0) return byName
 
     const byEmail = collaborators.find((c) => c.email.toLowerCase() === searchTerm)
@@ -202,16 +205,17 @@ function findCollaborators(
 
 /**
  * Everyone whose name contains `input`, or failing that whose email does,
- * case-insensitively and counting a person once however many projects they
- * share. Only one match settles a partial reference: with more, "Ann" could
- * mean "Joanne" as easily as "Ann Lee".
+ * ignoring case, and accents in names, and counting a person once however many
+ * projects they share. Only one match settles a partial reference: with more,
+ * "Ann" could mean "Joanne" as easily as "Ann Lee".
  */
 function findPartialMatches(
     collaborators: ProjectCollaborator[],
     input: string,
 ): ProjectCollaborator[] {
     const searchTerm = input.toLowerCase()
-    const byName = collaborators.filter((c) => c.name.toLowerCase().includes(searchTerm))
+    const name = toComparablePersonName(input)
+    const byName = collaborators.filter((c) => toComparablePersonName(c.name).includes(name))
     const matches =
         byName.length > 0
             ? byName

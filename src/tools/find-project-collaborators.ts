@@ -4,6 +4,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
 import { CollaboratorSchema } from '../utils/output-schemas.js'
+import { toComparablePersonName } from '../utils/person-names.js'
 import { summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { type ProjectCollaborator, userResolver } from '../utils/user-resolver.js'
@@ -218,9 +219,10 @@ function filterBySearchTerm(
         return collaborators
     }
     const searchLower = searchTerm.toLowerCase().trim()
+    const searchName = toComparablePersonName(searchTerm.trim())
     return collaborators.filter(
         (collaborator) =>
-            collaborator.name.toLowerCase().includes(searchLower) ||
+            toComparablePersonName(collaborator.name).includes(searchName) ||
             collaborator.email.toLowerCase().includes(searchLower),
     )
 }

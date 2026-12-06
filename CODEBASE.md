@@ -148,6 +148,7 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - `labels.ts` — label name normalization, and `matchesLabels`/`findLabelName`, which compare names the way the filter query does (ignoring case and accents)
 - `filtered-pages.ts` — `collectFilteredPage`: one page of `limit` matches for a short list the API cannot filter (a project's tasks), read from the start on every call, with a cursor naming the next match so that completing returned items between calls neither skips matches nor ends the list
 - `colors.ts` — Todoist color name ↔ key
+- `person-names.ts` — `toComparablePersonName`, a person's name with case and Latin accents dropped, for matching a name someone typed. Narrower than the label comparison in `labels.ts`, which drops every mark
 - `template-content.ts` — `TemplateContentSchema`, the template content tools take and return (`p1`–`p4` priorities, complete dates), with `toSdkTemplateContent`/`toToolTemplateContent` to convert it and `outlineTemplateContent` for a short text outline
 - `reminder-schemas.ts` — reminder-specific shapes
 - `assignment-validator.ts` — validate collaborator assignments
