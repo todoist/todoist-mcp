@@ -49,7 +49,7 @@ const ArgsSchema = {
         .array(SectionUpdateSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The sections to update.'),
+        .describe(`The sections to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

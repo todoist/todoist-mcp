@@ -45,7 +45,7 @@ const ArgsSchema = {
         .min(1)
         .max(BatchLimits.BULK_ACTIONS_PER_OPERATION)
         .describe(
-            'Each item needs order and/or parentId. Moves happen first, so order is a position under the new parent.',
+            `Up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} items per call. Each item needs order and/or parentId. Moves happen first, so order is a position under the new parent.`,
         ),
 }
 

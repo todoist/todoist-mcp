@@ -18,7 +18,7 @@ const ArgsSchema = {
         .array(CommentUpdateSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The comments to update.'),
+        .describe(`The comments to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

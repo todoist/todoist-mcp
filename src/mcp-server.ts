@@ -55,7 +55,7 @@ Manage Todoist: tasks (priorities, dates, durations, assignees, labels); project
 
 **Batches**
 
-- Prefer a batch tool over one call per item.
+- Prefer batches and respect each tool's per-call limit.
 - Per-item \`failures\` from a batch tool don't undo the rest: never retry the whole batch, re-send only the failed items whose reason is fixable.
 
 For a productivity review, call **get-productivity-stats**, then find what the user completed as described under "Finding things".

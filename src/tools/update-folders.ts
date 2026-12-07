@@ -22,7 +22,7 @@ const ArgsSchema = {
         .array(FolderUpdateSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The folders to rename.'),
+        .describe(`The folders to rename (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

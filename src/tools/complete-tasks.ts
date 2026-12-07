@@ -30,7 +30,7 @@ const OutputSchema = {
 
 const completeTasks = {
     name: ToolNames.COMPLETE_TASKS,
-    description: 'Complete one or more tasks by their IDs.',
+    description: `Complete up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} tasks per call by ID. Split larger lists into sequential batches.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

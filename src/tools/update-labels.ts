@@ -42,7 +42,7 @@ const ArgsSchema = {
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
         .describe(
-            'The labels to update. Use labelType="personal" with an ID to update a personal label, or labelType="shared" with name+newName to rename a shared label.',
+            `The labels to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call). Use labelType="personal" with an ID to update a personal label, or labelType="shared" with name+newName to rename a shared label.`,
         ),
 }
 

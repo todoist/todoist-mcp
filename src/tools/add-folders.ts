@@ -27,7 +27,7 @@ const ArgsSchema = {
         .array(FolderSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The folders to add.'),
+        .describe(`The folders to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

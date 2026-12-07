@@ -24,7 +24,9 @@ const ArgsSchema = {
         .array(LabelSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The array of labels to add.'),
+        .describe(
+            `The array of labels to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`,
+        ),
 }
 
 const OutputSchema = {

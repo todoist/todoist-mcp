@@ -24,7 +24,7 @@ const ArgsSchema = {
         .array(z.string())
         .min(1)
         .max(MAX_TASKS_PER_OPERATION)
-        .describe('The IDs of the tasks to operate on (max 50).'),
+        .describe(`The IDs of the tasks to operate on (max ${MAX_TASKS_PER_OPERATION}).`),
     responsibleUser: z
         .string()
         .optional()
