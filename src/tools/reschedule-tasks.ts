@@ -51,7 +51,8 @@ const rescheduleTasks = {
         'Only the date (and duration, if given) changes, so recurrence patterns stay intact, ' +
         'where replacing the whole due string would wipe them. ' +
         'Use this when moving recurring tasks to a different date or time without altering their repeat pattern. ' +
-        'Without a due date, the deadline moves.',
+        'Without a due date, the deadline moves. ' +
+        `Send at most ${BatchLimits.BULK_ACTIONS_PER_OPERATION} tasks per call. Split larger lists into sequential batches and combine the results.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },
