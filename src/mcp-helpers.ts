@@ -63,18 +63,50 @@ const USE_STRUCTURED_CONTENT =
 
 // Argument names whose values carry user content rather than identifiers, and so
 // must not reach server logs when a tool throws.
-const REDACTED_ARG_KEYS = new Set(['file', 'csvFileContent', 'content'])
+const REDACTED_ARG_KEYS = new Set(['file', 'csvFileContent', 'content', 'description'])
 
-function redactArgs(args: unknown): unknown {
-    if (!args || typeof args !== 'object' || Array.isArray(args)) {
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        return false
+    }
+    const proto = Object.getPrototypeOf(value)
+    return proto === Object.prototype || proto === null
+}
+
+function redactArgs(args: unknown, seen = new WeakSet<object>()): unknown {
+    if (args === null || typeof args !== 'object') {
         return args
     }
 
-    return Object.fromEntries(
-        Object.entries(args as Record<string, unknown>).map(([key, value]) =>
-            REDACTED_ARG_KEYS.has(key) && value !== undefined ? [key, '[redacted]'] : [key, value],
-        ),
-    )
+    if (seen.has(args)) {
+        return '[circular]'
+    }
+
+    if (Array.isArray(args)) {
+        seen.add(args)
+        try {
+            return args.map((item) => redactArgs(item, seen))
+        } finally {
+            seen.delete(args)
+        }
+    }
+
+    if (!isPlainObject(args)) {
+        return args
+    }
+
+    seen.add(args)
+    try {
+        return Object.fromEntries(
+            Object.entries(args).map(([key, value]) =>
+                REDACTED_ARG_KEYS.has(key) && value !== undefined
+                    ? [key, '[redacted]']
+                    : [key, redactArgs(value, seen)],
+            ),
+        )
+    } finally {
+        seen.delete(args)
+    }
 }
 
 /**

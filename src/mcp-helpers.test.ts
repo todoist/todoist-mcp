@@ -353,6 +353,128 @@ describe('registerTools error path', () => {
         consoleError.mockRestore()
     })
 
+    it('recursively redacts nested user content and descriptions while preserving diagnostic IDs', async () => {
+        const { mock, server, client } = captureRegisterToolMock()
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        registerTools({
+            tools: [
+                buildToolFixture({
+                    outputSchema: {},
+                    execute: async () => {
+                        throw new Error('boom')
+                    },
+                }),
+            ],
+            server,
+            client,
+        })
+
+        const callback = mock.mock.calls[0]?.[2] as (
+            args: Record<string, unknown>,
+            context: unknown,
+        ) => Promise<unknown>
+
+        await callback(
+            {
+                limit: 10,
+                cursor: 'cursor-1',
+                tasks: [
+                    {
+                        id: 't1',
+                        projectId: 'p1',
+                        sectionId: 's1',
+                        parentId: 'pa1',
+                        content: 'Private task',
+                        description: 'Private notes',
+                    },
+                ],
+                comments: [{ taskId: 't1', content: 'Private comment' }],
+            },
+            {},
+        )
+
+        const loggedArgs = consoleError.mock.calls[0]?.[1] as {
+            args: {
+                limit: number
+                cursor: string
+                tasks: Array<Record<string, unknown>>
+                comments: Array<Record<string, unknown>>
+            }
+        }
+        expect(loggedArgs.args.limit).toBe(10)
+        expect(loggedArgs.args.cursor).toBe('cursor-1')
+        expect(loggedArgs.args.tasks[0]).toEqual({
+            id: 't1',
+            projectId: 'p1',
+            sectionId: 's1',
+            parentId: 'pa1',
+            content: '[redacted]',
+            description: '[redacted]',
+        })
+        expect(loggedArgs.args.comments[0]).toEqual({
+            taskId: 't1',
+            content: '[redacted]',
+        })
+        expect(JSON.stringify(loggedArgs)).not.toMatch(/Private (task|notes|comment)/)
+
+        consoleError.mockRestore()
+    })
+
+    it('handles deeply nested objects and circular references safely during arg redaction', async () => {
+        const { mock, server, client } = captureRegisterToolMock()
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        registerTools({
+            tools: [
+                buildToolFixture({
+                    outputSchema: {},
+                    execute: async () => {
+                        throw new Error('boom')
+                    },
+                }),
+            ],
+            server,
+            client,
+        })
+
+        const callback = mock.mock.calls[0]?.[2] as (
+            args: Record<string, unknown>,
+            context: unknown,
+        ) => Promise<unknown>
+
+        const circularObj: Record<string, unknown> = {
+            id: 'c1',
+            description: 'Secret circular description',
+        }
+        circularObj.self = circularObj
+        const circularArr: unknown[] = []
+        circularArr.push(circularArr)
+
+        await callback(
+            {
+                nested: { deep: { id: 'd1', description: 'Secret detail' } },
+                circularObj,
+                circularArr,
+            },
+            {},
+        )
+
+        const loggedArgs = consoleError.mock.calls[0]?.[1] as { args: Record<string, unknown> }
+        expect(loggedArgs.args.nested).toEqual({
+            deep: { id: 'd1', description: '[redacted]' },
+        })
+        expect(loggedArgs.args.circularObj).toEqual({
+            id: 'c1',
+            description: '[redacted]',
+            self: '[circular]',
+        })
+        expect(loggedArgs.args.circularArr).toEqual(['[circular]'])
+        expect(JSON.stringify(loggedArgs)).not.toMatch(/Secret (circular description|detail)/)
+
+        consoleError.mockRestore()
+    })
+
     it('keeps quoted text in a thrown error out of error logs', async () => {
         const { mock, server, client } = captureRegisterToolMock()
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
