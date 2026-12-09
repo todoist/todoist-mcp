@@ -39,7 +39,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     sections: z.array(SectionOutputSchema).describe('The created sections.'),
-    totalCount: z.number().describe('The total number of sections created.'),
     failures: z
         .array(FailureSchema)
         .describe('Sections that could not be created, with the reason for each.'),
@@ -97,7 +96,6 @@ const addSections = {
             textContent,
             structuredContent: {
                 sections: newSections.map(toSectionSummary),
-                totalCount: newSections.length,
                 failures,
                 totalRequested: sections.length,
                 successCount: newSections.length,

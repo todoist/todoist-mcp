@@ -59,7 +59,7 @@ describe('shared utilities', () => {
                 content: 'Test task',
                 description: 'Test description',
                 dueDate: '2024-01-15',
-                recurring: false,
+                recurring: undefined,
                 priority: 'p4',
                 projectId: 'proj-1',
                 sectionId: undefined,
@@ -67,12 +67,11 @@ describe('shared utilities', () => {
                 labels: ['work'],
                 duration: undefined,
                 assignedByUid: undefined,
-                checked: false,
+                checked: undefined,
                 completedAt: undefined,
                 deadlineDate: undefined,
                 responsibleUid: undefined,
                 isDeleted: undefined,
-                addedAt: '2025-08-13T22:09:56.123Z',
             })
         })
 
@@ -87,7 +86,7 @@ describe('shared utilities', () => {
             expect(mapTask(createMockTask()).isDeleted).toBeUndefined()
             // Regression guard for todoist/Issues#20642: a deleted task is not a
             // completed one, so `checked` alone cannot be read as "active".
-            expect(result.checked).toBe(false)
+            expect(result.checked).toBeUndefined()
         })
 
         it('should handle recurring tasks', () => {

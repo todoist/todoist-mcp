@@ -37,12 +37,10 @@ const OutputSchema = {
         })
         .optional()
         .describe('Information about the project (only present when projectId was provided).'),
-    totalCount: z.number().describe('The total number of users found.'),
     totalAvailable: z
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
-    appliedFilters: z.record(z.string(), z.unknown()),
 }
 
 const findProjectCollaborators = {
@@ -56,7 +54,7 @@ const findProjectCollaborators = {
         const { projectId, searchTerm } = args
 
         if (!projectId) {
-            return executeWorkspaceSearch({ searchTerm, client, appliedFilters: args })
+            return executeWorkspaceSearch({ searchTerm, client })
         }
 
         // First, validate that the project exists and get basic info
@@ -81,8 +79,6 @@ const findProjectCollaborators = {
                             name: projectName,
                             isShared: false,
                         },
-                        totalCount: 0,
-                        appliedFilters: args,
                     },
                 }
             }
@@ -110,8 +106,6 @@ const findProjectCollaborators = {
                         name: projectName,
                         isShared: true,
                     },
-                    totalCount: 0,
-                    appliedFilters: args,
                 },
             }
         }
@@ -135,9 +129,7 @@ const findProjectCollaborators = {
                     name: projectName,
                     isShared: true,
                 },
-                totalCount: filteredCollaborators.length,
                 totalAvailable: allCollaborators.length,
-                appliedFilters: args,
             },
         }
     },
@@ -146,11 +138,9 @@ const findProjectCollaborators = {
 async function executeWorkspaceSearch({
     searchTerm,
     client,
-    appliedFilters,
 }: {
     searchTerm: string | undefined
     client: TodoistApi
-    appliedFilters: Record<string, unknown>
 }) {
     const sharedCollaborators = await userResolver.getAllCollaborators(client)
 
@@ -166,9 +156,7 @@ async function executeWorkspaceSearch({
             structuredContent: {
                 collaborators: [],
                 projectInfo: undefined,
-                totalCount: 0,
                 totalAvailable: 0,
-                appliedFilters,
             },
         }
     }
@@ -187,9 +175,7 @@ async function executeWorkspaceSearch({
         structuredContent: {
             collaborators: filteredCollaborators,
             projectInfo: undefined,
-            totalCount: filteredCollaborators.length,
             totalAvailable: allCollaborators.length,
-            appliedFilters,
         },
     }
 }

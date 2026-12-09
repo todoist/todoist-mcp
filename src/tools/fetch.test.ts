@@ -63,8 +63,6 @@ describe(`${FETCH} tool`, () => {
                     priority: 'p3',
                     projectId: TEST_IDS.PROJECT_WORK,
                     sectionId: TEST_IDS.SECTION_1,
-                    recurring: false,
-                    checked: false,
                 },
             })
         })
@@ -88,8 +86,6 @@ describe(`${FETCH} tool`, () => {
             expect(jsonResponse.metadata).toEqual({
                 priority: 'p4',
                 projectId: TEST_IDS.PROJECT_TEST,
-                recurring: false,
-                checked: false,
             })
         })
 

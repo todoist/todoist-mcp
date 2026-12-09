@@ -23,7 +23,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     comments: z.array(CommentOutputSchema).describe('The updated comments.'),
-    totalCount: z.number().describe('The total number of comments updated.'),
     updatedCommentIds: z.array(z.string()).describe('The IDs of the updated comments.'),
     failures: z
         .array(FailureSchema)
@@ -69,7 +68,6 @@ const updateComments = {
             textContent,
             structuredContent: {
                 comments: mappedComments,
-                totalCount: mappedComments.length,
                 updatedCommentIds: mappedComments.map((comment) => comment.id),
                 failures,
                 appliedOperations: {

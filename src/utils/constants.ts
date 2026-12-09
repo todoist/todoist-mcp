@@ -34,11 +34,11 @@ export const ApiLimits = {
     /** Largest page of tasks the API returns, for reading past tasks a tool filters out */
     TASKS_PAGE_MAX: 200,
     /** Default limit for completed tasks */
-    COMPLETED_TASKS_DEFAULT: 50,
+    COMPLETED_TASKS_DEFAULT: 30,
     /** Maximum limit for completed tasks */
     COMPLETED_TASKS_MAX: 200,
     /** Default limit for project listings */
-    PROJECTS_DEFAULT: 50,
+    PROJECTS_DEFAULT: 30,
     /** Maximum limit for project listings */
     PROJECTS_MAX: 200,
     /** Default limit for template listings */
@@ -64,11 +64,11 @@ export const ApiLimits = {
     /** Maximum limit for activity log search and list operations */
     ACTIVITY_MAX: 100,
     /** Default limit for label listings */
-    LABELS_DEFAULT: 50,
+    LABELS_DEFAULT: 30,
     /** Maximum limit for label listings */
     LABELS_MAX: 200,
     /** Default limit for reminder listings */
-    REMINDERS_DEFAULT: 50,
+    REMINDERS_DEFAULT: 30,
     /** Maximum limit for reminder search operations */
     REMINDERS_MAX: 200,
     /** Maximum values in one list-valued filter parameter, such as labels or project IDs */

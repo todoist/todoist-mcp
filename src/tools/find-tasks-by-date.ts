@@ -111,7 +111,6 @@ export const ArgsSchema = {
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of tasks in this page.'),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()),
 }
@@ -208,7 +207,6 @@ const findTasksByDate = {
             structuredContent: {
                 tasks,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: tasks.length,
                 hasMore: Boolean(nextCursor),
                 appliedFilters: args,
             },

@@ -148,13 +148,8 @@ describe(`${FIND_TASKS} tool`, () => {
             expect(structuredContent).toEqual(
                 expect.objectContaining({
                     tasks: expect.any(Array),
-                    totalCount: 2,
                     hasMore: true,
                     nextCursor: 'cursor-for-next-page',
-                    appliedFilters: {
-                        searchText: 'important meeting',
-                        limit: 10,
-                    },
                 }),
             )
             expect(structuredContent).toEqual(
@@ -209,12 +204,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 expect(structuredContent).toEqual(
                     expect.objectContaining({
                         tasks: expect.any(Array),
-                        totalCount: 1,
                         hasMore: false,
-                        appliedFilters: expect.objectContaining({
-                            searchText: params.searchText,
-                            limit: expectedLimit,
-                        }),
                     }),
                 )
                 expect(structuredContent).toEqual(
@@ -263,12 +253,8 @@ describe(`${FIND_TASKS} tool`, () => {
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual({
                 tasks: [], // tasks array is now kept as empty array
-                totalCount: 0,
                 hasMore: false,
                 nextCursor: undefined,
-                appliedFilters: expect.objectContaining({
-                    searchText: searchText,
-                }),
             })
         })
 
@@ -336,9 +322,7 @@ describe(`${FIND_TASKS} tool`, () => {
             expect(structuredContent).toEqual(
                 expect.objectContaining({
                     tasks: expect.any(Array),
-                    totalCount: tasks.length,
                     hasMore: false,
-                    appliedFilters: params,
                 }),
             )
         })
@@ -584,14 +568,7 @@ describe(`${FIND_TASKS} tool`, () => {
                     limit: params.limit,
                 })
 
-                const structuredContent = result.structuredContent
-                expect(structuredContent.appliedFilters).toEqual(
-                    expect.objectContaining({
-                        searchText: params.searchText,
-                        labels: params.labels,
-                        ...(params.labelsOperator ? { labelsOperator: params.labelsOperator } : {}),
-                    }),
-                )
+                expect(result.structuredContent.tasks).toHaveLength(1)
             },
         )
 
@@ -666,6 +643,32 @@ describe(`${FIND_TASKS} tool`, () => {
                         0,
                     )
                 }
+            },
+        )
+
+        it.each(['or' as const, 'and' as const])(
+            'should leave out unlabeled tasks when a container search filters by label (%s)',
+            async (labelsOperator) => {
+                mockTodoistApi.getTasks.mockResolvedValue(
+                    createMockApiResponse([
+                        createMockTask({ id: '1', labels: ['work'] }),
+                        createMockTask({ id: '2', labels: [] }),
+                    ]),
+                )
+
+                const result = await findTasks.execute(
+                    {
+                        projectId: TEST_IDS.PROJECT_TEST,
+                        limit: 10,
+                        labels: ['work'],
+                        labelsOperator,
+                    },
+                    mockTodoistApi,
+                )
+
+                expect(
+                    (result.structuredContent.tasks as MappedTask[]).map((task) => task.id),
+                ).toEqual(['1'])
             },
         )
 
@@ -1028,12 +1031,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 limit: 10,
             })
 
-            const structuredContent = result.structuredContent
-            expect(structuredContent.appliedFilters).toEqual(
-                expect.objectContaining({
-                    labels: ['work'],
-                }),
-            )
+            expect(result.structuredContent.tasks).toHaveLength(1)
         })
 
         it('should handle labels with @ symbol', async () => {
@@ -1062,12 +1060,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 limit: 10,
             })
 
-            const structuredContent = result.structuredContent
-            expect(structuredContent.appliedFilters).toEqual(
-                expect.objectContaining({
-                    labels: ['@work', 'personal'],
-                }),
-            )
+            expect(result.structuredContent.tasks).toHaveLength(1)
         })
 
         it.each([

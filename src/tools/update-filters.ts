@@ -55,7 +55,6 @@ const OutputSchema = {
         .describe(
             'The updated filters, as read back after the update. Empty if they could not be read back; updatedFilterIds still lists what was updated.',
         ),
-    totalCount: z.number().describe('The total number of filters updated.'),
     updatedFilterIds: z.array(z.string()).describe('The IDs of the updated filters.'),
     failures: z
         .array(FailureSchema)
@@ -97,7 +96,6 @@ const updateFilters = {
                 textContent: `Updated 0 filters (${skippedCount} skipped - no changes)`,
                 structuredContent: {
                     filters: [],
-                    totalCount: 0,
                     updatedFilterIds: [],
                     failures: [],
                     appliedOperations: { updateCount: 0, skippedCount, failureCount: 0 },
@@ -165,7 +163,6 @@ const updateFilters = {
             textContent,
             structuredContent: {
                 filters: updatedFilters,
-                totalCount: updatedIds.length,
                 updatedFilterIds: updatedIds,
                 failures,
                 appliedOperations: {

@@ -76,7 +76,7 @@ describe(`${ADD_FILTERS} tool`, () => {
             })
             expect(syncCall?.resourceTypes).toBeUndefined()
 
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.filters).toHaveLength(1)
             expect(result.structuredContent.filters[0]).toMatchObject({
                 name: 'Today Priority',
                 query: 'today & p1',
@@ -264,7 +264,7 @@ describe(`${ADD_FILTERS} tool`, () => {
             const syncCall = mockTodoistApi.sync.mock.calls[0]?.[0]
             expect(syncCall?.commands).toHaveLength(3)
 
-            expect(result.structuredContent.totalCount).toBe(3)
+            expect(result.structuredContent.filters).toHaveLength(3)
             expect(result.textContent).toContain('Added 3 filters')
         })
     })

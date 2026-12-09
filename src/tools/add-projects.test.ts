@@ -79,7 +79,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                             name: 'test-abc123def456-project',
                         }),
                     ],
-                    totalCount: 1,
                 }),
             )
         })
@@ -339,7 +338,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                         expect.objectContaining({ id: 'project-2', name: 'Second Project' }),
                         expect.objectContaining({ id: 'project-3', name: 'Third Project' }),
                     ]),
-                    totalCount: 3,
                 }),
             )
         })
@@ -395,7 +393,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 expect(mockTodoistApi.getPersonalProjectCapacity).toHaveBeenCalledTimes(1)
                 expect(result.structuredContent).toEqual({
                     projects: [expect.objectContaining({ id: 'created', name: 'First' })],
-                    totalCount: 1,
                     totalRequested: 3,
                     successCount: 1,
                     failureCount: 2,
@@ -780,7 +777,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 expect(mockTodoistApi.getPersonalProjectCapacity).toHaveBeenCalledTimes(1)
                 expect(result.structuredContent).toEqual({
                     projects: [expect.objectContaining({ id: 'ws-1' })],
-                    totalCount: 1,
                     totalRequested: 4,
                     successCount: 1,
                     failureCount: 3,
@@ -1204,7 +1200,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
             expect(structuredContent.projects).toEqual([
                 expect.objectContaining({ id: 'project-1' }),
             ])
-            expect(structuredContent.totalCount).toBe(1)
             expect(structuredContent.successCount).toBe(1)
             expect(structuredContent.totalRequested).toBe(3)
             expect(structuredContent.failureCount).toBe(2)

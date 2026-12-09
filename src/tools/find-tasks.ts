@@ -94,9 +94,7 @@ const ArgsSchema = {
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of tasks in this page.'),
     hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()),
 }
 
 const findTasks = {
@@ -193,7 +191,7 @@ const findTasks = {
                         currentUserId: todoistUser.id,
                         responsibleUserFiltering,
                     }).length === 1 &&
-                    (!labels?.length || matchesLabels(task.labels, labels, labelsOperator)),
+                    (!labels?.length || matchesLabels(task.labels ?? [], labels, labelsOperator)),
                 limit,
                 maxPageSize: ApiLimits.TASKS_PAGE_MAX,
                 from: resumeFrom,
@@ -214,9 +212,7 @@ const findTasks = {
                 structuredContent: {
                     tasks: filteredTasks,
                     nextCursor: nextCursor ?? undefined,
-                    totalCount: filteredTasks.length,
                     hasMore: Boolean(nextCursor),
-                    appliedFilters: args,
                 },
             }
         }
@@ -252,9 +248,7 @@ const findTasks = {
                 structuredContent: {
                     tasks: mappedTasks,
                     nextCursor: nextCursor ?? undefined,
-                    totalCount: mappedTasks.length,
                     hasMore: Boolean(nextCursor),
-                    appliedFilters: args,
                 },
             }
         }
@@ -309,9 +303,7 @@ const findTasks = {
             structuredContent: {
                 tasks: filteredTasks,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: filteredTasks.length,
                 hasMore: Boolean(nextCursor),
-                appliedFilters: args,
             },
         }
     },

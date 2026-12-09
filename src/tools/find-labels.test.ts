@@ -51,13 +51,8 @@ describe(`${FIND_LABELS} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent.labels).toHaveLength(3)
-            expect(structuredContent.totalCount).toBe(3)
             expect(structuredContent.hasMore).toBe(false)
             expect(structuredContent.nextCursor).toBeUndefined()
-            expect(structuredContent.appliedFilters).toEqual({
-                limit: 50,
-                cursor: undefined,
-            })
         })
 
         it('should handle pagination with limit and cursor', async () => {
@@ -78,7 +73,6 @@ describe(`${FIND_LABELS} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent.labels).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
             expect(structuredContent.hasMore).toBe(true)
             expect(structuredContent.nextCursor).toBe('next-page-cursor')
             expect(result.textContent).toMatchSnapshot()
@@ -90,7 +84,6 @@ describe(`${FIND_LABELS} tool`, () => {
             const result = await findLabels.execute({ limit: 50 }, mockTodoistApi)
 
             expect(result.structuredContent.labels).toHaveLength(0)
-            expect(result.structuredContent.totalCount).toBe(0)
             expect(result.structuredContent.hasMore).toBe(false)
             expect(result.textContent).toMatchSnapshot()
         })
@@ -236,7 +229,6 @@ describe(`${FIND_LABELS} tool`, () => {
 
             // Should return all labels without crashing
             expect(result.structuredContent.labels).toHaveLength(2)
-            expect(result.structuredContent.totalCount).toBe(2)
         })
     })
 
@@ -265,10 +257,8 @@ describe(`${FIND_LABELS} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent.labels).toHaveLength(2)
-            expect(structuredContent.totalCount).toBe(2)
             expect(structuredContent.hasMore).toBe(false)
             expect(structuredContent.nextCursor).toBeUndefined()
-            expect(structuredContent.appliedFilters).toEqual({ searchText: 'work' })
             expect(result.textContent).toMatchSnapshot()
         })
 
@@ -311,7 +301,6 @@ describe(`${FIND_LABELS} tool`, () => {
             )
 
             expect(result.structuredContent.labels).toHaveLength(0)
-            expect(result.structuredContent.totalCount).toBe(0)
             expect(result.textContent).toMatchSnapshot()
         })
     })

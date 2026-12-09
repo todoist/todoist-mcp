@@ -31,7 +31,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The created labels.'),
-    totalCount: z.number().describe('The total number of labels created.'),
     failures: z
         .array(FailureSchema)
         .describe('Labels that could not be created, with the reason for each.'),
@@ -70,7 +69,6 @@ const addLabels = {
             textContent,
             structuredContent: {
                 labels: newLabels.map((l) => LabelOutputSchema.parse(l)),
-                totalCount: newLabels.length,
                 failures,
                 totalRequested: labels.length,
                 successCount: newLabels.length,

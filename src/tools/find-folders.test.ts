@@ -53,7 +53,6 @@ describe(`${FIND_FOLDERS} tool`, () => {
                     },
                     { id: TEST_IDS.FOLDER_2, name: 'Sales', workspaceId: TEST_IDS.WORKSPACE_1 },
                 ],
-                totalCount: 2,
             })
             expect(result.textContent).toMatchSnapshot()
         })
@@ -93,7 +92,7 @@ describe(`${FIND_FOLDERS} tool`, () => {
 
             const result = await findFolders.execute({ workspace: 'Acme' }, mockTodoistApi)
 
-            expect(result.structuredContent).toEqual({ folders: [], totalCount: 0 })
+            expect(result.structuredContent).toEqual({ folders: [] })
             expect(result.textContent).toMatchSnapshot()
         })
     })
@@ -135,7 +134,6 @@ describe(`${FIND_FOLDERS} tool`, () => {
                     },
                     { id: TEST_IDS.FOLDER_2, name: 'Clients', workspaceId: TEST_IDS.WORKSPACE_2 },
                 ],
-                totalCount: 2,
             })
             expect(result.textContent).toMatchSnapshot()
         })
@@ -146,7 +144,7 @@ describe(`${FIND_FOLDERS} tool`, () => {
             const result = await findFolders.execute({}, mockTodoistApi)
 
             expect(mockTodoistApi.getFolders).not.toHaveBeenCalled()
-            expect(result.structuredContent).toEqual({ folders: [], totalCount: 0 })
+            expect(result.structuredContent).toEqual({ folders: [] })
             expect(result.textContent).toMatchSnapshot()
         })
     })

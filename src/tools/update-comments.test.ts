@@ -68,7 +68,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                         taskId: 'task456',
                     }),
                 ],
-                totalCount: 1,
                 updatedCommentIds: ['98765'],
                 failures: [],
                 appliedOperations: {
@@ -116,7 +115,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                         projectId: 'project789',
                     }),
                 ],
-                totalCount: 1,
                 updatedCommentIds: ['98767'],
                 failures: [],
                 appliedOperations: {
@@ -183,7 +181,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             projectId: 'project456',
                         }),
                     ],
-                    totalCount: 2,
                     updatedCommentIds: ['11111', '22222'],
                     failures: [],
                     appliedOperations: {
@@ -241,7 +238,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             taskId: 'task222',
                         }),
                     ]),
-                    totalCount: 2,
                     updatedCommentIds: ['33333', '44444'],
                     failures: [],
                     appliedOperations: {
@@ -305,7 +301,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             taskId: 'task999',
                         }),
                     ]),
-                    totalCount: 2,
                     updatedCommentIds: ['55555', '66666'],
                     failures: [],
                     appliedOperations: {
@@ -365,7 +360,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             projectId: 'project888',
                         }),
                     ]),
-                    totalCount: 2,
                     updatedCommentIds: ['77777', '88888'],
                     failures: [],
                     appliedOperations: {

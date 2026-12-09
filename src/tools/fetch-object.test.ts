@@ -107,6 +107,66 @@ describe(`${FETCH_OBJECT} tool`, () => {
             })
         })
 
+        it('should leave out fields that are empty or at their default', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(
+                createMockTask({
+                    id: 'task123',
+                    content: 'Plain task',
+                    description: '',
+                    labels: [],
+                    checked: false,
+                    due: null,
+                    projectId: 'project123',
+                }),
+            )
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: 'task123' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent?.object).toEqual({
+                id: 'task123',
+                content: 'Plain task',
+                priority: 'p4',
+                projectId: 'project123',
+            })
+        })
+
+        it('should keep fields that carry a value', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(
+                createMockTask({
+                    id: 'task123',
+                    content: 'Weekly review',
+                    description: 'Go through the inbox',
+                    labels: ['work'],
+                    checked: true,
+                    due: {
+                        date: '2026-12-11',
+                        isRecurring: true,
+                        string: 'every friday',
+                        lang: 'en',
+                    },
+                    projectId: 'project123',
+                }),
+            )
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: 'task123' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent?.object).toEqual(
+                expect.objectContaining({
+                    description: 'Go through the inbox',
+                    labels: ['work'],
+                    checked: true,
+                    dueDate: '2026-12-11',
+                    recurring: 'every friday',
+                }),
+            )
+        })
+
         it('should flag a deleted task', async () => {
             mockTodoistApi.getTask.mockResolvedValue(
                 createMockTask({ id: 'task123', content: 'Deleted task', isDeleted: true }),
@@ -477,7 +537,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
                         {
                             id: 'sub1',
                             content: 'Undated subtask',
-                            checked: false,
+                            checked: undefined,
                             hasChildren: true,
                         },
                         {

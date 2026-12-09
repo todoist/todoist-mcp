@@ -37,7 +37,6 @@ const OutputSchema = {
         .string()
         .describe('The search type used: "task", "reminder", or "location_reminder".'),
     searchId: z.string().describe('The ID used for the search.'),
-    totalCount: z.number().describe('Total reminders in this response.'),
 }
 
 const findReminders = {
@@ -71,7 +70,6 @@ const findReminders = {
                     reminders: [mapped],
                     searchType: 'reminder',
                     searchId: reminderId,
-                    totalCount: 1,
                 },
             }
         }
@@ -86,7 +84,6 @@ const findReminders = {
                     reminders: [mapped],
                     searchType: 'location_reminder',
                     searchId: locationReminderId,
-                    totalCount: 1,
                 },
             }
         }
@@ -119,7 +116,6 @@ const findReminders = {
                     reminders: mappedReminders,
                     searchType: 'task',
                     searchId: taskId,
-                    totalCount: mappedReminders.length,
                 },
             }
         }

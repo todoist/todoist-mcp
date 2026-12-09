@@ -73,7 +73,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     reminders: z.array(ReminderOutputSchema).describe('The updated reminders.'),
-    totalCount: z.number().describe('Total reminders updated.'),
     updatedReminderIds: z.array(z.string()).describe('IDs of updated reminders.'),
     failures: z
         .array(FailureSchema)
@@ -172,7 +171,6 @@ const updateReminders = {
             textContent,
             structuredContent: {
                 reminders: mappedReminders,
-                totalCount: mappedReminders.length,
                 updatedReminderIds: mappedReminders.map((r) => r.id),
                 failures,
                 appliedOperations: {

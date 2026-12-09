@@ -64,7 +64,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
                             name: 'test-abc123def456-section',
                         }),
                     ],
-                    totalCount: 1,
                 }),
             )
         })
@@ -199,7 +198,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
                         expect.objectContaining({ id: 'section-2', name: 'Second Section' }),
                         expect.objectContaining({ id: 'section-3', name: 'Third Section' }),
                     ]),
-                    totalCount: 3,
                 }),
             )
         })
@@ -298,7 +296,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
             // The successful section is preserved instead of being discarded by the failure.
             const { structuredContent } = result
             expect(structuredContent.sections).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
             expect(structuredContent.successCount).toBe(1)
             expect(structuredContent.totalRequested).toBe(2)
 

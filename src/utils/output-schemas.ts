@@ -9,11 +9,9 @@ import { PrioritySchema } from './priorities.js'
 const TaskSchema = z.object({
     id: z.string(),
     content: z.string().describe('Task title.'),
-    description: z.string(),
+    description: z.string().optional(),
     dueDate: z.string().optional().describe('ISO 8601.'),
-    recurring: z
-        .union([z.boolean(), z.string()])
-        .describe('False when not recurring, otherwise the recurrence string.'),
+    recurring: z.string().optional().describe('The recurrence rule; absent when not recurring.'),
     deadlineDate: z.string().optional().describe('ISO 8601.'),
     priority: PrioritySchema.describe('p1 is highest, p4 lowest.'),
     projectId: z.string(),
@@ -25,9 +23,8 @@ const TaskSchema = z.object({
     isUncompletable: z.boolean().optional().describe('An organizational header, not a real task.'),
     assignedByUid: z.string().optional(),
     isDeleted: z.boolean().optional().describe('True when deleted; absent otherwise.'),
-    checked: z.boolean().describe('Whether the task is completed.'),
+    checked: z.boolean().optional().describe('True when completed; absent otherwise.'),
     completedAt: z.string().optional().describe('ISO 8601.'),
-    addedAt: z.string().optional().describe('ISO 8601.'),
 })
 
 /**

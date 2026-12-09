@@ -65,7 +65,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                             name: 'Updated Section Name',
                         }),
                     ]),
-                    totalCount: 1,
                     updatedSectionIds: ['existing-section-123'],
                 }),
             )
@@ -424,7 +423,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                         }),
                         expect.objectContaining({ id: 'section-3', name: 'Updated Third Section' }),
                     ]),
-                    totalCount: 3,
                     updatedSectionIds: ['section-1', 'section-2', 'section-3'],
                 }),
             )

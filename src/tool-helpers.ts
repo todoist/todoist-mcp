@@ -510,15 +510,17 @@ function mapTask(task: Task) {
     return {
         id: task.id,
         content: task.content,
-        description: task.description,
+        // Empty and default values are left out: on a long list they add up to a
+        // large share of the tokens a model reads, and say nothing.
+        description: task.description || undefined,
         dueDate: task.due?.date,
-        recurring: task.due?.isRecurring && task.due.string ? task.due.string : false,
+        recurring: task.due?.isRecurring && task.due.string ? task.due.string : undefined,
         deadlineDate: task.deadline?.date,
         priority: convertNumberToPriority(task.priority) ?? 'p4',
         projectId: task.projectId,
         sectionId: task.sectionId ?? undefined,
         parentId: task.parentId ?? undefined,
-        labels: task.labels,
+        labels: task.labels.length > 0 ? task.labels : undefined,
         duration: task.duration
             ? formatDuration(task.duration.amount, task.duration.unit)
             : undefined,
@@ -527,9 +529,8 @@ function mapTask(task: Task) {
         // Only emitted when true: a deleted task is the exception, and every list
         // response would otherwise carry `isDeleted: false` on every task.
         isDeleted: task.isDeleted || undefined,
-        checked: task.checked,
+        checked: task.checked || undefined,
         completedAt: task.completedAt?.toISOString() ?? undefined,
-        addedAt: task.addedAt?.toISOString() ?? undefined,
     }
 }
 

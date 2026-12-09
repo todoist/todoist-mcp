@@ -110,7 +110,6 @@ describe(`${ADD_TASKS} tool`, () => {
             expect(structuredContent.tasks).toHaveLength(2)
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 2,
                     totalRequested: 2,
                     successCount: 2,
                     failureCount: 0,
@@ -170,7 +169,6 @@ describe(`${ADD_TASKS} tool`, () => {
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 1,
                     successCount: 1,
                     failureCount: 0,
                     failures: [],
@@ -226,7 +224,6 @@ describe(`${ADD_TASKS} tool`, () => {
             expect(structuredContent.tasks).toHaveLength(2)
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 2,
                     successCount: 2,
                     failureCount: 0,
                     tasks: expect.arrayContaining([
@@ -351,7 +348,6 @@ describe(`${ADD_TASKS} tool`, () => {
             expect(structuredContent.tasks).toHaveLength(1)
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 1,
                     successCount: 1,
                     failureCount: 0,
                     tasks: expect.arrayContaining([
@@ -1169,7 +1165,7 @@ describe(`${ADD_TASKS} tool`, () => {
 
             // Verify result contains the task
             const structuredContent = result.structuredContent
-            expect(structuredContent.totalCount).toBe(1)
+            expect(structuredContent.tasks).toHaveLength(1)
             expect(structuredContent.tasks).toEqual(
                 expect.arrayContaining([expect.objectContaining({ id: '8485093760' })]),
             )
@@ -1423,7 +1419,7 @@ describe(`${ADD_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getProject).toHaveBeenCalledWith('6cfCcrrCFg2xP94Q')
             expect(createTask).toHaveBeenCalled()
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.tasks).toHaveLength(1)
         })
     })
 

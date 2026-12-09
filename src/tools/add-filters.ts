@@ -40,7 +40,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     filters: z.array(FilterOutputSchema).describe('The created filters.'),
-    totalCount: z.number().describe('The total number of filters created.'),
     failures: z
         .array(FailureSchema)
         .describe('Filters that could not be created, with the reason for each.'),
@@ -130,7 +129,6 @@ const addFilters = {
             textContent: appendFailureSummary(summary, failures),
             structuredContent: {
                 filters: createdFilters,
-                totalCount: createdFilters.length,
                 failures,
                 totalRequested: filters.length,
                 successCount: createdFilters.length,

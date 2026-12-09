@@ -44,8 +44,6 @@ type FoundSection = z.infer<typeof FoundSectionSchema>
 
 const OutputSchema = {
     sections: z.array(FoundSectionSchema).describe('The found sections.'),
-    totalCount: z.number().describe('The total number of sections found.'),
-    appliedFilters: z.record(z.string(), z.unknown()),
 }
 
 const findSections = {
@@ -91,8 +89,6 @@ const findSections = {
             textContent,
             structuredContent: {
                 sections,
-                totalCount: sections.length,
-                appliedFilters: args,
             },
         }
     },

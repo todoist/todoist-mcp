@@ -66,7 +66,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
                 name: sharedProject.name,
                 isShared: true,
             })
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.collaborators).toHaveLength(2)
             expect(result.structuredContent.totalAvailable).toBe(2)
         })
 
@@ -100,7 +100,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             )
 
             expect(result.structuredContent.collaborators).toEqual([ernesto])
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.collaborators).toHaveLength(1)
             expect(result.structuredContent.totalAvailable).toBe(3)
             expect(result.textContent).toContain('matching "ERNES"')
         })
@@ -173,7 +173,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(userResolver.getProjectCollaborators).not.toHaveBeenCalled()
             expect(result.structuredContent.collaborators).toEqual([ernesto])
             expect(result.structuredContent.projectInfo).toBeUndefined()
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.collaborators).toHaveLength(1)
             expect(result.structuredContent.totalAvailable).toBe(3)
             expect(result.textContent).toContain('Workspace users matching "ernesto"')
         })
@@ -185,7 +185,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
 
             expect(result.structuredContent.collaborators).toEqual([carrie, ernesto])
             expect(result.structuredContent.projectInfo).toBeUndefined()
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.collaborators).toHaveLength(2)
             expect(result.textContent).toContain('Workspace users')
         })
 
@@ -209,7 +209,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             )
 
             expect(result.structuredContent.collaborators).toEqual([])
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.collaborators).toHaveLength(0)
             expect(result.structuredContent.totalAvailable).toBe(0)
             expect(result.textContent).toContain('No users found')
         })
@@ -259,7 +259,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             )
 
             expect(result.structuredContent.collaborators).toEqual([])
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.collaborators).toHaveLength(0)
             expect(result.structuredContent.totalAvailable).toBe(2)
             expect(result.textContent).toContain('No users match "nobody"')
         })

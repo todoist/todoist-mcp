@@ -39,7 +39,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The rescheduled tasks.'),
-    totalCount: z.number().describe('The total number of tasks rescheduled.'),
     rescheduledTaskIds: z.array(z.string()).describe('The IDs of the rescheduled tasks.'),
     failures: z.array(FailureSchema).describe('Tasks that could not be rescheduled, with reasons.'),
 }
@@ -141,7 +140,6 @@ const rescheduleTasks = {
             textContent: appendFailureSummary(summary, failures),
             structuredContent: {
                 tasks: mappedTasks,
-                totalCount: rescheduledIds.length,
                 rescheduledTaskIds: rescheduledIds,
                 failures,
             },

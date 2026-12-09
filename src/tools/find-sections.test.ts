@@ -77,11 +77,7 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 expect.objectContaining({ id: 'section-789', sectionOrder: 3 }),
                 expect.objectContaining({ id: 'section-999', sectionOrder: 4 }),
             ])
-            expect(structuredContent.totalCount).toBe(4)
-            expect(structuredContent.appliedFilters).toEqual({
-                projectId: TEST_IDS.PROJECT_TEST,
-                searchText: undefined,
-            })
+            expect(structuredContent.sections).toHaveLength(4)
         })
 
         it('should handle project with no sections', async () => {
@@ -107,7 +103,7 @@ describe(`${FIND_SECTIONS} tool`, () => {
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent.sections).toEqual([]) // Empty arrays are now kept as empty arrays
-            expect(structuredContent.totalCount).toBe(0)
+            expect(structuredContent.sections).toHaveLength(0)
         })
     })
 
@@ -307,7 +303,7 @@ describe(`${FIND_SECTIONS} tool`, () => {
 
             // Verify structured content
             const { structuredContent } = result
-            expect(structuredContent.totalCount).toBe(2)
+            expect(structuredContent.sections).toHaveLength(2)
             expect(structuredContent.sections).toEqual([
                 {
                     id: TEST_IDS.SECTION_1,

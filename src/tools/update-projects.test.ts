@@ -68,7 +68,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                             name: 'Updated Project Name',
                         }),
                     ]),
-                    totalCount: 1,
                     updatedProjectIds: ['existing-project-123'],
                     appliedOperations: {
                         updateCount: 1,
@@ -436,7 +435,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                         }),
                         expect.objectContaining({ id: 'project-3', name: 'Updated Third Project' }),
                     ]),
-                    totalCount: 3,
                     updatedProjectIds: ['project-1', 'project-2', 'project-3'],
                     appliedOperations: {
                         updateCount: 3,
@@ -654,7 +652,7 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
             // The successful update is preserved instead of being discarded by the failure.
             const { structuredContent } = result
             expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
+            expect(structuredContent.projects).toHaveLength(1)
             expect(structuredContent.updatedProjectIds).toEqual(['project-1'])
 
             // The failure is reported per-item, identified by the project id.
@@ -716,7 +714,7 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent.projects).toHaveLength(0)
-            expect(structuredContent.totalCount).toBe(0)
+            expect(structuredContent.projects).toHaveLength(0)
             expect(structuredContent.failures).toHaveLength(1)
             expect(structuredContent.failures[0]?.item).toBe('nonexistent')
             expect(structuredContent.appliedOperations).toEqual({

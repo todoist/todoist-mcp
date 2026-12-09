@@ -140,7 +140,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 2,
                     tasks: expect.any(Array),
                 }),
             )
@@ -652,7 +651,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
                     expect.objectContaining({
                         id: '8485093762',
                         dueDate: undefined,
-                        recurring: false,
+                        recurring: undefined,
                     }),
                 ]),
             )
@@ -899,7 +898,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 expect(result.textContent).toContain('Updated 2 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toHaveLength(2)
-                expect(structuredContent.totalCount).toBe(2)
                 expect(structuredContent.updatedTaskIds).toEqual([
                     '6cPHJm59x4WhMwR4',
                     '6cPHJj2MV4HMj92W',
@@ -948,7 +946,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 expect(result.textContent).toContain('Updated 3 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toHaveLength(3)
-                expect(structuredContent.totalCount).toBe(3)
             })
 
             it('should handle single task organization', async () => {
@@ -1046,7 +1043,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 expect(result.textContent).toContain('Updated 3 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toHaveLength(3)
-                expect(structuredContent.totalCount).toBe(3)
             })
         })
 
@@ -1106,7 +1102,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 expect(result.textContent).toContain('Updated 0 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toEqual([]) // Empty arrays are now kept as empty arrays
-                expect(structuredContent.totalCount).toBe(0)
+                expect(structuredContent.tasks).toHaveLength(0)
             })
         })
 
@@ -1181,7 +1177,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
             const { structuredContent } = result
             // The valid update is preserved instead of being discarded by the failure.
             expect(structuredContent.tasks).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
             expect(structuredContent.updatedTaskIds).toEqual(['ok-task'])
 
             // The failure is reported per-task, preserving the API's specific objection
@@ -1221,7 +1216,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
             // reasons survive instead of being flattened into one opaque error.
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(0)
-            expect(structuredContent.totalCount).toBe(0)
             expect(structuredContent.updatedTaskIds).toEqual([])
             expect(structuredContent.failures).toHaveLength(2)
             expect(structuredContent.failures.map((f) => f.item)).toEqual(['bad-1', 'bad-2'])
@@ -1280,7 +1274,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(0)
-            expect(structuredContent.totalCount).toBe(0)
             expect(structuredContent.failures).toHaveLength(1)
             expect(structuredContent.failures[0]?.item).toBe('bad-task')
             expect(structuredContent.appliedOperations).toEqual({

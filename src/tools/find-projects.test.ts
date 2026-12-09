@@ -79,13 +79,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             expect(structuredContent).toEqual(
                 expect.objectContaining({
                     projects: expect.any(Array),
-                    totalCount: 3,
                     hasMore: false,
-                    appliedFilters: {
-                        searchText: undefined,
-                        limit: 50,
-                        cursor: undefined,
-                    },
                 }),
             )
             expect(structuredContent.projects).toHaveLength(3)
@@ -115,14 +109,9 @@ describe(`${FIND_PROJECTS} tool`, () => {
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
+            expect(structuredContent.projects).toHaveLength(1)
             expect(structuredContent.hasMore).toBe(true)
             expect(structuredContent.nextCursor).toBe('next-page-cursor')
-            expect(structuredContent.appliedFilters).toEqual({
-                search: undefined,
-                limit: 10,
-                cursor: 'current-page-cursor',
-            })
         })
 
         it("should return each project's icon, leaving it out for the default icon", async () => {
@@ -175,14 +164,9 @@ describe(`${FIND_PROJECTS} tool`, () => {
             // Verify structured content with search filter
             const structuredContent = result.structuredContent
             expect(structuredContent.projects).toHaveLength(2) // Should match filtered results
-            expect(structuredContent.totalCount).toBe(2)
+            expect(structuredContent.projects).toHaveLength(2)
             expect(structuredContent.hasMore).toBe(false) // Always false when searching
             expect(structuredContent.nextCursor).toBeUndefined() // No cursor when searching
-            expect(structuredContent.appliedFilters).toEqual({
-                searchText: 'work',
-                limit: 50,
-                cursor: undefined,
-            })
         })
 
         it('should fetch all pages of search results', async () => {
@@ -221,7 +205,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             const structuredContent = result.structuredContent
             expect(structuredContent.projects).toHaveLength(2)
             expect(structuredContent.projects[1]?.name).toBe('Important Work Project')
-            expect(structuredContent.totalCount).toBe(2)
+            expect(structuredContent.projects).toHaveLength(2)
             expect(structuredContent.hasMore).toBe(false)
             expect(structuredContent.nextCursor).toBeUndefined()
         })
@@ -254,11 +238,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 // Verify structured content
                 const structuredContent = result.structuredContent
                 expect(structuredContent.projects).toHaveLength(expectedCount)
-                expect(structuredContent).toEqual(
-                    expect.objectContaining({
-                        appliedFilters: expect.objectContaining({ searchText: search }),
-                    }),
-                )
             },
         )
     })
@@ -344,7 +323,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
 
             // Should return all projects
             expect(result.structuredContent.projects).toHaveLength(2)
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.projects).toHaveLength(2)
         })
 
         it('should return matching projects when the matching project has an unrecognised color', async () => {
@@ -368,7 +347,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
 
             // Should find the project, not silently return an empty result set
             expect(result.structuredContent.projects).toHaveLength(1)
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.projects).toHaveLength(1)
             expect(result.structuredContent.projects[0]?.name).toBe('Inbox')
         })
 
@@ -424,7 +403,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             const structuredContent = result.structuredContent
             expect(structuredContent.projects).toHaveLength(1)
             expect(structuredContent.projects[0]?.isArchived).toBe(true)
-            expect(structuredContent.totalCount).toBe(1)
+            expect(structuredContent.projects).toHaveLength(1)
         })
 
         it("should paginate archived projects when archivedStatus is 'archived'", async () => {
@@ -561,7 +540,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.projects).toHaveLength(0)
             expect(result.textContent).toContain('No archived projects')
         })
     })

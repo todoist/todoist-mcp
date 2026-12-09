@@ -93,7 +93,7 @@ async function getTaskChildren(client: TodoistApi, taskId: string): Promise<Chil
                 id: child.id,
                 content: child.content,
                 dueDate: child.due?.date,
-                checked: child.checked,
+                checked: child.checked || undefined,
                 hasChildren: probe?.status === 'fulfilled' && probe.value.results.length > 0,
             }
         }),

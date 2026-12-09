@@ -112,7 +112,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                             minuteOffset: 30,
                         }),
                     ],
-                    totalCount: 1,
                     addedReminderIds: ['reminder-1'],
                 }),
             )
@@ -210,7 +209,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                             }),
                         }),
                     ],
-                    totalCount: 1,
                     addedReminderIds: ['reminder-2'],
                 }),
             )
@@ -296,7 +294,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                             radius: 100,
                         }),
                     ],
-                    totalCount: 1,
                     addedReminderIds: ['reminder-3'],
                 }),
             )
@@ -336,7 +333,7 @@ describe(`${ADD_REMINDERS} tool`, () => {
             expect(mockTodoistApi.addLocationReminder).toHaveBeenCalledTimes(1)
 
             expect(result.textContent).toBe('Added 2 time-based reminders and 1 location reminder')
-            expect(result.structuredContent.totalCount).toBe(3)
+            expect(result.structuredContent.reminders).toHaveLength(3)
             expect(result.structuredContent.addedReminderIds).toEqual(['r-1', 'r-2', 'r-3'])
         })
     })

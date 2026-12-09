@@ -96,7 +96,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             taskId: 'task456',
                         }),
                     ],
-                    totalCount: 1,
                     addedCommentIds: ['98765'],
                 }),
             )
@@ -139,7 +138,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             projectId: 'project789',
                         }),
                     ],
-                    totalCount: 1,
                     addedCommentIds: ['98767'],
                 }),
             )
@@ -204,7 +202,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             projectId: 'project456',
                         }),
                     ],
-                    totalCount: 2,
                     addedCommentIds: ['11111', '22222'],
                 }),
             )
@@ -257,7 +254,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             taskId: 'task222',
                         }),
                     ]),
-                    totalCount: 2,
                     addedCommentIds: ['33333', '44444'],
                 }),
             )
@@ -318,7 +314,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             taskId: 'task999',
                         }),
                     ]),
-                    totalCount: 2,
                     addedCommentIds: ['55555', '66666'],
                 }),
             )

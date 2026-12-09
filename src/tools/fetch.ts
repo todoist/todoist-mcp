@@ -80,7 +80,7 @@ const fetch = {
             if (mappedTask.dueDate) {
                 textParts.push(`\nDue: ${mappedTask.dueDate}`)
             }
-            if (mappedTask.labels.length > 0) {
+            if (mappedTask.labels) {
                 textParts.push(`\nLabels: ${mappedTask.labels.join(', ')}`)
             }
 

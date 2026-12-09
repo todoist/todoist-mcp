@@ -30,7 +30,6 @@ describe(`${ADD_LABELS} tool`, () => {
             expect(mockTodoistApi.addLabel).toHaveBeenCalledTimes(1)
             expect(mockTodoistApi.addLabel).toHaveBeenCalledWith({ name: 'Work', color: 'blue' })
             expect(result.structuredContent.labels).toHaveLength(1)
-            expect(result.structuredContent.totalCount).toBe(1)
             expect(result.structuredContent.labels[0]?.name).toBe('Work')
             expect(result.structuredContent.labels[0]?.id).toBe('label-1')
             expect(result.textContent).toContain('Added 1 label')
@@ -52,7 +51,6 @@ describe(`${ADD_LABELS} tool`, () => {
 
             expect(mockTodoistApi.addLabel).toHaveBeenCalledTimes(2)
             expect(result.structuredContent.labels).toHaveLength(2)
-            expect(result.structuredContent.totalCount).toBe(2)
             expect(result.textContent).toContain('Added 2 labels')
             expect(result.textContent).toMatchSnapshot()
         })

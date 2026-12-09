@@ -67,7 +67,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'task',
                     searchId: 'task123',
                     hasMore: false,
-                    totalCount: 2,
                 }),
             )
         })
@@ -109,7 +108,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchId: 'task123',
                     hasMore: true,
                     nextCursor: 'next_page_token',
-                    totalCount: 1,
                 }),
             )
         })
@@ -169,7 +167,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'project',
                     searchId: 'project456',
                     hasMore: false,
-                    totalCount: 1,
                 }),
             )
         })
@@ -219,7 +216,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'single',
                     searchId: 'comment789',
                     hasMore: false,
-                    totalCount: 1,
                 }),
             )
         })
@@ -267,7 +263,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'single',
                     searchId: 'comment789',
                     hasMore: false,
-                    totalCount: 1,
                 }),
             )
         })
@@ -316,7 +311,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 searchType: 'task',
                 searchId: 'task123',
                 hasMore: false,
-                totalCount: 0,
                 comments: [], // comments array is now kept as empty array
                 nextCursor: undefined,
             })

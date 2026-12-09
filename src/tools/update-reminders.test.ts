@@ -96,7 +96,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                             minuteOffset: 60,
                         }),
                     ],
-                    totalCount: 1,
                     updatedReminderIds: ['reminder-1'],
                 }),
             )
@@ -243,7 +242,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                             name: 'New Office',
                         }),
                     ],
-                    totalCount: 1,
                     updatedReminderIds: ['reminder-3'],
                 }),
             )
@@ -299,7 +297,7 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
             expect(mockTodoistApi.updateLocationReminder).toHaveBeenCalledTimes(1)
 
             expect(result.textContent).toBe('Updated 2 reminders')
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.reminders).toHaveLength(2)
             expect(result.structuredContent.updatedReminderIds).toEqual(['r-1', 'r-2'])
         })
     })

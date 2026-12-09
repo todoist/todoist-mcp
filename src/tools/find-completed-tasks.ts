@@ -106,7 +106,6 @@ const ArgsSchema = {
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The found completed tasks.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of tasks in this page.'),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()),
 }
@@ -222,7 +221,6 @@ const findCompletedTasks = {
             structuredContent: {
                 tasks: mappedTasks,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: mappedTasks.length,
                 hasMore: Boolean(nextCursor),
                 appliedFilters: effectiveArgs,
             },

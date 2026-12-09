@@ -24,7 +24,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     folders: z.array(FolderSchema).describe('In sidebar order within each workspace.'),
-    totalCount: z.number(),
 }
 
 type WorkspaceFolders = ResolvedWorkspace & { folders: FolderSummary[] }
@@ -50,7 +49,7 @@ const findFolders = {
 
         return {
             textContent: generateTextContent(listings),
-            structuredContent: { folders, totalCount: folders.length },
+            structuredContent: { folders },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>

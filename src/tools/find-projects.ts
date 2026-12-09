@@ -72,9 +72,7 @@ const UnjoinedProjectSchema = z.object({
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The found projects.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of projects in this page.'),
     hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()),
     unjoinedProjects: z
         .array(UnjoinedProjectSchema)
         .optional()
@@ -150,9 +148,7 @@ const findProjects = {
             structuredContent: {
                 projects,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: projects.length,
                 hasMore: Boolean(nextCursor),
-                appliedFilters: args,
                 unjoinedProjects: unjoined?.listed.map(toUnjoinedProject),
                 unjoinedHasMore: unjoined ? unjoined.total > unjoined.listed.length : undefined,
             },

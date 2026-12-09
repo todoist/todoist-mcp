@@ -56,7 +56,7 @@ describe(`${FIND_FILTERS} tool`, () => {
                 syncToken: '*',
             })
 
-            expect(result.structuredContent.totalCount).toBe(3)
+            expect(result.structuredContent.filters).toHaveLength(3)
             // Should be sorted by itemOrder
             expect(result.structuredContent.filters[0]?.id).toBe('f-1')
             expect(result.structuredContent.filters[1]?.id).toBe('f-2')
@@ -72,7 +72,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.filters).toHaveLength(1)
             expect(result.structuredContent.filters[0]?.id).toBe('f-1')
         })
 
@@ -81,7 +81,6 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(0)
             expect(result.structuredContent.filters).toHaveLength(0)
             expect(result.textContent).toContain('0 found')
         })
@@ -91,7 +90,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.filters).toHaveLength(0)
         })
 
         it('should include favorite indicator in text output', async () => {
@@ -124,7 +123,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({ search: 'TASKS' }, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.filters).toHaveLength(2)
             expect(result.structuredContent.filters.map((f) => f.id)).toEqual(['f-1', 'f-2'])
         })
 
@@ -134,7 +133,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({ search: 'nonexistent' }, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.filters).toHaveLength(0)
             expect(result.textContent).toContain('0 found')
         })
 
@@ -191,7 +190,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.filters).toHaveLength(1)
             expect(result.structuredContent.filters[0]?.color).toBeUndefined()
         })
     })

@@ -32,14 +32,12 @@ const ArgsSchema = {
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The found personal labels.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of labels in this page.'),
     hasMore: z.boolean(),
     sharedLabels: z
         .array(z.string())
         .describe(
             'Names of all shared labels visible to you. These have no IDs or metadata — use their names directly when filtering tasks.',
         ),
-    appliedFilters: z.record(z.string(), z.unknown()),
 }
 
 const findLabels = {
@@ -62,19 +60,13 @@ const findLabels = {
 
         const { results, nextCursor } = personalResult
 
-        const appliedFilters = args.searchText
-            ? { searchText: args.searchText }
-            : { limit: args.limit, cursor: args.cursor }
-
         return {
             textContent: generateTextContent({ labels: results, args, nextCursor, sharedLabels }),
             structuredContent: {
                 labels: results.map((l) => LabelOutputSchema.parse(l)),
                 nextCursor: nextCursor ?? undefined,
-                totalCount: results.length,
                 hasMore: Boolean(nextCursor),
                 sharedLabels,
-                appliedFilters,
             },
         }
     },

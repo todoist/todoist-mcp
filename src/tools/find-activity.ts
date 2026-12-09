@@ -67,9 +67,7 @@ const ArgsSchema = {
 const OutputSchema = {
     events: z.array(ActivityEventSchema).describe('The activity events.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of events in this page.'),
     hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()),
 }
 
 const findActivity = {
@@ -146,9 +144,7 @@ const findActivity = {
             structuredContent: {
                 events,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: events.length,
                 hasMore: Boolean(nextCursor),
-                appliedFilters: args,
             },
         }
     },

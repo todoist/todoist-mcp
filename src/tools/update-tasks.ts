@@ -181,7 +181,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The updated tasks.'),
-    totalCount: z.number().describe('The total number of tasks updated.'),
     updatedTaskIds: z.array(z.string()).describe('The IDs of the updated tasks.'),
     failures: z
         .array(FailureSchema)
@@ -406,7 +405,6 @@ const updateTasks = {
             textContent,
             structuredContent: {
                 tasks: mappedTasks,
-                totalCount: mappedTasks.length,
                 updatedTaskIds: updatedTasks.map((task) => task.id),
                 failures,
                 appliedOperations: {

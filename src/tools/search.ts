@@ -25,7 +25,6 @@ const OutputSchema = {
             }),
         )
         .describe('The search results.'),
-    totalCount: z.number().describe('Total number of results found.'),
 }
 
 /**
@@ -80,7 +79,7 @@ const search = {
 
         return {
             textContent: JSON.stringify({ results }),
-            structuredContent: { results, totalCount: results.length },
+            structuredContent: { results },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
