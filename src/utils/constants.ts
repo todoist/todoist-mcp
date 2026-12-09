@@ -75,6 +75,12 @@ export const ApiLimits = {
     FILTER_VALUES_MAX: 50,
 } as const
 
+// Output Limits
+export const OutputLimits = {
+    /** Longest task description a list result carries; reading the task by ID returns all of it */
+    LISTED_DESCRIPTION_CHARS: 200,
+} as const
+
 // Log Limits
 export const LogLimits = {
     /** Maximum number of failed items named in one log line */

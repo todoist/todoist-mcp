@@ -22,6 +22,7 @@ vi.mock('../tool-helpers', async () => {
         fetchAllLabelNames: actual.fetchAllLabelNames,
         fetchAllSharedLabels: actual.fetchAllSharedLabels,
         mapTask: actual.mapTask,
+        toListedTasks: actual.toListedTasks,
         normalizePaginationCursor: actual.normalizePaginationCursor,
         filterTasksByResponsibleUser: actual.filterTasksByResponsibleUser,
         RESPONSIBLE_USER_FILTERING: actual.RESPONSIBLE_USER_FILTERING,
@@ -368,6 +369,72 @@ describe(`${FIND_TASKS} tool`, () => {
                 cursor: null,
                 projectId: TEST_IDS.PROJECT_TEST,
             })
+        })
+    })
+
+    describe('long descriptions', () => {
+        it('should cut a long description short and say so once', async () => {
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse([
+                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) }),
+                ]),
+            )
+
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: '1',
+                    description: `${'a'.repeat(200)}…`,
+                }),
+            ])
+            expect(result.structuredContent.notes).toEqual([
+                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
+            ])
+        })
+
+        it.each([
+            ['a single emoji', '🎉'],
+            ['a flag', '🇯🇵'],
+            ['a skin-toned emoji', '👍🏽'],
+        ])('should not split %s on the cut', async (_, emoji) => {
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse([
+                    createMockTask({
+                        id: '1',
+                        description: `${'a'.repeat(199)}${emoji}${emoji} more`,
+                    }),
+                ]),
+            )
+
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks[0]?.description).toBe(
+                `${'a'.repeat(199)}${emoji}…`,
+            )
+        })
+
+        it.each([
+            ['ends in an emoji', `${'a'.repeat(199)}👍🏽`],
+            ['fits once its markdown is stripped', `**${'a'.repeat(200)}**`],
+        ])('should leave a description that %s as it is', async (_, description) => {
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse([createMockTask({ id: '1', description })]),
+            )
+
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks[0]?.description).toBe(description)
+            expect(result.structuredContent.notes).toBeUndefined()
         })
     })
 
@@ -961,7 +1028,7 @@ describe(`${FIND_TASKS} tool`, () => {
     })
 
     describe('markdown content preservation', () => {
-        it('should preserve markdown links and formatting in task content and description', async () => {
+        it('should keep markdown in content and preview a long markdown description as plain text', async () => {
             const richMarkdownContent = 'Test **bold** task with [link](https://example.com)'
             const richMarkdownDescription = `This is a **comprehensive test** of markdown syntax in Todoist task descriptions:
 
@@ -1003,16 +1070,13 @@ End of test content.`
 
             const structuredContent = result.structuredContent
 
-            // Verify that markdown links and formatting are preserved exactly as provided
-            expect(structuredContent.tasks).toHaveLength(1)
-            expect(structuredContent.tasks).toEqual(
-                expect.arrayContaining([
-                    expect.objectContaining({
-                        content: richMarkdownContent,
-                        description: richMarkdownDescription,
-                    }),
-                ]),
-            )
+            expect(structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    content: richMarkdownContent,
+                    description:
+                        'This is a comprehensive test of markdown syntax in Todoist task descriptions: Links Wikipedia - Test Link GitHub Repository Google Search Text Formatting Bold text here Italic text here Bold and itali…',
+                }),
+            ])
         })
 
         it('should preserve markdown links in container-based searches', async () => {

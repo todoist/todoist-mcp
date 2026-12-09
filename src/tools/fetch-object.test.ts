@@ -162,6 +162,20 @@ describe(`${FETCH_OBJECT} tool`, () => {
             )
         })
 
+        it('should return a long description in full', async () => {
+            const description = `${'a'.repeat(200)} [a link](https://example.com) and **bold**`
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123', description }))
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: 'task123' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent?.object).toEqual(
+                expect.objectContaining({ description }),
+            )
+        })
+
         it('should flag a deleted task', async () => {
             mockTodoistApi.getTask.mockResolvedValue(
                 createMockTask({ id: 'task123', content: 'Deleted task', isDeleted: true }),

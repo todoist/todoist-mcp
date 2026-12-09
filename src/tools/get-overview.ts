@@ -6,9 +6,15 @@ import {
     mapTask,
     type Project,
     resolveInboxProjectId,
+    toListedTasks,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { SectionSchema, type SectionSummary, toSectionSummary } from '../utils/output-schemas.js'
+import {
+    NotesSchema,
+    SectionSchema,
+    type SectionSummary,
+    toSectionSummary,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -112,6 +118,7 @@ const OutputSchema = {
         })
         .optional()
         .describe('Statistics object (project overview only).'),
+    notes: NotesSchema,
 }
 
 // Types and helpers from account-overview
@@ -312,6 +319,7 @@ async function generateProjectOverview(
         sectionTasks.push(task)
     }
 
+    const listed = toListedTasks(allTasks)
     const structuredContent = {
         type: 'project_overview' as const,
         project: {
@@ -319,7 +327,7 @@ async function generateProjectOverview(
             name: project.name,
         },
         sections: sections.map(toSectionSummary),
-        tasks: allTasks.map((task) => ({
+        tasks: listed.tasks.map((task) => ({
             ...task,
             children: [], // Tasks already include hierarchical info via parentId
         })),
@@ -328,6 +336,7 @@ async function generateProjectOverview(
             totalSections: sections.length,
             tasksWithoutSection: tasksWithoutSection.length,
         },
+        notes: listed.notes,
     }
 
     return { structuredContent }

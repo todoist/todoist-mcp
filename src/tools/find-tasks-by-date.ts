@@ -8,11 +8,11 @@ import {
     resolveResponsibleUser,
 } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
-import { getTasksByFilter, normalizePaginationCursor } from '../tool-helpers.js'
+import { getTasksByFilter, normalizePaginationCursor, toListedTasks } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { getDateInOffset, parseGmtOffsetToMinutes, shiftDateStringByDays } from '../utils/date.js'
 import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
-import { TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import { NotesSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { SELF_USER_KEYWORD } from '../utils/user-resolver.js'
@@ -106,6 +106,7 @@ const OutputSchema = {
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()),
+    notes: NotesSchema,
 }
 
 const findTasksByDate = {
@@ -184,12 +185,14 @@ const findTasksByDate = {
             limit: args.limit,
         })
 
+        const listed = toListedTasks(tasks)
         return {
             structuredContent: {
-                tasks,
+                tasks: listed.tasks,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 appliedFilters: args,
+                notes: listed.notes,
             },
         }
     },

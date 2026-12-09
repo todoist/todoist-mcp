@@ -1133,4 +1133,36 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             ).rejects.toThrow('Could not find user: "nonexistent-user"')
         })
     })
+
+    describe('long descriptions', () => {
+        it('should cut a long description short and say so once', async () => {
+            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
+                items: [createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) })],
+                nextCursor: null,
+            })
+
+            const result = await findCompletedTasks.execute(
+                {
+                    getBy: 'completion',
+                    limit: 50,
+                    since: '2025-08-10',
+                    until: '2025-08-15',
+                    labels: [],
+                    labelsOperator: 'or' as const,
+                },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: '1',
+                    description: `${'a'.repeat(200)}…`,
+                }),
+            ])
+            expect(result.structuredContent.notes).toHaveLength(2)
+            expect(result.structuredContent.notes).toContainEqual(
+                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
+            )
+        })
+    })
 })

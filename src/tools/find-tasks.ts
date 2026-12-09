@@ -13,6 +13,7 @@ import {
     fetchAllSharedLabels,
     getTasksByFilter,
     mapTask,
+    toListedTasks,
     normalizePaginationCursor,
     resolveInboxProjectId,
 } from '../tool-helpers.js'
@@ -30,7 +31,7 @@ import {
     LabelsSchema,
     matchesLabels,
 } from '../utils/labels.js'
-import { TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import { NotesSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -89,6 +90,7 @@ const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
+    notes: NotesSchema,
 }
 
 const findTasks = {
@@ -192,11 +194,13 @@ const findTasks = {
                 state: apiLabel ? ({ apiLabel } satisfies ContainerCursorState) : undefined,
             })
 
+            const listed = toListedTasks(filteredTasks)
             return {
                 structuredContent: {
-                    tasks: filteredTasks,
+                    tasks: listed.tasks,
                     nextCursor: nextCursor ?? undefined,
                     hasMore: Boolean(nextCursor),
+                    notes: listed.notes,
                 },
             }
         }
@@ -218,11 +222,13 @@ const findTasks = {
 
             const mappedTasks = tasks.map(mapTask)
 
+            const listed = toListedTasks(mappedTasks)
             return {
                 structuredContent: {
-                    tasks: mappedTasks,
+                    tasks: listed.tasks,
                     nextCursor: nextCursor ?? undefined,
                     hasMore: Boolean(nextCursor),
+                    notes: listed.notes,
                 },
             }
         }
@@ -263,11 +269,13 @@ const findTasks = {
             limit: args.limit,
         })
 
+        const listed = toListedTasks(filteredTasks)
         return {
             structuredContent: {
-                tasks: filteredTasks,
+                tasks: listed.tasks,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
+                notes: listed.notes,
             },
         }
     },

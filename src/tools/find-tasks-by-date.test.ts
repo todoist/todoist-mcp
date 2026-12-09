@@ -208,6 +208,49 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
         })
     })
 
+    describe('long descriptions', () => {
+        it('should cut a long description short and say so once', async () => {
+            mockGetTasksByFilter.mockResolvedValue({
+                tasks: [
+                    createMappedTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) }),
+                    createMappedTask({ id: '2', description: 'Short note' }),
+                ],
+                nextCursor: null,
+            })
+
+            const result = await findTasksByDate.execute(
+                { startDate: '2025-08-20', limit: 50, daysCount: 1 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: '1',
+                    description: `${'a'.repeat(200)}…`,
+                }),
+                expect.objectContaining({ id: '2', description: 'Short note' }),
+            ])
+            expect(result.structuredContent.notes).toEqual([
+                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
+            ])
+        })
+
+        it('should add no note when no description is cut', async () => {
+            mockGetTasksByFilter.mockResolvedValue({
+                tasks: [createMappedTask({ id: '1', description: 'a'.repeat(200) })],
+                nextCursor: null,
+            })
+
+            const result = await findTasksByDate.execute(
+                { startDate: '2025-08-20', limit: 50, daysCount: 1 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks[0]?.description).toBe('a'.repeat(200))
+            expect(result.structuredContent.notes).toBeUndefined()
+        })
+    })
+
     describe('end of a date range', () => {
         it.each([
             {

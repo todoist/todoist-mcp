@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { appendToQuery, resolveResponsibleUser } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
-import { mapTask, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
+import {
+    mapTask,
+    normalizePaginationCursor,
+    resolveInboxProjectId,
+    toListedTasks,
+} from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import {
     getDateInOffset,
@@ -209,11 +214,15 @@ const findCompletedTasks = {
         // completing it, so the completed-tasks endpoints never return it while the
         // recurrence is active. Nothing in the response can show the gap, so say it
         // on every result rather than only when the list is empty.
-        const notes = [recurringCompletionsNote(effectiveArgs, userGmtOffset, userTimezone)]
+        const listed = toListedTasks(mappedTasks)
+        const notes = [
+            recurringCompletionsNote(effectiveArgs, userGmtOffset, userTimezone),
+            ...(listed.notes ?? []),
+        ]
 
         return {
             structuredContent: {
-                tasks: mappedTasks,
+                tasks: listed.tasks,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 appliedFilters: effectiveArgs,

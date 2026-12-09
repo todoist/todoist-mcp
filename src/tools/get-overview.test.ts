@@ -331,6 +331,28 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 }),
             })
         })
+
+        it('should cut long task descriptions and say so once', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project-id' }))
+            mockTodoistApi.getSections.mockResolvedValue({ results: [], nextCursor: null })
+            mockTodoistApi.getTasks.mockResolvedValue({
+                results: [
+                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) }),
+                    createMockTask({ id: '2', description: 'Short note' }),
+                ],
+                nextCursor: null,
+            })
+
+            const result = await getOverview.execute({ projectId: 'project-id' }, mockTodoistApi)
+
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({ id: '1', description: `${'a'.repeat(200)}…` }),
+                expect.objectContaining({ id: '2', description: 'Short note' }),
+            ])
+            expect(result.structuredContent.notes).toEqual([
+                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
+            ])
+        })
     })
 
     describe('error handling', () => {

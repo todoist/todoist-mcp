@@ -23,8 +23,9 @@ import {
 } from '@todoist/sdk'
 import z from 'zod'
 import { ProjectAccessError } from './tool-execution-error.js'
-import { ApiLimits } from './utils/constants.js'
+import { ApiLimits, OutputLimits } from './utils/constants.js'
 import { formatDuration } from './utils/duration-parser.js'
+import { markdownToText } from './utils/markdown-to-text.js'
 import { convertNumberToPriority } from './utils/priorities.js'
 import { executeWithRetry, extractHttpStatusCode } from './utils/retry.js'
 import { ToolNames } from './utils/tool-names.js'
@@ -536,6 +537,57 @@ function mapTask(task: Task) {
 
 type MappedTask = ReturnType<typeof mapTask>
 
+const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+
+/**
+ * A preview of a description longer than `limit`: plain text, cut to `limit`
+ * characters and ending in "…". Undefined when the description fits, before or
+ * after its markdown is stripped. Stripping first keeps the cut from leaving half a
+ * link, and counting grapheme clusters keeps it from splitting an emoji.
+ */
+function previewDescription(description: string, limit: number): string | undefined {
+    if (description.length <= limit) {
+        return undefined
+    }
+    let kept = ''
+    let count = 0
+    for (const { segment } of graphemes.segment(markdownToText(description))) {
+        if (count === limit) {
+            return `${kept.trimEnd()}…`
+        }
+        kept += segment
+        count++
+    }
+    return undefined
+}
+
+/**
+ * Mapped tasks as a list shows them: a description longer than
+ * `OutputLimits.LISTED_DESCRIPTION_CHARS` becomes a short plain-text preview. Long
+ * descriptions are most of a list's tokens, and a model rarely needs them to pick a
+ * task. Returns a note for the result when any description was shortened.
+ */
+function toListedTasks(tasks: MappedTask[]): { tasks: MappedTask[]; notes?: string[] } {
+    const limit = OutputLimits.LISTED_DESCRIPTION_CHARS
+    let cut = false
+    const listed = tasks.map((task) => {
+        const description = task.description && previewDescription(task.description, limit)
+        if (!description) {
+            return task
+        }
+        cut = true
+        return { ...task, description }
+    })
+    return {
+        tasks: listed,
+        notes: cut
+            ? [
+                  `Descriptions over ${limit} characters are shortened to a plain-text preview ending in "…". Read the task with ${ToolNames.FETCH_OBJECT} for the full text.`,
+              ]
+            : undefined,
+    }
+}
+
 /**
  * Map a single Todoist project to a more structured format, for LLM consumption.
  * @param project - The project to map.
@@ -719,4 +771,12 @@ function mapReminder(reminder: Reminder) {
 }
 
 export type { MappedTask }
-export { getTasksByFilter, mapActivityEvent, mapComment, mapProject, mapReminder, mapTask }
+export {
+    getTasksByFilter,
+    mapActivityEvent,
+    mapComment,
+    mapProject,
+    mapReminder,
+    mapTask,
+    toListedTasks,
+}
