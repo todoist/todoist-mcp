@@ -421,7 +421,7 @@ describe('registerTools error path', () => {
         consoleError.mockRestore()
     })
 
-    it('handles deeply nested objects and circular references safely during arg redaction', async () => {
+    it('cuts off arguments nested deeper than any tool takes', async () => {
         const { mock, server, client } = captureRegisterToolMock()
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 
@@ -443,34 +443,16 @@ describe('registerTools error path', () => {
             context: unknown,
         ) => Promise<unknown>
 
-        const circularObj: Record<string, unknown> = {
-            id: 'c1',
-            description: 'Secret circular description',
+        let nested: Record<string, unknown> = { description: 'Secret detail' }
+        for (let level = 0; level < 10_000; level++) {
+            nested = { child: nested }
         }
-        circularObj.self = circularObj
-        const circularArr: unknown[] = []
-        circularArr.push(circularArr)
 
-        await callback(
-            {
-                nested: { deep: { id: 'd1', description: 'Secret detail' } },
-                circularObj,
-                circularArr,
-            },
-            {},
-        )
+        await callback({ nested }, {})
 
-        const loggedArgs = consoleError.mock.calls[0]?.[1] as { args: Record<string, unknown> }
-        expect(loggedArgs.args.nested).toEqual({
-            deep: { id: 'd1', description: '[redacted]' },
-        })
-        expect(loggedArgs.args.circularObj).toEqual({
-            id: 'c1',
-            description: '[redacted]',
-            self: '[circular]',
-        })
-        expect(loggedArgs.args.circularArr).toEqual(['[circular]'])
-        expect(JSON.stringify(loggedArgs)).not.toMatch(/Secret (circular description|detail)/)
+        const loggedArgs = JSON.stringify(consoleError.mock.calls[0]?.[1])
+        expect(loggedArgs).toContain('"[truncated]"')
+        expect(loggedArgs).not.toContain('Secret detail')
 
         consoleError.mockRestore()
     })

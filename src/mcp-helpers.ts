@@ -73,40 +73,34 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
     return proto === Object.prototype || proto === null
 }
 
-function redactArgs(args: unknown, seen = new WeakSet<object>()): unknown {
+// Tool arguments nest only a few levels deep. Anything deeper is cut off, so the
+// walk always ends, whatever it is given.
+const MAX_LOGGED_ARG_DEPTH = 10
+
+function redactArgs(args: unknown, depth = 0): unknown {
     if (args === null || typeof args !== 'object') {
         return args
     }
 
-    if (seen.has(args)) {
-        return '[circular]'
+    if (depth >= MAX_LOGGED_ARG_DEPTH) {
+        return '[truncated]'
     }
 
     if (Array.isArray(args)) {
-        seen.add(args)
-        try {
-            return args.map((item) => redactArgs(item, seen))
-        } finally {
-            seen.delete(args)
-        }
+        return args.map((item) => redactArgs(item, depth + 1))
     }
 
     if (!isPlainObject(args)) {
         return args
     }
 
-    seen.add(args)
-    try {
-        return Object.fromEntries(
-            Object.entries(args).map(([key, value]) =>
-                REDACTED_ARG_KEYS.has(key) && value !== undefined
-                    ? [key, '[redacted]']
-                    : [key, redactArgs(value, seen)],
-            ),
-        )
-    } finally {
-        seen.delete(args)
-    }
+    return Object.fromEntries(
+        Object.entries(args).map(([key, value]) =>
+            REDACTED_ARG_KEYS.has(key) && value !== undefined
+                ? [key, '[redacted]']
+                : [key, redactArgs(value, depth + 1)],
+        ),
+    )
 }
 
 /**
