@@ -16,7 +16,7 @@ const getUserStatus = {
     outputSchema: UserStatusOutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(_args, client) {
-        return buildUserStatusResult(await fetchUserStatus(client), 'Status')
+        return buildUserStatusResult(await fetchUserStatus(client))
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof UserStatusOutputSchema>
 

@@ -55,8 +55,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 limit: 10,
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -93,9 +91,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 cursor: 'current_cursor',
                 limit: 1,
             })
-
-            // Verify result includes pagination info
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content includes pagination
             const structuredContent = result.structuredContent
@@ -152,8 +147,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 limit: 10,
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -201,8 +194,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
 
             expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment789')
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -240,9 +231,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 },
                 mockTodoistApi,
             )
-
-            // Verify result includes attachment info
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content includes attachment
             const structuredContent = result.structuredContent
@@ -301,9 +289,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 },
                 mockTodoistApi,
             )
-
-            // Verify result handles empty case
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content
             const structuredContent = result.structuredContent

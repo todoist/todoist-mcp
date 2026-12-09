@@ -8,8 +8,11 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import { getZoneOffsetMinutes, parseGmtOffsetToMinutes } from '../utils/date.js'
 import { parseItemDuration } from '../utils/duration-parser.js'
-import { FailureSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary, summarizeTaskOperation } from '../utils/response-builders.js'
+import {
+    FailureSchema,
+    NotesSchema,
+    TaskSchema as TaskOutputSchema,
+} from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -41,6 +44,7 @@ const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The rescheduled tasks.'),
     rescheduledTaskIds: z.array(z.string()).describe('The IDs of the rescheduled tasks.'),
     failures: z.array(FailureSchema).describe('Tasks that could not be rescheduled, with reasons.'),
+    notes: NotesSchema,
 }
 
 const rescheduleTasks = {
@@ -130,18 +134,16 @@ const rescheduleTasks = {
             }
         }
 
-        const summary = readBackError
-            ? `Rescheduled ${rescheduledIds.length} task${rescheduledIds.length === 1 ? '' : 's'}: ${rescheduledIds.join(', ')}\nCould not read back ${unreadIds.join(', ')}: ${readBackError}`
-            : summarizeTaskOperation('Rescheduled', mappedTasks, {
-                  showDetails: mappedTasks.length <= 5,
-              })
+        const notes = readBackError
+            ? [`Could not read back ${unreadIds.join(', ')}: ${readBackError}`]
+            : []
 
         return {
-            textContent: appendFailureSummary(summary, failures),
             structuredContent: {
                 tasks: mappedTasks,
                 rescheduledTaskIds: rescheduledIds,
                 failures,
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },

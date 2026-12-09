@@ -2,7 +2,11 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { mapReminder } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
-import { FailureSchema, ReminderSchema as ReminderOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    NotesSchema,
+    ReminderSchema as ReminderOutputSchema,
+} from '../utils/output-schemas.js'
 import {
     describeRecipientMismatches,
     resolveReminderRecipients,
@@ -15,7 +19,6 @@ import {
     ReminderNotifyUserUpdateSchema,
     ReminderServiceSchema,
 } from '../utils/reminder-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -81,6 +84,7 @@ const OutputSchema = {
         updateCount: z.number(),
         failureCount: z.number(),
     }),
+    notes: NotesSchema,
 }
 
 const updateReminders = {
@@ -158,17 +162,9 @@ const updateReminders = {
 
         logBatchFailures(ToolNames.UPDATE_REMINDERS, reminders.length, failures)
 
-        const label = mappedReminders.length === 1 ? 'reminder' : 'reminders'
-        const textContent = appendFailureSummary(
-            [
-                `Updated ${mappedReminders.length} ${label}`,
-                ...describeRecipientMismatches(mappedReminders, requestedUids),
-            ].join('\n'),
-            failures,
-        )
+        const notes = describeRecipientMismatches(mappedReminders, requestedUids)
 
         return {
-            textContent,
             structuredContent: {
                 reminders: mappedReminders,
                 updatedReminderIds: mappedReminders.map((r) => r.id),
@@ -177,6 +173,7 @@ const updateReminders = {
                     updateCount: mappedReminders.length,
                     failureCount: failures.length,
                 },
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },

@@ -11,17 +11,14 @@ import {
     searchAllProjects,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
-import { formatProjectPreview, summarizeList } from '../utils/response-builders.js'
+import { NotesSchema, ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
-const { ADD_PROJECTS, FIND_FOLDERS, PROJECT_MANAGEMENT } = ToolNames
+const { PROJECT_MANAGEMENT } = ToolNames
 
-const SCOPE_NOUNS = {
-    active: 'projects',
-    archived: 'archived projects',
-    all: 'projects (active and archived)',
-} as const
+const UNJOINED_NOTE = `Their tasks, comments and activity can't be read until the user joins. Ask the user before joining one with ${PROJECT_MANAGEMENT} (action: "join").`
+const UNJOINED_LOOKUP_FAILED_NOTE =
+    "Workspace projects the user hasn't joined could not be searched. Set includeUnjoined to also search workspace projects the user hasn't joined, and see why."
 
 const ArgsSchema = {
     searchText: z
@@ -81,6 +78,7 @@ const OutputSchema = {
         .boolean()
         .optional()
         .describe('More matched than limit; narrow with searchText.'),
+    notes: NotesSchema,
 }
 
 const findProjects = {
@@ -141,16 +139,20 @@ const findProjects = {
         }
 
         const projects = results.map(mapProject)
-        const unjoined = await findUnjoinedProjects(client, args, projects.length)
+        const lookup = await findUnjoinedProjects(client, args, projects.length)
+        const unjoined = lookup === 'failed' ? undefined : lookup
+        const notes: string[] = []
+        if (lookup === 'failed') notes.push(UNJOINED_LOOKUP_FAILED_NOTE)
+        if (unjoined?.total) notes.push(UNJOINED_NOTE)
 
         return {
-            textContent: generateTextContent({ projects, args, nextCursor, unjoined }),
             structuredContent: {
                 projects,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 unjoinedProjects: unjoined?.listed.map(toUnjoinedProject),
                 unjoinedHasMore: unjoined ? unjoined.total > unjoined.listed.length : undefined,
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },
@@ -189,13 +191,13 @@ function canListUnjoined(args: FindProjectsArgs): boolean {
 /**
  * Lists unjoined workspace projects when asked to, or when a search found
  * nothing among the user's own projects, since the project they are after may
- * be one they haven't joined.
+ * be one they haven't joined. `'failed'` when that fallback lookup failed.
  */
 async function findUnjoinedProjects(
     client: TodoistApi,
     args: FindProjectsArgs,
     joinedMatches: number,
-): Promise<UnjoinedMatches | undefined> {
+): Promise<UnjoinedMatches | 'failed' | undefined> {
     const { includeUnjoined, searchText, limit } = args
     const emptySearch = Boolean(searchText) && joinedMatches === 0
     if (!canListUnjoined(args) || !(includeUnjoined || emptySearch)) {
@@ -209,7 +211,7 @@ async function findUnjoinedProjects(
         // Asked for explicitly, a failure must not pass for "there are none".
         // As a fallback for an empty search, the search result still stands.
         if (includeUnjoined) throw error
-        return undefined
+        return 'failed'
     }
 
     const wildcard = searchText ? compileWildcardQuery(searchText) : null
@@ -224,116 +226,6 @@ async function findUnjoinedProjects(
 
 function toUnjoinedProject({ id, name, workspaceId, url }: WorkspaceProjectSummary) {
     return { id, name, workspaceId, url }
-}
-
-function generateTextContent({
-    projects,
-    args,
-    nextCursor,
-    unjoined,
-}: {
-    projects: ReturnType<typeof mapProject>[]
-    args: FindProjectsArgs
-    nextCursor: string | null
-    unjoined: UnjoinedMatches | undefined
-}) {
-    // Generate subject description
-    const scopeNoun = SCOPE_NOUNS[args.archivedStatus ?? 'active']
-    const subject = args.searchText
-        ? `All ${scopeNoun} matching "${args.searchText}"`
-        : `${scopeNoun.charAt(0).toUpperCase()}${scopeNoun.slice(1)}`
-
-    // Generate filter hints
-    const filterHints: string[] = []
-    if (args.searchText) {
-        filterHints.push(`searchText: "${args.searchText}"`)
-    }
-    if (args.archivedStatus && args.archivedStatus !== 'active') {
-        filterHints.push(`archivedStatus: "${args.archivedStatus}"`)
-    }
-    if (args.folderId) {
-        filterHints.push(`folderId: "${args.folderId}"`)
-    }
-
-    // Generate project preview lines
-    const previewLimit = 10
-    const previewProjects = projects.slice(0, previewLimit)
-    const previewLines = previewProjects.map(formatProjectPreview).join('\n')
-    const remainingCount = projects.length - previewLimit
-    const previewWithMore =
-        remainingCount > 0 ? `${previewLines}\n    …and ${remainingCount} more` : previewLines
-
-    // Generate helpful suggestions for empty results
-    const zeroReasonHints: string[] = []
-    const inFolder = args.folderId ? ' in this folder' : ''
-    if (projects.length === 0) {
-        if (args.searchText && unjoined?.total) {
-            // The matches are listed below, among the projects the user hasn't joined.
-            zeroReasonHints.push('None of the projects the user has joined match')
-        } else if (args.searchText) {
-            if (unjoined) {
-                zeroReasonHints.push("No workspace project the user hasn't joined matches either")
-            } else if (canListUnjoined(args)) {
-                // The fallback lookup failed. Asking for it explicitly reports why.
-                zeroReasonHints.push(
-                    "Set includeUnjoined to also search workspace projects the user hasn't joined",
-                )
-            }
-            zeroReasonHints.push('Try broader search terms')
-            zeroReasonHints.push('Check spelling')
-            zeroReasonHints.push('Remove searchText to see all projects')
-        } else if (args.folderId && unjoined?.total) {
-            // The folder's projects are listed below, among those the user hasn't joined.
-            zeroReasonHints.push('None of the projects the user has joined are in this folder')
-        } else if (args.archivedStatus === 'archived') {
-            zeroReasonHints.push(`No archived projects${inFolder}`)
-            zeroReasonHints.push("Use archivedStatus: 'all' to also see active projects")
-        } else if (args.archivedStatus === 'all') {
-            zeroReasonHints.push(
-                args.folderId ? 'No projects in this folder' : 'No projects created yet',
-            )
-            if (!args.folderId) zeroReasonHints.push(`Use ${ADD_PROJECTS} to create a project`)
-        } else {
-            // Default active-only scope: archived projects (if any) are excluded.
-            zeroReasonHints.push(`No active projects${inFolder}`)
-            zeroReasonHints.push("Use archivedStatus: 'all' to include archived projects")
-            if (!args.folderId) zeroReasonHints.push(`Use ${ADD_PROJECTS} to create a project`)
-        }
-        if (args.folderId && !unjoined?.total) {
-            zeroReasonHints.push(`Use ${FIND_FOLDERS} to check the folder ID`)
-        }
-    }
-
-    const summary = summarizeList({
-        subject,
-        count: projects.length,
-        limit: returnsAllMatches(args) ? undefined : args.limit,
-        nextCursor: nextCursor ?? undefined,
-        filterHints,
-        previewLines: previewWithMore,
-        zeroReasonHints,
-    })
-
-    if (!unjoined?.total) {
-        return summary
-    }
-
-    const unjoinedLines = unjoined.listed
-        .slice(0, previewLimit)
-        .map(
-            (project) =>
-                `    ${project.name} • id=${project.id} • workspaceId=${project.workspaceId}`,
-        )
-    const moreUnjoined = unjoined.total - unjoinedLines.length
-    if (moreUnjoined > 0) {
-        unjoinedLines.push(`    …and ${moreUnjoined} more; narrow with searchText`)
-    }
-    return [
-        summary,
-        `Workspace projects the user hasn't joined (${unjoined.total}):`,
-        ...unjoinedLines,
-        `Their tasks, comments and activity can't be read until the user joins. Ask the user before joining one with ${PROJECT_MANAGEMENT} (action: "join").`,
-    ].join('\n')
 }
 
 export { findProjects }

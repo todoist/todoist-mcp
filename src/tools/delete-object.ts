@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { getProjectOrExplain } from '../tool-helpers.js'
 import { filterResolver } from '../utils/filter-resolver.js'
+import { NotesSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const entityTypes = [
@@ -32,6 +33,7 @@ const OutputSchema = {
         })
         .describe('Information about the deleted entity.'),
     success: z.boolean().describe('Whether the deletion was successful.'),
+    notes: NotesSchema,
 }
 
 type EntityType = (typeof entityTypes)[number]
@@ -165,10 +167,12 @@ const deleteObject = {
         if (confirmation.status === 'asking') return confirmation.result
         if (confirmation.status === 'declined') {
             return {
-                textContent: `Not deleted: the user declined to delete the ${args.type} (id=${args.id}). Don't try again unless they ask.`,
                 structuredContent: {
                     deletedEntity: { type: args.type, id: args.id },
                     success: false,
+                    notes: [
+                        `Not deleted: the user declined to delete the ${args.type} (id=${args.id}). Don't try again unless they ask.`,
+                    ],
                 },
             }
         }
@@ -176,13 +180,13 @@ const deleteObject = {
         await deleteEntity(client, args.type, args.id)
 
         return {
-            textContent:
-                args.type === 'folder'
-                    ? `Deleted folder: id=${args.id}. Its projects were kept and moved to the top level of the workspace.`
-                    : `Deleted ${args.type}: id=${args.id}`,
             structuredContent: {
                 deletedEntity: { type: args.type, id: args.id },
                 success: true,
+                notes:
+                    args.type === 'folder'
+                        ? ['Its projects were kept and moved to the top level of the workspace.']
+                        : undefined,
             },
         }
     },

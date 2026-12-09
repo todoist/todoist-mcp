@@ -80,15 +80,9 @@ const projectMove = {
             project = await client.moveProjectToPersonal({ projectId: args.projectId })
         }
 
-        const mappedProject = mapProject(project)
-
-        const actionText =
-            args.action === 'move-to-workspace' ? 'Moved to workspace' : 'Moved to personal'
-
         return {
-            textContent: `${actionText}: ${mappedProject.name} (id=${mappedProject.id})`,
             structuredContent: {
-                project: mappedProject,
+                project: mapProject(project),
                 success: true,
             },
         }

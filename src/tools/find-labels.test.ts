@@ -47,8 +47,6 @@ describe(`${FIND_LABELS} tool`, () => {
             expect(mockTodoistApi.getLabels).toHaveBeenCalledWith({ limit: 50, cursor: null })
             expect(mockTodoistApi.searchLabels).not.toHaveBeenCalled()
 
-            expect(result.textContent).toMatchSnapshot()
-
             const { structuredContent } = result
             expect(structuredContent.labels).toHaveLength(3)
             expect(structuredContent.hasMore).toBe(false)
@@ -75,7 +73,6 @@ describe(`${FIND_LABELS} tool`, () => {
             expect(structuredContent.labels).toHaveLength(1)
             expect(structuredContent.hasMore).toBe(true)
             expect(structuredContent.nextCursor).toBe('next-page-cursor')
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should return empty list when no labels exist', async () => {
@@ -85,7 +82,6 @@ describe(`${FIND_LABELS} tool`, () => {
 
             expect(result.structuredContent.labels).toHaveLength(0)
             expect(result.structuredContent.hasMore).toBe(false)
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should include all label fields in structured content', async () => {
@@ -117,23 +113,10 @@ describe(`${FIND_LABELS} tool`, () => {
 
             expect(result.structuredContent.labels[0]?.order).toBeUndefined()
         })
-
-        it('should truncate preview to 10 labels and show count for the rest', async () => {
-            const mockLabels = Array.from({ length: 13 }, (_, i) =>
-                createMockLabel({ id: `label-${i}`, name: `Label ${i}`, order: i }),
-            )
-            mockTodoistApi.getLabels.mockResolvedValue(createMockApiResponse(mockLabels))
-
-            const result = await findLabels.execute({ limit: 50 }, mockTodoistApi)
-
-            expect(result.structuredContent.labels).toHaveLength(13)
-            expect(result.textContent).toContain('…and 3 more')
-            expect(result.textContent).toMatchSnapshot()
-        })
     })
 
     describe('shared labels', () => {
-        it('should include shared labels in structured content and text', async () => {
+        it('should include shared labels in structured content', async () => {
             mockTodoistApi.getLabels.mockResolvedValue(createMockApiResponse([]))
             mockTodoistApi.getSharedLabels.mockResolvedValue({
                 results: ['team-project', 'urgent'],
@@ -143,7 +126,6 @@ describe(`${FIND_LABELS} tool`, () => {
             const result = await findLabels.execute({ limit: 50 }, mockTodoistApi)
 
             expect(result.structuredContent.sharedLabels).toEqual(['team-project', 'urgent'])
-            expect(result.textContent).toContain('Shared labels (2): team-project, urgent')
         })
 
         it('should fetch all pages of shared labels', async () => {
@@ -158,13 +140,12 @@ describe(`${FIND_LABELS} tool`, () => {
             expect(result.structuredContent.sharedLabels).toEqual(['label-a', 'label-b'])
         })
 
-        it('should show "No shared labels." when none exist', async () => {
+        it('should return an empty shared label list when none exist', async () => {
             mockTodoistApi.getLabels.mockResolvedValue(createMockApiResponse([]))
 
             const result = await findLabels.execute({ limit: 50 }, mockTodoistApi)
 
             expect(result.structuredContent.sharedLabels).toEqual([])
-            expect(result.textContent).toContain('No shared labels.')
         })
 
         it('should fetch shared labels in parallel with personal labels', async () => {
@@ -259,7 +240,6 @@ describe(`${FIND_LABELS} tool`, () => {
             expect(structuredContent.labels).toHaveLength(2)
             expect(structuredContent.hasMore).toBe(false)
             expect(structuredContent.nextCursor).toBeUndefined()
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should fetch all pages of search results', async () => {
@@ -301,7 +281,6 @@ describe(`${FIND_LABELS} tool`, () => {
             )
 
             expect(result.structuredContent.labels).toHaveLength(0)
-            expect(result.textContent).toMatchSnapshot()
         })
     })
 

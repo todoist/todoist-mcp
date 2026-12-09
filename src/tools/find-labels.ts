@@ -1,10 +1,8 @@
-import type { Label } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { fetchAllSharedLabels, searchAllLabels } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { LabelSchema as LabelOutputSchema } from '../utils/output-schemas.js'
-import { formatLabelPreview, summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -61,7 +59,6 @@ const findLabels = {
         const { results, nextCursor } = personalResult
 
         return {
-            textContent: generateTextContent({ labels: results, args, nextCursor, sharedLabels }),
             structuredContent: {
                 labels: results.map((l) => LabelOutputSchema.parse(l)),
                 nextCursor: nextCursor ?? undefined,
@@ -71,59 +68,5 @@ const findLabels = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    labels,
-    args,
-    nextCursor,
-    sharedLabels,
-}: {
-    labels: Label[]
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-    nextCursor: string | null
-    sharedLabels: string[]
-}) {
-    const subject = args.searchText ? `All labels matching "${args.searchText}"` : 'Labels'
-
-    const filterHints: string[] = []
-    if (args.searchText) {
-        filterHints.push(`searchText: "${args.searchText}"`)
-    }
-
-    const previewLimit = 10
-    const previewLabels = labels.slice(0, previewLimit)
-    const previewLines = previewLabels.map(formatLabelPreview).join('\n')
-    const remainingCount = labels.length - previewLimit
-    const previewWithMore =
-        remainingCount > 0 ? `${previewLines}\n    …and ${remainingCount} more` : previewLines
-
-    const zeroReasonHints: string[] = []
-    if (labels.length === 0) {
-        if (args.searchText) {
-            zeroReasonHints.push('Try broader search terms')
-            zeroReasonHints.push('Check spelling')
-            zeroReasonHints.push('Remove searchText to see all labels')
-        } else {
-            zeroReasonHints.push('No personal labels created yet')
-        }
-    }
-
-    const sharedSection =
-        sharedLabels.length > 0
-            ? `\nShared labels (${sharedLabels.length}): ${sharedLabels.join(', ')}`
-            : '\nNo shared labels.'
-
-    return (
-        summarizeList({
-            subject,
-            count: labels.length,
-            limit: args.searchText ? undefined : args.limit,
-            nextCursor: nextCursor ?? undefined,
-            filterHints,
-            previewLines: previewWithMore,
-            zeroReasonHints,
-        }) + sharedSection
-    )
-}
 
 export { findLabels }

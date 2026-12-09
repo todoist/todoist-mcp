@@ -49,33 +49,13 @@ function toStatusOutput(status: UserStatus): StatusOutput {
     }
 }
 
-function buildUserStatusResult(
-    status: UserStatus | null,
-    heading: string,
-): { textContent: string; structuredContent: UserStatusStructured } {
+function buildUserStatusResult(status: UserStatus | null): {
+    structuredContent: UserStatusStructured
+} {
     if (!status) {
-        return {
-            textContent: `${heading}: none`,
-            structuredContent: { hasStatus: false },
-        }
+        return { structuredContent: { hasStatus: false } }
     }
-
-    const output = toStatusOutput(status)
-    // A status has a message, an emoji or both.
-    const lines = [`${heading}: ${[output.emoji, output.message].filter(Boolean).join(' ')}`]
-    lines.push(output.activeUntil ? `Until: ${output.activeUntil}` : 'Until: no end')
-    const effects = [
-        output.pauseNotifications ? 'Comms notifications paused' : undefined,
-        output.pauseActivity ? 'Karma and streaks paused' : undefined,
-    ].filter((effect): effect is string => effect !== undefined)
-    if (effects.length > 0) {
-        lines.push(`Effects: ${effects.join(', ')}`)
-    }
-
-    return {
-        textContent: lines.join('\n'),
-        structuredContent: { hasStatus: true, status: output },
-    }
+    return { structuredContent: { hasStatus: true, status: toStatusOutput(status) } }
 }
 
 export { buildUserStatusResult, fetchUserStatus, UserStatusOutputSchema }

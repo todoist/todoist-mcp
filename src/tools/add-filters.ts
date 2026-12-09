@@ -5,7 +5,6 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorOutputSchema, ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
 import { FailureSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { optionalString } from '../utils/schema-helpers.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -118,15 +117,7 @@ const addFilters = {
 
         logBatchFailures(ToolNames.ADD_FILTERS, filters.length, failures, { redactItems: true })
 
-        const count = createdFilters.length
-        const filterList = createdFilters.map((f) => `• ${f.name} (id=${f.id})`).join('\n')
-        const summary =
-            count > 0
-                ? `Added ${count} filter${count === 1 ? '' : 's'}:\n${filterList}`
-                : 'Added 0 filters'
-
         return {
-            textContent: appendFailureSummary(summary, failures),
             structuredContent: {
                 filters: createdFilters,
                 failures,

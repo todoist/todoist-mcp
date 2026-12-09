@@ -75,14 +75,6 @@ export const ApiLimits = {
     FILTER_VALUES_MAX: 50,
 } as const
 
-// UI Display Limits
-export const DisplayLimits = {
-    /** Maximum number of failures to show in detailed error messages */
-    MAX_FAILURES_SHOWN: 3,
-    /** Threshold for suggesting batch operations */
-    BATCH_OPERATION_THRESHOLD: 10,
-} as const
-
 // Log Limits
 export const LogLimits = {
     /** Maximum number of failed items named in one log line */

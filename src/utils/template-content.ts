@@ -184,38 +184,9 @@ function describeDroppedContent(sent: TemplateContent, saved: TemplateContent): 
     return dropped.length > 0 ? dropped.join('; ') : undefined
 }
 
-const MAX_OUTLINED_TASKS = 20
-
-/**
- * A short text outline of template content for a tool's reply: layout, counts and the first
- * tasks, with their section, nesting and due date.
- */
-function outlineTemplateContent(content: ToolTemplateContent): string {
-    const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
-    const layout = content.projects[0]?.viewStyle ?? 'list'
-    const sectionNames = new Map(content.sections.map((section) => [section.id, section.name]))
-    const lines = [
-        `${layout} layout, ${plural(content.sections.length, 'section')}, ${plural(content.tasks.length, 'task')}.`,
-        ...content.tasks.slice(0, MAX_OUTLINED_TASKS).map((task) => {
-            const indent = task.parentId ? '    ' : ''
-            const section = task.sectionId
-                ? ` [${sectionNames.get(task.sectionId) ?? task.sectionId}]`
-                : ''
-            const due = task.due?.string ? ` (due ${task.due.string})` : ''
-            return `${indent}- ${task.content}${section}${due}`
-        }),
-    ]
-    const remaining = content.tasks.length - MAX_OUTLINED_TASKS
-    if (remaining > 0) {
-        lines.push(`… ${plural(remaining, 'more task')} in the full content.`)
-    }
-    return lines.join('\n')
-}
-
 export {
     describeContentChange,
     describeDroppedContent,
-    outlineTemplateContent,
     TemplateContentSchema,
     toSdkTemplateContent,
     toToolTemplateContent,

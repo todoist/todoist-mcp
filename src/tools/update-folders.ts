@@ -1,4 +1,3 @@
-import type { Folder } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
@@ -8,7 +7,6 @@ import {
     FolderSchema as FolderOutputSchema,
     toFolderSummary,
 } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -34,8 +32,6 @@ const OutputSchema = {
     failureCount: z.number(),
 }
 
-type Failure = { item: string; error: string }
-
 const updateFolders = {
     name: ToolNames.UPDATE_FOLDERS,
     description: 'Rename one or more workspace folders.',
@@ -57,7 +53,6 @@ const updateFolders = {
         logBatchFailures(ToolNames.UPDATE_FOLDERS, folders.length, failures)
 
         return {
-            textContent: generateTextContent(updated, failures),
             structuredContent: {
                 folders: updated.map(toFolderSummary),
                 failures,
@@ -67,15 +62,5 @@ const updateFolders = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent(folders: Folder[], failures: Failure[]): string {
-    const count = folders.length
-    const lines = folders.map((folder) => `• ${folder.name} (id=${folder.id})`)
-    const summary =
-        count > 0
-            ? `Renamed ${count} folder${count === 1 ? '' : 's'}:\n${lines.join('\n')}`
-            : 'Renamed 0 folders'
-    return appendFailureSummary(summary, failures)
-}
 
 export { updateFolders }

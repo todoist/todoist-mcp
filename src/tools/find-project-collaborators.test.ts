@@ -70,7 +70,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.totalAvailable).toBe(2)
         })
 
-        it('lists collaborators by short name in text but keeps full names in structured output', async () => {
+        it('keeps full collaborator names in structured output', async () => {
             const away = { ...carrie, name: 'Carrie Anderson (OOO Friday)' }
             mockTodoistApi.getProject.mockResolvedValue(sharedProject)
             vi.mocked(userResolver.getProjectCollaborators).mockResolvedValue([away, ernesto])
@@ -80,9 +80,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('• Carrie A. (carrie@example.com) - ID: user-1')
-            expect(result.textContent).toContain('• Ernesto G. (ernesto@doist.com) - ID: user-2')
-            expect(result.textContent).not.toContain('Anderson')
             expect(result.structuredContent.collaborators).toEqual([away, ernesto])
         })
 
@@ -102,7 +99,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.collaborators).toEqual([ernesto])
             expect(result.structuredContent.collaborators).toHaveLength(1)
             expect(result.structuredContent.totalAvailable).toBe(3)
-            expect(result.textContent).toContain('matching "ERNES"')
         })
 
         it('finds a collaborator by name whatever its accents', async () => {
@@ -133,7 +129,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
                 name: unsharedProject.name,
                 isShared: false,
             })
-            expect(result.textContent).toContain('is not shared and has no collaborators')
         })
 
         it('throws when project lookup fails', async () => {
@@ -175,7 +170,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.projectInfo).toBeUndefined()
             expect(result.structuredContent.collaborators).toHaveLength(1)
             expect(result.structuredContent.totalAvailable).toBe(3)
-            expect(result.textContent).toContain('Workspace users matching "ernesto"')
         })
 
         it('returns all workspace users when no searchTerm', async () => {
@@ -186,7 +180,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.collaborators).toEqual([carrie, ernesto])
             expect(result.structuredContent.projectInfo).toBeUndefined()
             expect(result.structuredContent.collaborators).toHaveLength(2)
-            expect(result.textContent).toContain('Workspace users')
         })
 
         it('matches against email as well as name', async () => {
@@ -211,7 +204,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.collaborators).toEqual([])
             expect(result.structuredContent.collaborators).toHaveLength(0)
             expect(result.structuredContent.totalAvailable).toBe(0)
-            expect(result.textContent).toContain('No users found')
         })
 
         it('prepends the authenticated user so personal accounts can look up themselves', async () => {
@@ -261,7 +253,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.collaborators).toEqual([])
             expect(result.structuredContent.collaborators).toHaveLength(0)
             expect(result.structuredContent.totalAvailable).toBe(2)
-            expect(result.textContent).toContain('No users match "nobody"')
         })
     })
 })

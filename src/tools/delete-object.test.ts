@@ -64,8 +64,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockTodoistApi.deleteSection).not.toHaveBeenCalled()
             expect(mockTodoistApi.deleteTask).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toContain('Deleted project: id=6cfCcrrCFg2xP94Q')
             expect(result.structuredContent).toEqual({
                 deletedEntity: {
                     type: 'project',
@@ -138,9 +136,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockTodoistApi.deleteProject).not.toHaveBeenCalled()
             expect(mockTodoistApi.deleteTask).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Deleted section: id=section-123')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'section', id: 'section-123' },
                 success: true,
@@ -173,9 +168,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockTodoistApi.deleteProject).not.toHaveBeenCalled()
             expect(mockTodoistApi.deleteSection).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Deleted task: id=8485093748')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'task', id: '8485093748' },
                 success: true,
@@ -214,9 +206,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockTodoistApi.deleteProject).not.toHaveBeenCalled()
             expect(mockTodoistApi.deleteTask).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Deleted comment: id=comment-456')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'comment', id: 'comment-456' },
                 success: true,
@@ -250,9 +239,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockTodoistApi.deleteProject).not.toHaveBeenCalled()
             expect(mockTodoistApi.deleteTask).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Deleted label: id=label-123')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'label', id: 'label-123' },
                 success: true,
@@ -279,8 +265,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
 
             expect(mockTodoistApi.deleteFilter).toHaveBeenCalledWith('filter-123')
 
-            const textContent = result.textContent
-            expect(textContent).toContain('Deleted filter: id=filter-123')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'filter', id: 'filter-123' },
                 success: true,
@@ -307,12 +291,10 @@ describe(`${DELETE_OBJECT} tool`, () => {
 
             expect(mockTodoistApi.deleteFolder).toHaveBeenCalledWith('folder-123')
             expect(mockTodoistApi.deleteProject).not.toHaveBeenCalled()
-            expect(result.textContent).toBe(
-                'Deleted folder: id=folder-123. Its projects were kept and moved to the top level of the workspace.',
-            )
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'folder', id: 'folder-123' },
                 success: true,
+                notes: ['Its projects were kept and moved to the top level of the workspace.'],
             })
         })
 
@@ -337,7 +319,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(mockTodoistApi.deleteTemplate).toHaveBeenCalledWith(
                 'UT_28Rc62VC22j439VcPJMw9xgWx2',
             )
-            expect(result.textContent).toBe('Deleted template: id=UT_28Rc62VC22j439VcPJMw9xgWx2')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'template', id: 'UT_28Rc62VC22j439VcPJMw9xgWx2' },
                 success: true,
@@ -365,7 +346,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             )
 
             expect(mockTodoistApi.deleteReminder).toHaveBeenCalledWith('reminder-123')
-            expect(result.textContent).toContain('Deleted reminder: id=reminder-123')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'reminder', id: 'reminder-123' },
                 success: true,
@@ -396,7 +376,6 @@ describe(`${DELETE_OBJECT} tool`, () => {
             )
 
             expect(mockTodoistApi.deleteLocationReminder).toHaveBeenCalledWith('loc-reminder-456')
-            expect(result.textContent).toContain('Deleted location_reminder: id=loc-reminder-456')
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'location_reminder', id: 'loc-reminder-456' },
                 success: true,
@@ -504,10 +483,10 @@ describe(`${DELETE_OBJECT} tool`, () => {
             expect(result.structuredContent).toEqual({
                 deletedEntity: { type: 'task', id: '8485093748' },
                 success: false,
+                notes: [
+                    "Not deleted: the user declined to delete the task (id=8485093748). Don't try again unless they ask.",
+                ],
             })
-            expect(result.textContent).toBe(
-                "Not deleted: the user declined to delete the task (id=8485093748). Don't try again unless they ask.",
-            )
         })
 
         it('should not ask about a workspace project that must be archived first', async () => {
@@ -725,10 +704,9 @@ describe(`${DELETE_OBJECT} tool`, () => {
                     )
 
                     expect(deleteCall()).toHaveBeenCalledWith('x1')
-                    expect(result.structuredContent).toEqual({
-                        deletedEntity: { type, id: 'x1' },
-                        success: true,
-                    })
+                    // A folder delete also carries a note, checked where folders are deleted.
+                    expect(result.structuredContent?.deletedEntity).toEqual({ type, id: 'x1' })
+                    expect(result.structuredContent?.success).toBe(true)
                 },
             )
         })

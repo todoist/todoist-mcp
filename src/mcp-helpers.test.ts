@@ -587,8 +587,7 @@ describe('registerTools error path', () => {
             'Lavendel abschneiden',
             'Frauenmantel abschneiden',
         ])
-        const text = output.content.map((part) => part.text).join('\n')
-        expect(text).toContain('Added tasks: 0/2 successful.')
+        const text = output.structuredContent?.failures?.map((failure) => failure.error).join('\n')
         expect(text).toContain('`dueString` could not be parsed')
         expect(text).toContain('`every year on July 1`')
         expect(text).toContain("don't prefix it with `recurring`")

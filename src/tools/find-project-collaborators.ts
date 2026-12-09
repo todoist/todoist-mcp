@@ -1,15 +1,12 @@
-import { formatUserShortName, type TodoistApi } from '@todoist/sdk'
+import type { TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
 import { CollaboratorSchema } from '../utils/output-schemas.js'
 import { toComparablePersonName } from '../utils/person-names.js'
-import { summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { type ProjectCollaborator, userResolver } from '../utils/user-resolver.js'
-
-const { FIND_PROJECTS, ADD_TASKS, UPDATE_TASKS } = ToolNames
 
 const ArgsSchema = {
     projectId: z
@@ -49,7 +46,11 @@ const findProjectCollaborators = {
         'Find people who share Todoist projects with the user (collaborators, teammates) by name or email, to get their user ID, for example to assign them a task. When projectId is omitted, searches the collaborators of every shared project the user can access, plus the user themselves; an empty result means the person shares none of those projects, not that they have no Todoist account. When projectId is provided, searches only that project. Partial, case-insensitive match on name and email.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+    },
     async execute(args, client) {
         const { projectId, searchTerm } = args
 
@@ -68,10 +69,7 @@ const findProjectCollaborators = {
             projectName = project.name
 
             if (!project.isShared) {
-                const textContent = `Project "${projectName}" is not shared and has no collaborators.\n\n**Next steps:**\n• Share the project to enable collaboration\n• Use ${ADD_TASKS} and ${UPDATE_TASKS} for assignment features once shared`
-
                 return {
-                    textContent,
                     structuredContent: {
                         collaborators: [],
                         projectInfo: {
@@ -95,10 +93,7 @@ const findProjectCollaborators = {
         const allCollaborators = await userResolver.getProjectCollaborators(client, projectId)
 
         if (allCollaborators.length === 0) {
-            const textContent = `Project "${projectName}" has no collaborators or collaborator data is not accessible.\n\n**Next steps:**\n• Check project sharing settings\n• Ensure you have permission to view collaborators\n• Try refreshing or re-sharing the project`
-
             return {
-                textContent,
                 structuredContent: {
                     collaborators: [],
                     projectInfo: {
@@ -113,15 +108,7 @@ const findProjectCollaborators = {
         // Filter collaborators if search term provided
         const filteredCollaborators = filterBySearchTerm(allCollaborators, searchTerm)
 
-        const textContent = generateTextContent({
-            collaborators: filteredCollaborators,
-            projectName,
-            searchTerm,
-            totalAvailable: allCollaborators.length,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 collaborators: filteredCollaborators,
                 projectInfo: {
@@ -149,10 +136,7 @@ async function executeWorkspaceSearch({
     const allCollaborators = await prependCurrentUser(client, sharedCollaborators)
 
     if (allCollaborators.length === 0) {
-        const textContent = `No users found. You may have no shared projects, or collaborator data is not accessible.\n\n**Next steps:**\n• Use ${FIND_PROJECTS} to find shared projects\n• Share a project to add collaborators\n• Ensure you have permission to view collaborators`
-
         return {
-            textContent,
             structuredContent: {
                 collaborators: [],
                 projectInfo: undefined,
@@ -163,15 +147,7 @@ async function executeWorkspaceSearch({
 
     const filteredCollaborators = filterBySearchTerm(allCollaborators, searchTerm)
 
-    const textContent = generateTextContent({
-        collaborators: filteredCollaborators,
-        projectName: undefined,
-        searchTerm,
-        totalAvailable: allCollaborators.length,
-    })
-
     return {
-        textContent,
         structuredContent: {
             collaborators: filteredCollaborators,
             projectInfo: undefined,
@@ -189,7 +165,11 @@ async function prependCurrentUser(
         if (!currentUser) return collaborators
         if (collaborators.some((c) => c.id === currentUser.id)) return collaborators
         return [
-            { id: currentUser.id, name: currentUser.fullName, email: currentUser.email },
+            {
+                id: currentUser.id,
+                name: currentUser.fullName,
+                email: currentUser.email,
+            },
             ...collaborators,
         ]
     } catch {
@@ -211,76 +191,6 @@ function filterBySearchTerm(
             toComparablePersonName(collaborator.name).includes(searchName) ||
             collaborator.email.toLowerCase().includes(searchLower),
     )
-}
-
-function generateTextContent({
-    collaborators,
-    projectName,
-    searchTerm,
-    totalAvailable,
-}: {
-    collaborators: ProjectCollaborator[]
-    projectName: string | undefined
-    searchTerm?: string
-    totalAvailable: number
-}) {
-    const scope = projectName ? `project "${projectName}"` : 'workspace'
-    const baseLabel = projectName ? 'Project collaborators' : 'Workspace users'
-
-    const subject = searchTerm ? `${baseLabel} matching "${searchTerm}"` : baseLabel
-
-    const filterHints: string[] = []
-    if (searchTerm) {
-        filterHints.push(`matching "${searchTerm}"`)
-    }
-    filterHints.push(`in ${scope}`)
-
-    let previewLines: string[] = []
-    if (collaborators.length > 0) {
-        previewLines = collaborators.slice(0, 10).map((collaborator) => {
-            const displayName = formatUserShortName(collaborator.name) || 'Unknown Name'
-            const email = collaborator.email || 'No email'
-            return `• ${displayName} (${email}) - ID: ${collaborator.id}`
-        })
-
-        if (collaborators.length > 10) {
-            previewLines.push(`... and ${collaborators.length - 10} more`)
-        }
-    }
-
-    // Empty-result messages for the no-collaborators-at-all cases are emitted
-    // by the execute paths before they reach generateTextContent, so if we
-    // end up here with an empty list it's necessarily because searchTerm
-    // filtered everyone out.
-    const zeroReasonHints: string[] = []
-    if (collaborators.length === 0 && searchTerm) {
-        zeroReasonHints.push(`No users match "${searchTerm}"`)
-        zeroReasonHints.push('Try a broader search term or check spelling')
-        if (totalAvailable > 0) {
-            zeroReasonHints.push(`${totalAvailable} users available without filter`)
-        }
-    }
-
-    const nextSteps: string[] = []
-    if (collaborators.length > 0) {
-        nextSteps.push(`Use ${ADD_TASKS} with responsibleUser to assign new tasks`)
-        nextSteps.push(`Use ${UPDATE_TASKS} with responsibleUser to reassign existing tasks`)
-        nextSteps.push('Use user names, emails, or IDs for assignments')
-    } else {
-        nextSteps.push(`Use ${FIND_PROJECTS} to find other projects`)
-        if (searchTerm && totalAvailable > 0) {
-            nextSteps.push('Try searching without filters to see all users')
-        }
-    }
-
-    return summarizeList({
-        subject,
-        count: collaborators.length,
-        filterHints,
-        previewLines: previewLines.join('\n'),
-        zeroReasonHints,
-        nextSteps,
-    })
 }
 
 export { findProjectCollaborators }

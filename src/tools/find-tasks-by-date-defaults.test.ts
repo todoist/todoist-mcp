@@ -51,7 +51,6 @@ describe('find-tasks-by-date without a start date', () => {
                 hasMore: false,
                 appliedFilters: { startDate: 'today', daysCount: daysCount ?? 1, limit: 10 },
             })
-            expect(result.textContent).toContain('today')
         },
     )
 })

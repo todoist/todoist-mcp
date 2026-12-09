@@ -4,7 +4,6 @@ import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, mapComment, mapProject, mapTask } from '../tool-helpers.js'
 import {
     ChildrenOutputSchema,
-    formatChildrenSummary,
     getProjectChildren,
     getTaskChildren,
     resolveChildren,
@@ -12,13 +11,14 @@ import {
 import { ColorOutputSchema } from '../utils/colors.js'
 import {
     CommentSchema,
+    NotesSchema,
     ProjectSchema,
     SectionSchema,
     TaskSchema,
     TemplateOriginFields,
     toSectionSummary,
 } from '../utils/output-schemas.js'
-import { outlineTemplateContent, toToolTemplateContent } from '../utils/template-content.js'
+import { toToolTemplateContent } from '../utils/template-content.js'
 import { extractTemplateId, TEMPLATE_ID_PATTERN } from '../utils/template-ids.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -65,7 +65,11 @@ const OutputSchema = {
         .union([TaskSchema, ProjectSchema, CommentSchema, SectionSchema, TemplateSchema])
         .describe('The fetched object data.'),
     ...ChildrenOutputSchema,
+    notes: NotesSchema,
 }
+
+const SETUP_TEMPLATE_NOTE =
+    'A setup template, which creates several projects and labels; its content cannot be read.'
 
 const fetchObject = {
     name: ToolNames.FETCH_OBJECT,
@@ -88,46 +92,36 @@ const fetchObject = {
                             ? resolveChildren(() => getTaskChildren(client, id))
                             : Promise.resolve({}),
                     ])
-                    const mappedTask = mapTask(task)
                     return {
-                        textContent: `Found task: ${mappedTask.content} • id=${mappedTask.id} • priority=${mappedTask.priority} • project=${mappedTask.projectId}${formatChildrenSummary('subtasks', children)}`,
                         structuredContent: {
                             type,
                             id,
-                            object: mappedTask,
+                            object: mapTask(task),
                             ...children,
                         },
                     }
                 }
                 case 'project': {
                     const project = await getProjectOrExplain(client, id)
-                    const mappedProject = mapProject(project)
                     const children = includeChildren
                         ? await resolveChildren(() => getProjectChildren(client, project))
                         : {}
                     return {
-                        textContent: `Found project: ${mappedProject.name} • id=${mappedProject.id} • color=${mappedProject.color}${mappedProject.icon ? ` • icon=${mappedProject.icon}` : ''} • viewStyle=${mappedProject.viewStyle}${formatChildrenSummary('subProjects', children)}`,
                         structuredContent: {
                             type,
                             id,
-                            object: mappedProject,
+                            object: mapProject(project),
                             ...children,
                         },
                     }
                 }
                 case 'comment': {
                     const comment = await client.getComment(id)
-                    const mappedComment = mapComment(comment)
-                    const truncatedContent =
-                        mappedComment.content.length > 50
-                            ? `${mappedComment.content.substring(0, 50)}...`
-                            : mappedComment.content
                     return {
-                        textContent: `Found comment • id=${mappedComment.id} • content="${truncatedContent}" • posted=${mappedComment.postedAt}`,
                         structuredContent: {
                             type,
                             id,
-                            object: mappedComment,
+                            object: mapComment(comment),
                         },
                     }
                 }
@@ -138,13 +132,11 @@ const fetchObject = {
                         throw new Error(`Section ${id} not found.`)
                     }
 
-                    const mappedSection = toSectionSummary(section)
                     return {
-                        textContent: `Found section: ${mappedSection.name} • id=${mappedSection.id}`,
                         structuredContent: {
                             type,
                             id,
-                            object: mappedSection,
+                            object: toSectionSummary(section),
                         },
                     }
                 }
@@ -166,7 +158,6 @@ const fetchObject = {
                             ? toToolTemplateContent(contentRead.value.content)
                             : undefined
                     return {
-                        textContent: `Found template: ${template.name} • id=${template.id} • ${toolContent ? outlineTemplateContent(toolContent) : 'a setup template, which creates several projects and labels; its content cannot be read'}`,
                         structuredContent: {
                             type,
                             id: template.id,
@@ -181,6 +172,7 @@ const fetchObject = {
                                 canEdit: template.canEdit,
                                 content: toolContent,
                             },
+                            notes: isSetup ? [SETUP_TEMPLATE_NOTE] : undefined,
                         },
                     }
                 }

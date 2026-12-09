@@ -2,9 +2,13 @@ import type { AddReminderArgs } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import type { CreatedItem } from '../tool-execution-error.js'
-import { countRemindersByType, mapReminder } from '../tool-helpers.js'
+import { mapReminder } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
-import { FailureSchema, ReminderSchema as ReminderOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    NotesSchema,
+    ReminderSchema as ReminderOutputSchema,
+} from '../utils/output-schemas.js'
 import {
     describeRecipientMismatches,
     resolveReminderRecipients,
@@ -17,7 +21,6 @@ import {
     ReminderNotifyUserSchema,
     ReminderServiceSchema,
 } from '../utils/reminder-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeCreateWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -93,6 +96,7 @@ const OutputSchema = {
     totalRequested: z.number(),
     successCount: z.number(),
     failureCount: z.number(),
+    notes: NotesSchema,
 }
 
 const addReminders = {
@@ -184,16 +188,9 @@ const addReminders = {
 
         logBatchFailures(ToolNames.ADD_REMINDERS, reminders.length, failures)
 
-        const textContent = appendFailureSummary(
-            [
-                generateTextContent(mappedReminders),
-                ...describeRecipientMismatches(mappedReminders, requestedUids),
-            ].join('\n'),
-            failures,
-        )
+        const notes = describeRecipientMismatches(mappedReminders, requestedUids)
 
         return {
-            textContent,
             structuredContent: {
                 reminders: mappedReminders,
                 addedReminderIds: mappedReminders.map((r) => r.id),
@@ -201,25 +198,10 @@ const addReminders = {
                 totalRequested: reminders.length,
                 successCount: mappedReminders.length,
                 failureCount: failures.length,
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent(reminders: ReturnType<typeof mapReminder>[]): string {
-    const { timeBasedCount, locationCount } = countRemindersByType(reminders)
-
-    const parts: string[] = []
-    if (timeBasedCount > 0) {
-        const label = timeBasedCount > 1 ? 'reminders' : 'reminder'
-        parts.push(`${timeBasedCount} time-based ${label}`)
-    }
-    if (locationCount > 0) {
-        const label = locationCount > 1 ? 'reminders' : 'reminder'
-        parts.push(`${locationCount} location ${label}`)
-    }
-
-    return parts.length > 0 ? `Added ${parts.join(' and ')}` : 'No reminders added'
-}
 
 export { addReminders }

@@ -9,11 +9,9 @@ import {
     parseGmtOffsetToMinutes,
     shiftDateStringByDays,
 } from '../utils/date.js'
-import { formatLabelsForDisplay, generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
-import { TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
-import { previewTasks, summarizeList } from '../utils/response-builders.js'
+import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
+import { NotesSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getAssigneeShortNames } from '../utils/user-resolver.js'
 
 const { FIND_ACTIVITY } = ToolNames
 
@@ -108,6 +106,7 @@ const OutputSchema = {
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()),
+    notes: NotesSchema,
 }
 
 const findCompletedTasks = {
@@ -206,23 +205,19 @@ const findCompletedTasks = {
                   })
         const mappedTasks = items.map(mapTask)
 
-        const textContent = generateTextContent({
-            tasks: mappedTasks,
-            args: effectiveArgs,
-            userGmtOffset,
-            userTimezone,
-            nextCursor,
-            assigneeEmail,
-            assigneeNames: await getAssigneeShortNames(client, mappedTasks, user.id),
-        })
+        // Completing an occurrence of a recurring task reschedules it instead of
+        // completing it, so the completed-tasks endpoints never return it while the
+        // recurrence is active. Nothing in the response can show the gap, so say it
+        // on every result rather than only when the list is empty.
+        const notes = [recurringCompletionsNote(effectiveArgs, userGmtOffset, userTimezone)]
 
         return {
-            textContent,
             structuredContent: {
                 tasks: mappedTasks,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 appliedFilters: effectiveArgs,
+                notes,
             },
         }
     },
@@ -230,76 +225,6 @@ const findCompletedTasks = {
 
 type FindCompletedTasksArgs = z.infer<z.ZodObject<typeof ArgsSchema>>
 type ResolvedFindCompletedTasksArgs = FindCompletedTasksArgs & { since: string; until: string }
-
-function generateTextContent({
-    tasks,
-    args,
-    userGmtOffset,
-    userTimezone,
-    nextCursor,
-    assigneeEmail,
-    assigneeNames,
-}: {
-    tasks: ReturnType<typeof mapTask>[]
-    args: ResolvedFindCompletedTasksArgs
-    userGmtOffset: string
-    userTimezone: string | null | undefined
-    nextCursor: string | null
-    assigneeEmail?: string
-    assigneeNames: ReadonlyMap<string, string>
-}) {
-    // Generate subject description
-    const getByText = args.getBy === 'completion' ? 'completed' : 'due'
-    const subject = `Completed tasks (by ${getByText} date)`
-
-    // Generate filter hints
-    const filterHints: string[] = []
-    filterHints.push(`${getByText} date: ${args.since} to ${args.until}`)
-    if (args.projectId) filterHints.push(`project: ${args.projectId}`)
-    if (args.sectionId) filterHints.push(`section: ${args.sectionId}`)
-    if (args.parentId) filterHints.push(`parent: ${args.parentId}`)
-    if (args.workspaceId) filterHints.push(`workspace: ${args.workspaceId}`)
-
-    // Add label filter information
-    if (args.labels && args.labels.length > 0) {
-        const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-        filterHints.push(`labels: ${labelText}`)
-    }
-
-    // Add responsible user filter information
-    if (args.responsibleUser) {
-        const email = assigneeEmail || args.responsibleUser
-        filterHints.push(`assigned to: ${email}`)
-    }
-
-    // Generate helpful suggestions for empty results
-    const zeroReasonHints: string[] = []
-    if (tasks.length === 0) {
-        zeroReasonHints.push('No tasks completed in this date range')
-        zeroReasonHints.push('Try expanding the date range')
-        if (args.projectId || args.sectionId || args.parentId) {
-            zeroReasonHints.push('Try removing project/section/parent filters')
-        }
-        if (args.getBy === 'due') {
-            zeroReasonHints.push('Try switching to "completion" date instead')
-        }
-    }
-
-    return summarizeList({
-        subject,
-        count: tasks.length,
-        limit: args.limit,
-        nextCursor: nextCursor ?? undefined,
-        filterHints,
-        // Completing an occurrence of a recurring task reschedules it instead of
-        // completing it, so the completed-tasks endpoints never return it while the
-        // recurrence is active. Nothing in the response can show the gap, so say it
-        // on every result rather than only when the list is empty.
-        notes: [recurringCompletionsNote(args, userGmtOffset, userTimezone)],
-        previewLines: previewTasks(tasks, Math.min(tasks.length, args.limit), assigneeNames),
-        zeroReasonHints,
-    })
-}
 
 /**
  * Where the completions this tool cannot return can be found instead.

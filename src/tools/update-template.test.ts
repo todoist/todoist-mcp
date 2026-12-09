@@ -75,9 +75,6 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
             name: 'Renamed',
             sharedWithWorkspaceMembers: false,
         })
-        expect(result.textContent).toBe(
-            'Updated template "Renamed" (id=UT_28Ex1). It is a personal template.',
-        )
     })
 
     it('resolves the workspace by name and reports sharing', async () => {
@@ -102,7 +99,6 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
             'UT_28Ex1',
             expect.objectContaining({ workspaceId: '111', sharedWithWorkspaceMembers: true }),
         )
-        expect(result.textContent).toContain('in workspace (id=111) and shared with its members.')
         expect(result.structuredContent).toEqual(
             expect.objectContaining({ workspaceId: '111', sharedWithWorkspaceMembers: true }),
         )
@@ -134,7 +130,9 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
             'UT_28Ex1',
             expect.objectContaining({ sharedWithWorkspaceMembers: false }),
         )
-        expect(result.textContent).toContain('not shared with its members')
+        expect(result.structuredContent).toEqual(
+            expect.objectContaining({ workspaceId: '111', sharedWithWorkspaceMembers: false }),
+        )
     })
 
     describe('content', () => {
@@ -181,9 +179,9 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
                     }),
                 }),
             )
-            expect(result.textContent).toContain(
+            expect(result.structuredContent.notes).toEqual([
                 'Content: layout list → board, sections 0 → 0, tasks 1 → 2, assigned tasks 0 → 0, comments 0 → 0.',
-            )
+            ])
         })
 
         it('refuses content together with a project, without reading or saving', async () => {
@@ -208,10 +206,9 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
             )
 
             expect(mockTodoistApi.updateTemplate).toHaveBeenCalledTimes(1)
-            expect(result.textContent).toContain(
+            expect(result.structuredContent.notes).toEqual([
                 'The content was saved, but could not be read back to compare.',
-            )
-            expect(result.textContent).not.toContain('Content: layout')
+            ])
             expect(consoleError).toHaveBeenCalledWith(
                 'update-template: could not read the content after saving',
                 { error: expect.stringContaining('Network down') },
@@ -245,10 +242,10 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
             )
 
             // Previous to saved shows no change in assigned tasks: 1 → 1.
-            expect(result.textContent).toContain('assigned tasks 1 → 1')
-            expect(result.textContent).toContain(
+            expect(result.structuredContent.notes).toEqual([
+                'Content: layout list → list, sections 0 → 0, tasks 1 → 2, assigned tasks 1 → 1, comments 0 → 0.',
                 'Not everything sent was kept: assigned tasks sent 2, saved 1.',
-            )
+            ])
         })
 
         it('saves even when the previous content cannot be read, and says so', async () => {
@@ -262,7 +259,7 @@ describe(`${UPDATE_TEMPLATE} tool`, () => {
             )
 
             expect(mockTodoistApi.updateTemplate).toHaveBeenCalledTimes(1)
-            expect(result.textContent).toContain(
+            expect(result.structuredContent.notes).toContain(
                 'The previous content could not be read, so the change is not reported.',
             )
             expect(consoleError).toHaveBeenCalledWith(

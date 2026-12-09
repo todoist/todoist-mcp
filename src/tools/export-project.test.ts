@@ -37,24 +37,6 @@ describe(`${EXPORT_PROJECT} tool`, () => {
                 content: csv,
                 lineCount: 2,
             })
-            expect(result.textContent).toContain('2 rows')
-            expect(result.textContent).toContain('Buy milk')
-        })
-
-        it('should preview only the first rows of a long export', async () => {
-            const rows = Array.from({ length: 12 }, (_, index) => `task,Task ${index + 1},,4`)
-            mockTodoistApi.exportProjectAsCsv.mockResolvedValue([CSV_HEADER, ...rows].join('\n'))
-
-            const result = await exportProject.execute(
-                { projectId: TEST_IDS.PROJECT_TEST, format: 'file' },
-                mockTodoistApi,
-            )
-
-            expect(result.structuredContent?.lineCount).toBe(13)
-            // Preview stops at 5 rows so a large project is not spelled out twice.
-            expect(result.textContent).toContain('Task 4')
-            expect(result.textContent).not.toContain('Task 12')
-            expect(result.textContent).toContain('8 more rows')
         })
 
         it('should default to the file format when none is given', async () => {
@@ -105,10 +87,8 @@ describe(`${EXPORT_PROJECT} tool`, () => {
                 format: 'url',
                 fileName: 'My Project.csv',
                 fileUrl: 'https://todoist.com/templates/export/abc123.csv',
+                notes: ['Anyone holding the link can open it, and it cannot be revoked.'],
             })
-            expect(result.textContent).toBe(
-                `Exported project (id=${TEST_IDS.PROJECT_TEST}) as a public CSV link: My Project.csv\nhttps://todoist.com/templates/export/abc123.csv\nAnyone holding the link can open it, and it cannot be revoked.`,
-            )
         })
     })
 

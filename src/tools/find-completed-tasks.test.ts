@@ -45,47 +45,6 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
     })
 
     describe('getting completed tasks by completion date (default)', () => {
-        it('should show the assignee of a completed task by short name', async () => {
-            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
-                items: [
-                    createMockTask({
-                        id: '8485093748',
-                        content: 'Shipped the release',
-                        projectId: 'shared-project',
-                        responsibleUid: 'user-ada',
-                        completedAt: new Date('2024-01-01T00:00:00Z'),
-                    }),
-                ],
-                nextCursor: null,
-            })
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [
-                    { id: 'user-ada', name: 'Ada Lovelace (OOO Friday)', email: 'ada@x.com' },
-                ],
-                nextCursor: null,
-            })
-
-            const result = await findCompletedTasks.execute(
-                {
-                    getBy: 'completion',
-                    limit: 50,
-                    since: '2024-01-01',
-                    until: '2024-01-02',
-                    labels: [],
-                    labelsOperator: 'or' as const,
-                },
-                mockTodoistApi,
-            )
-
-            expect(mockTodoistApi.getProjectCollaborators).toHaveBeenCalledWith(
-                'shared-project',
-                expect.objectContaining({ cursor: null }),
-            )
-            expect(result.textContent).toContain(
-                'Shipped the release • P4 • +Ada L. • id=8485093748',
-            )
-        })
-
         it('should get completed tasks by completion date', async () => {
             const mockCompletedTasks: Task[] = [
                 createMockTask({
@@ -130,7 +89,15 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 limit: 50,
             })
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: '8485093748',
+                    content: 'Completed task 1',
+                    labels: ['work'],
+                    priority: 'p3',
+                }),
+            ])
+            expect(result.structuredContent.hasMore).toBe(false)
         })
 
         it('should handle explicit completion date query', async () => {
@@ -161,7 +128,11 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 cursor: 'current-cursor',
             })
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toMatchObject({
+                tasks: [],
+                nextCursor: 'next-cursor',
+                hasMore: true,
+            })
         })
 
         it.each(['', '   ', '0'])('should omit first-page cursor sentinel %j', async (cursor) => {
@@ -221,7 +192,6 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                     limit: 50,
                 })
 
-                expect(result.textContent).toContain('completed date: 2026-02-25 to 2026-03-03')
                 expect(result.structuredContent.appliedFilters).toMatchObject({
                     since: '2026-02-25',
                     until: '2026-03-03',
@@ -366,7 +336,13 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             })
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).not.toHaveBeenCalled()
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: '8485093750',
+                    content: 'Task completed by due date',
+                    recurring: 'every Monday',
+                }),
+            ])
         })
 
         it('should omit a first-page cursor sentinel', async () => {
@@ -441,9 +417,9 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             // find-activity's dateTo is exclusive, so the inclusive `until` becomes
             // the start of the following day. Each end carries Athens's offset on that
             // date: summer time (+03:00) until 2025-10-26, then +02:00.
-            expect(result.textContent).toContain(
+            expect(result.structuredContent.notes).toEqual([
                 `${LEFT_OUT} To include them, call find-activity with objectType "task", eventType "completed", dateFrom "2025-10-18T00:00:00+03:00" and dateTo "2025-10-29T00:00:00+02:00".`,
-            )
+            ])
         })
 
         it('should say an empty result leaves them out', async () => {
@@ -462,9 +438,11 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             )
 
             expect(result.structuredContent.tasks).toEqual([])
-            expect(result.textContent).toContain(
-                'dateFrom "2025-10-18T00:00:00+00:00" and dateTo "2025-10-29T00:00:00+00:00"',
-            )
+            expect(result.structuredContent.notes).toEqual([
+                expect.stringContaining(
+                    'dateFrom "2025-10-18T00:00:00+00:00" and dateTo "2025-10-29T00:00:00+00:00"',
+                ),
+            ])
         })
 
         it('should not offer the due-date range to find-activity for a getBy "due" result', async () => {
@@ -483,10 +461,9 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             )
 
             expect(result.structuredContent.tasks).toHaveLength(1)
-            expect(result.textContent).toContain(
+            expect(result.structuredContent.notes).toEqual([
                 `${LEFT_OUT} find-activity with objectType "task" and eventType "completed" reports them, but only by completion time: it cannot match a due-date range.`,
-            )
-            expect(result.textContent).not.toContain('dateTo')
+            ])
         })
 
         it('should say in its description that neither getBy mode returns them', () => {
@@ -565,8 +542,9 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                     filterLang: 'en',
                 })
 
-                const textContent = result.textContent
-                expect(textContent).toMatchSnapshot()
+                expect(result.structuredContent.tasks).toEqual([
+                    expect.objectContaining({ id: '8485093748', labels: params.labels }),
+                ])
             },
         )
 
@@ -626,17 +604,21 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 filterLang: 'en',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    content: 'Important completed task',
+                    labels: ['important'],
+                }),
+            ])
         })
 
-        it('should show labels given with @ only once in the summary', async () => {
+        it('should strip a leading @ and spaces from labels in the filter', async () => {
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
                 items: [],
                 nextCursor: null,
             })
 
-            const result = await findCompletedTasks.execute(
+            await findCompletedTasks.execute(
                 {
                     getBy: 'completion',
                     since: '2025-08-01',
@@ -654,8 +636,6 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 filterQuery: '(@work  |  @personal)',
                 filterLang: 'en',
             })
-            expect(result.textContent).toContain('labels: @work | @personal')
-            expect(result.textContent).not.toContain('@@')
         })
     })
 
@@ -709,7 +689,12 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 limit: 50,
             })
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: '8485093750',
+                    completedAt: '2025-10-11T15:30:00.000Z',
+                }),
+            ])
         })
 
         it.each([
@@ -764,7 +749,9 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                     until: expectedUntil,
                     limit: 50,
                 })
-                expect(result.textContent).toContain(expectedHint)
+                expect(result.structuredContent.notes).toEqual([
+                    expect.stringContaining(expectedHint),
+                ])
             },
         )
 
@@ -805,9 +792,11 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 until: '2026-07-05T04:59:59.000Z',
                 limit: 50,
             })
-            expect(result.textContent).toContain(
-                'dateFrom "2026-07-04T00:00:00-05:00" and dateTo "2026-07-05T00:00:00-05:00"',
-            )
+            expect(result.structuredContent.notes).toEqual([
+                expect.stringContaining(
+                    'dateFrom "2026-07-04T00:00:00-05:00" and dateTo "2026-07-05T00:00:00-05:00"',
+                ),
+            ])
         })
 
         it('should give each end of a range its own offset when a daylight-saving change falls inside it', async () => {
@@ -968,9 +957,9 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             )
 
             // Verify result contains the completed tasks
-            const textContent = result.textContent
-            expect(textContent).toContain('Completed tasks')
-            expect(textContent).toContain('Completed inbox task')
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({ id: '8485093760', content: 'Completed inbox task' }),
+            ])
         })
 
         it('should use regular project ID when not "inbox"', async () => {

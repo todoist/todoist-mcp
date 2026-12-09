@@ -194,6 +194,12 @@ const FailureSchema = z.object({
     retryAfterSeconds: z.number().nonnegative().optional(),
 })
 
+/**
+ * Warnings and caveats a model must act on, such as a gap in what a result covers or a write that
+ * did not land as asked. Leave it out when there is nothing to say.
+ */
+const NotesSchema = z.array(z.string()).optional().describe('Warnings and caveats to act on.')
+
 /** Where a template comes from, for the tools that return templates. */
 const TemplateOriginFields = {
     source: z
@@ -210,6 +216,7 @@ export {
     FolderSchema,
     type FolderSummary,
     LabelSchema,
+    NotesSchema,
     ProjectSchema,
     ReminderSchema,
     SectionSchema,

@@ -59,7 +59,6 @@ describe(`${ADD_FOLDERS} tool`, () => {
             successCount: 3,
             failureCount: 0,
         })
-        expect(result.textContent).toMatchSnapshot()
     })
 
     it('should keep the folders that were created when one is rejected', async () => {
@@ -84,7 +83,6 @@ describe(`${ADD_FOLDERS} tool`, () => {
             { item: 'Sales', error: 'Todoist API request failed (HTTP 403)' },
         ])
         expect(result.structuredContent.failureCount).toBe(1)
-        expect(result.textContent).toMatchSnapshot()
     })
 
     it('should fail only the folders whose workspace cannot be found', async () => {

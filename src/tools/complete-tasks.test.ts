@@ -48,9 +48,6 @@ describe(`${COMPLETE_TASKS} tool`, () => {
             expect(closeTask).toHaveBeenNthCalledWith(2, 'task-2')
             expect(closeTask).toHaveBeenNthCalledWith(3, 'task-3')
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent).toEqual({
@@ -69,8 +66,6 @@ describe(`${COMPLETE_TASKS} tool`, () => {
 
             expect(closeTask).toHaveBeenCalledTimes(1)
             expect(closeTask).toHaveBeenCalledWith('8485093748')
-
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content
             const { structuredContent } = result
@@ -101,9 +96,6 @@ describe(`${COMPLETE_TASKS} tool`, () => {
             expect(closeTask).toHaveBeenNthCalledWith(2, 'task-2')
             expect(closeTask).toHaveBeenNthCalledWith(3, 'task-3')
 
-            // Verify only successful completions are reported
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content with partial failures
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -133,7 +125,16 @@ describe(`${COMPLETE_TASKS} tool`, () => {
 
             expect(mockTodoistApi.sync).toHaveBeenCalledOnce()
             expect(closeTask).not.toHaveBeenCalled()
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual({
+                completed: [],
+                failures: [
+                    { item: 'task-1', error: 'API Error: Network timeout' },
+                    { item: 'task-2', error: 'API Error: Network timeout' },
+                ],
+                totalRequested: 2,
+                successCount: 0,
+                failureCount: 2,
+            })
         })
 
         it('should continue processing remaining tasks after failures', async () => {
@@ -155,7 +156,25 @@ describe(`${COMPLETE_TASKS} tool`, () => {
             expect(closeTask).toHaveBeenCalledTimes(5)
 
             // Only tasks 3 and 5 should be in completed list
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    completed: ['task-3', 'task-5'],
+                    failures: [
+                        expect.objectContaining({
+                            item: 'task-1',
+                            error: expect.stringContaining('Task already completed'),
+                        }),
+                        expect.objectContaining({
+                            item: 'task-2',
+                            error: expect.stringContaining('Task not found'),
+                        }),
+                        expect.objectContaining({
+                            item: 'task-4',
+                            error: expect.stringContaining('Permission denied'),
+                        }),
+                    ],
+                }),
+            )
         })
 
         it('should handle different types of API errors', async () => {
@@ -175,7 +194,29 @@ describe(`${COMPLETE_TASKS} tool`, () => {
             expect(closeTask).toHaveBeenCalledTimes(4)
 
             // All should fail, but the tool should handle it gracefully
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    completed: [],
+                    failures: [
+                        expect.objectContaining({
+                            item: 'not-found',
+                            error: expect.stringContaining('Task not found'),
+                        }),
+                        expect.objectContaining({
+                            item: 'already-done',
+                            error: expect.stringContaining('Task already completed'),
+                        }),
+                        expect.objectContaining({
+                            item: 'no-permission',
+                            error: expect.stringContaining('Permission denied'),
+                        }),
+                        expect.objectContaining({
+                            item: 'rate-limited',
+                            error: expect.stringContaining('Rate limit exceeded'),
+                        }),
+                    ],
+                }),
+            )
         })
     })
 
@@ -204,83 +245,21 @@ describe(`${COMPLETE_TASKS} tool`, () => {
 
             expect(closeTask).toHaveBeenCalledTimes(5)
 
-            expect(result.textContent).toMatchSnapshot()
-        })
-    })
-
-    describe('next steps logic validation', () => {
-        it('should suggest overdue tasks when all tasks complete successfully', async () => {
-            closeTask.mockResolvedValue(true)
-
-            const result = await completeTasks.execute(
-                { ids: ['task-1', 'task-2'] },
-                mockTodoistApi,
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    completed: ['8485093748', '8485093749', '8485093751'],
+                    failures: [
+                        expect.objectContaining({
+                            item: '8485093750',
+                            error: expect.stringContaining('Task already completed'),
+                        }),
+                        expect.objectContaining({
+                            item: '8485093752',
+                            error: expect.stringContaining('Task not found'),
+                        }),
+                    ],
+                }),
             )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should suggest reviewing failures when mixed results', async () => {
-            closeTask.mockResolvedValueOnce(true).mockRejectedValueOnce(new Error('Task not found'))
-
-            const result = await completeTasks.execute(
-                { ids: ['task-1', 'task-2'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should suggest checking IDs when all tasks fail', async () => {
-            closeTask.mockRejectedValue(new Error('Task not found'))
-
-            const result = await completeTasks.execute(
-                { ids: ['bad-id-1', 'bad-id-2'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-        })
-    })
-
-    describe('error message truncation', () => {
-        it('should truncate failure messages after 3 errors', async () => {
-            closeTask
-                .mockRejectedValueOnce(new Error('Error 1'))
-                .mockRejectedValueOnce(new Error('Error 2'))
-                .mockRejectedValueOnce(new Error('Error 3'))
-                .mockRejectedValueOnce(new Error('Error 4'))
-                .mockRejectedValueOnce(new Error('Error 5'))
-
-            const result = await completeTasks.execute(
-                { ids: ['task-1', 'task-2', 'task-3', 'task-4', 'task-5'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('+2 more') // 5 total failures, showing first 3, so +2 more
-            expect(textContent).not.toContain('Error 4') // Should not show 4th error
-            expect(textContent).not.toContain('Error 5') // Should not show 5th error
-        })
-
-        it('should not show truncation message for exactly 3 errors', async () => {
-            closeTask
-                .mockRejectedValueOnce(new Error('Error 1'))
-                .mockRejectedValueOnce(new Error('Error 2'))
-                .mockRejectedValueOnce(new Error('Error 3'))
-
-            const result = await completeTasks.execute(
-                { ids: ['task-1', 'task-2', 'task-3'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).not.toContain('more') // Should not show truncation
         })
     })
 
@@ -509,7 +488,7 @@ describe(`${COMPLETE_TASKS} tool`, () => {
 
             const result = await completeTasks.execute({ ids: ['single-task'] }, mockTodoistApi)
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.completed).toEqual(['single-task'])
         })
 
         it('should handle tasks with special ID formats', async () => {
@@ -525,7 +504,11 @@ describe(`${COMPLETE_TASKS} tool`, () => {
             expect(closeTask).toHaveBeenCalledWith('task-with-dashes')
             expect(closeTask).toHaveBeenCalledWith('1234567890')
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.completed).toEqual([
+                'proj_123_task_456',
+                'task-with-dashes',
+                '1234567890',
+            ])
         })
     })
 })

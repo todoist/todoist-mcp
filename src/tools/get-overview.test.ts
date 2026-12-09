@@ -80,9 +80,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
             expect(mockTodoistApi.getProjects).toHaveBeenCalledWith({})
             expect(mockTodoistApi.getSections).toHaveBeenCalledTimes(2) // Once for each project
 
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
-
             // Test structured content sanity checks
             const structuredContent = result.structuredContent as AccountOverviewStructured
             expect(structuredContent).toEqual(
@@ -166,9 +163,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
 
             const result = await getOverview.execute({}, mockTodoistApi)
 
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
-
             // Test structured content sanity checks
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual({
@@ -244,10 +238,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 nextCursor: null,
             })
             mockTodoistApi.getUser.mockResolvedValue(createMockUser({ id: TEST_IDS.USER_ID }))
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [{ id: TEST_IDS.USER_ID, name: 'Ada Lovelace', email: 'ada@example.com' }],
-                nextCursor: null,
-            })
 
             const result = await getOverview.execute(
                 { projectId: TEST_IDS.PROJECT_TEST },
@@ -255,7 +245,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
             )
 
             expect(mockTodoistApi.getProject).toHaveBeenCalledWith(TEST_IDS.PROJECT_TEST)
-            expect(result.textContent).toContain('; assignee=Ada L.; content=Task without section')
             expect(mockTodoistApi.getSections).toHaveBeenCalledWith({
                 projectId: TEST_IDS.PROJECT_TEST,
             })
@@ -264,9 +253,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 limit: 50,
                 cursor: undefined,
             })
-
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
 
             // Test structured content sanity checks
             const structuredContent = result.structuredContent
@@ -327,9 +313,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 { projectId: 'empty-project-id' },
                 mockTodoistApi,
             )
-
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
 
             // Test structured content sanity checks
             const structuredContent = result.structuredContent

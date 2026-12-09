@@ -8,16 +8,7 @@ import {
     searchAllSections,
 } from '../tool-helpers.js'
 import { SectionSchema as SectionOutputSchema, toSectionSummary } from '../utils/output-schemas.js'
-import { summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
-
-const { ADD_SECTIONS } = ToolNames
-
-const SCOPE_NOUNS = {
-    active: 'Sections',
-    archived: 'Archived sections',
-    all: 'Sections (active and archived)',
-} as const
 
 const ArgsSchema = {
     projectId: z
@@ -78,19 +69,7 @@ const findSections = {
 
         const sections = [...active, ...matchingArchived].map(toFoundSection)
 
-        const textContent = generateTextContent({
-            sections,
-            projectId: args.projectId,
-            searchText: args.searchText,
-            archivedStatus,
-        })
-
-        return {
-            textContent,
-            structuredContent: {
-                sections,
-            },
-        }
+        return { structuredContent: { sections } }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
@@ -110,56 +89,6 @@ async function findActiveSections(
 
 function toFoundSection(section: Section): FoundSection {
     return { ...toSectionSummary(section), isArchived: section.isArchived }
-}
-
-function generateTextContent({
-    sections,
-    projectId,
-    searchText,
-    archivedStatus,
-}: {
-    sections: FoundSection[]
-    projectId: string
-    searchText?: string
-    archivedStatus: keyof typeof SCOPE_NOUNS
-}): string {
-    const zeroReasonHints: string[] = []
-
-    if (searchText) {
-        zeroReasonHints.push('Try broader search terms')
-        zeroReasonHints.push('Check spelling')
-        zeroReasonHints.push('Remove searchText to see all sections')
-    } else if (archivedStatus === 'archived') {
-        zeroReasonHints.push('No archived sections in this project')
-        zeroReasonHints.push("Use archivedStatus: 'all' to also see active sections")
-    } else {
-        zeroReasonHints.push('Project has no sections yet')
-        zeroReasonHints.push(`Use ${ADD_SECTIONS} to create sections`)
-    }
-    if (archivedStatus === 'active') {
-        zeroReasonHints.push("Use archivedStatus: 'all' to include archived sections")
-    }
-
-    // Data-driven next steps based on results
-    const scope = `${SCOPE_NOUNS[archivedStatus]} in project ${projectId}`
-    const subject = searchText ? `${scope} matching "${searchText}"` : scope
-
-    const previewLines =
-        sections.length > 0
-            ? sections
-                  .map((section) => {
-                      const archived = section.isArchived ? ' • Archived' : ''
-                      return `    ${section.name}${archived} • id=${section.id}`
-                  })
-                  .join('\n')
-            : undefined
-
-    return summarizeList({
-        subject,
-        count: sections.length,
-        previewLines,
-        zeroReasonHints,
-    })
 }
 
 export { findSections }

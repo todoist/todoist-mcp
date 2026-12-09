@@ -10,19 +10,12 @@ import {
 import type { TodoistTool } from '../todoist-tool.js'
 import { getTasksByFilter, normalizePaginationCursor } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import {
-    describeDateRange,
-    describeDaysFromToday,
-    getDateInOffset,
-    parseGmtOffsetToMinutes,
-    shiftDateStringByDays,
-} from '../utils/date.js'
-import { formatLabelsForDisplay, generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
+import { getDateInOffset, parseGmtOffsetToMinutes, shiftDateStringByDays } from '../utils/date.js'
+import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
 import { TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
-import { previewTasks, summarizeList } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getAssigneeShortNames, SELF_USER_KEYWORD } from '../utils/user-resolver.js'
+import { SELF_USER_KEYWORD } from '../utils/user-resolver.js'
 
 /**
  * Parse a YYYY-MM-DD string as local midnight (not UTC)
@@ -191,19 +184,7 @@ const findTasksByDate = {
             limit: args.limit,
         })
 
-        // No need for post-fetch filtering since it's handled in the query
-        // const filteredTasks = result.tasks
-
-        const textContent = generateTextContent({
-            tasks,
-            args,
-            nextCursor,
-            assigneeEmail,
-            assigneeNames: await getAssigneeShortNames(client, tasks, currentUserId),
-        })
-
         return {
-            textContent,
             structuredContent: {
                 tasks,
                 nextCursor: nextCursor ?? undefined,
@@ -213,93 +194,5 @@ const findTasksByDate = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    tasks,
-    args,
-    nextCursor,
-    assigneeEmail,
-    assigneeNames,
-}: {
-    tasks: Awaited<ReturnType<typeof getTasksByFilter>>['tasks']
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-    nextCursor: string | null
-    assigneeEmail?: string
-    assigneeNames: ReadonlyMap<string, string>
-}) {
-    // Generate filter description
-    const filterHints: string[] = []
-
-    if (args.overdueOption === 'overdue-only') {
-        filterHints.push('overdue tasks only')
-    } else if (args.startDate === 'today') {
-        const overdueText = args.overdueOption === 'exclude-overdue' ? '' : ' + overdue tasks'
-        filterHints.push(
-            `today${overdueText}${args.daysCount > 1 ? ` + ${args.daysCount - 1} more days` : ''}`,
-        )
-    } else if (args.startDate) {
-        filterHints.push(describeDateRange(args.startDate, args.daysCount))
-    }
-
-    // Add label filter information
-    if (args.labels && args.labels.length > 0) {
-        const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-        filterHints.push(`labels: ${labelText}`)
-    }
-
-    // Add responsible user filter information
-    if (args.responsibleUser) {
-        const email = assigneeEmail || args.responsibleUser
-        filterHints.push(`assigned to: ${email}`)
-    }
-
-    // Generate subject description
-    let subject = ''
-    if (args.overdueOption === 'overdue-only') {
-        subject = 'Overdue tasks'
-    } else if (args.startDate === 'today') {
-        const overdueText = args.overdueOption === 'exclude-overdue' ? '' : ' + overdue'
-        subject =
-            args.daysCount > 1
-                ? `Tasks for ${describeDaysFromToday(args.daysCount)}${overdueText}`
-                : `Today's tasks${overdueText}`
-    } else if (args.startDate) {
-        subject = `Tasks for ${describeDateRange(args.startDate, args.daysCount)}`
-    } else {
-        subject = 'Tasks'
-    }
-
-    // Append responsible user to subject if provided
-    if (args.responsibleUser) {
-        const email = assigneeEmail || args.responsibleUser
-        subject += ` assigned to ${email}`
-    }
-
-    // Generate helpful suggestions for empty results
-    const zeroReasonHints: string[] = []
-    if (tasks.length === 0) {
-        if (args.overdueOption === 'overdue-only') {
-            zeroReasonHints.push('Great job! No overdue tasks')
-        } else if (args.startDate === 'today') {
-            const overdueNote = args.overdueOption === 'exclude-overdue' ? '' : ' or overdue'
-            zeroReasonHints.push(
-                `Great job! No tasks for ${describeDaysFromToday(args.daysCount).toLowerCase()}${overdueNote}`,
-            )
-        } else {
-            zeroReasonHints.push("Expand date range with larger 'daysCount'")
-            zeroReasonHints.push("Check today's tasks with startDate='today'")
-        }
-    }
-
-    return summarizeList({
-        subject,
-        count: tasks.length,
-        limit: args.limit,
-        nextCursor: nextCursor ?? undefined,
-        filterHints,
-        previewLines: previewTasks(tasks, Math.min(tasks.length, args.limit), assigneeNames),
-        zeroReasonHints,
-    })
-}
 
 export { findTasksByDate }

@@ -64,16 +64,6 @@ describe(`${USER_INFO} tool`, () => {
 
         expect(mockTodoistApi.getUser).toHaveBeenCalledWith()
 
-        // Test text content contains expected information
-        const textContent = result.textContent
-        expect(textContent).toContain('User ID:** 123')
-        expect(textContent).toContain('Test User')
-        expect(textContent).toContain('test@example.com')
-        expect(textContent).toContain('Europe/Madrid')
-        expect(textContent).toContain('Monday (1)')
-        expect(textContent).toContain('Completed Today:** 12')
-        expect(textContent).toContain('Plan:** Todoist Pro')
-
         // Test structured content
         const structuredContent = result.structuredContent
         expect(structuredContent).toEqual(
@@ -120,11 +110,6 @@ describe(`${USER_INFO} tool`, () => {
 
         const result = await userInfo.execute({}, mockTodoistApi)
 
-        const textContent = result.textContent
-        expect(textContent).toContain('UTC') // Should default to UTC
-        expect(textContent).toContain('Monday (1)') // Should default to Monday
-        expect(textContent).toContain('Plan:** Todoist Free')
-
         const structuredContent = result.structuredContent
         expect(structuredContent.timezone).toBe('UTC')
         expect(structuredContent.startDay).toBe(1)
@@ -147,10 +132,6 @@ describe(`${USER_INFO} tool`, () => {
         mockTodoistApi.getUser.mockResolvedValue(mockUser)
 
         const result = await userInfo.execute({}, mockTodoistApi)
-
-        const textContent = result.textContent
-        expect(textContent).toContain('UTC') // Should fallback to UTC
-        expect(textContent).toContain('Tuesday (2)')
 
         const structuredContent = result.structuredContent
         expect(structuredContent.timezone).toBe('UTC') // Should be UTC, not the invalid timezone
@@ -253,10 +234,9 @@ describe(`${USER_INFO} tool`, () => {
                 }),
             )
 
-            const { structuredContent, textContent } = await userInfo.execute({}, mockTodoistApi)
+            const { structuredContent } = await userInfo.execute({}, mockTodoistApi)
 
             expect(structuredContent).toEqual(expect.objectContaining(expected))
-            expect(textContent).toContain(`**Current Week:** Week ${expected.currentWeekNumber}`)
         })
     })
 })

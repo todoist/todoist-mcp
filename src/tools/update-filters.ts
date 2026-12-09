@@ -6,8 +6,7 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorOutputSchema, ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
 import { readFilterDescription } from '../utils/filter-description.js'
-import { FailureSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
+import { FailureSchema, NotesSchema } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -66,6 +65,7 @@ const OutputSchema = {
             failureCount: z.number(),
         })
         .describe('Summary of operations performed.'),
+    notes: NotesSchema,
 }
 
 const updateFilters = {
@@ -93,7 +93,6 @@ const updateFilters = {
 
         if (toUpdate.length === 0) {
             return {
-                textContent: `Updated 0 filters (${skippedCount} skipped - no changes)`,
                 structuredContent: {
                     filters: [],
                     updatedFilterIds: [],
@@ -149,18 +148,7 @@ const updateFilters = {
             }
         }
 
-        const textContent = appendFailureSummary(
-            generateTextContent({
-                filters: updatedFilters,
-                updatedIds,
-                skippedCount,
-                readBackError,
-            }),
-            failures,
-        )
-
         return {
-            textContent,
             structuredContent: {
                 filters: updatedFilters,
                 updatedFilterIds: updatedIds,
@@ -170,6 +158,9 @@ const updateFilters = {
                     skippedCount,
                     failureCount: failures.length,
                 },
+                notes: readBackError
+                    ? [`The updated filters could not be read back: ${readBackError}`]
+                    : undefined,
             },
         }
     },
@@ -190,34 +181,6 @@ function toUpdatedFilters(
             isFavorite: f.isFavorite,
             itemOrder: f.itemOrder,
         }))
-}
-
-function generateTextContent({
-    filters,
-    updatedIds,
-    skippedCount,
-    readBackError,
-}: {
-    filters: Array<{ id: string; name: string }>
-    updatedIds: string[]
-    skippedCount: number
-    readBackError: string | undefined
-}) {
-    const count = updatedIds.length
-    let summary = `Updated ${count} filter${count === 1 ? '' : 's'}`
-
-    if (skippedCount > 0) {
-        summary += ` (${skippedCount} skipped - no changes)`
-    }
-
-    if (readBackError) {
-        summary += `: ${updatedIds.join(', ')}\nThe updated filters could not be read back: ${readBackError}`
-    } else if (filters.length > 0) {
-        const filterList = filters.map((f) => `• ${f.name} (id=${f.id})`).join('\n')
-        summary += `:\n${filterList}`
-    }
-
-    return summary
 }
 
 function getSkipReason({ id: _id, ...otherUpdateArgs }: FilterUpdate): SkipReason | null {

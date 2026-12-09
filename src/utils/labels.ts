@@ -73,16 +73,3 @@ export function findLabelName(label: string, names: string[]): string | undefine
     const found = new Set(names.filter((name) => toComparableName(name) === wanted))
     return found.size === 1 ? [...found][0] : undefined
 }
-
-/**
- * The labels as `@name`, joined by the operator, for the summary shown to the model.
- * Names are shown as given, without the escaping a filter query needs.
- */
-export function formatLabelsForDisplay(
-    labels: string[],
-    labelsOperator: LabelsOperator = 'or',
-): string {
-    return labels
-        .map((label) => `@${toLabelName(label)}`)
-        .join(labelsOperator === 'and' ? ' & ' : ' | ')
-}

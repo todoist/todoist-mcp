@@ -10,10 +10,9 @@ import {
     paginateLikeApi,
     TEST_ERRORS,
     TEST_IDS,
-    TODAY,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getAssigneeShortNames, resolveUserNameToId } from '../utils/user-resolver.js'
+import { resolveUserNameToId } from '../utils/user-resolver.js'
 import { findTasks } from './find-tasks.js'
 
 vi.mock('../tool-helpers', async () => {
@@ -32,7 +31,6 @@ vi.mock('../tool-helpers', async () => {
 
 vi.mock('../utils/user-resolver', () => ({
     resolveUserNameToId: vi.fn(),
-    getAssigneeShortNames: vi.fn(async () => new Map<string, string>()),
 }))
 
 vi.mock('../utils/filter-resolver', () => ({
@@ -47,7 +45,7 @@ const mockResolveFilter = filterResolver.resolveFilter as MockedFunction<
     typeof filterResolver.resolveFilter
 >
 
-const { FIND_TASKS, FIND_COMPLETED_TASKS } = ToolNames
+const { FIND_TASKS } = ToolNames
 
 const mockGetTasksByFilter = getTasksByFilter as MockedFunction<typeof getTasksByFilter>
 const mockResolveUserNameToId = resolveUserNameToId as MockedFunction<typeof resolveUserNameToId>
@@ -73,44 +71,6 @@ describe(`${FIND_TASKS} tool`, () => {
     })
 
     describe('searching tasks', () => {
-        it('shows assigned tasks with their assignee by short name', async () => {
-            const mockTasks = [
-                createMappedTask({
-                    id: TEST_IDS.TASK_1,
-                    content: 'Assigned task',
-                    responsibleUid: 'user-ada',
-                }),
-                createMappedTask({
-                    id: TEST_IDS.TASK_2,
-                    content: 'Assigned to someone unknown',
-                    responsibleUid: 'user-unknown',
-                }),
-                createMappedTask({ id: TEST_IDS.TASK_3, content: 'Unassigned task' }),
-            ]
-            mockGetTasksByFilter.mockResolvedValue({ tasks: mockTasks, nextCursor: null })
-            vi.mocked(getAssigneeShortNames).mockResolvedValueOnce(
-                new Map([['user-ada', 'Ada L.']]),
-            )
-
-            const result = await findTasks.execute(
-                { searchText: 'task', limit: 10 },
-                mockTodoistApi,
-            )
-
-            expect(getAssigneeShortNames).toHaveBeenCalledWith(
-                mockTodoistApi,
-                mockTasks,
-                mockTodoistUser.id,
-            )
-            expect(result.textContent).toContain('Assigned task • P4 • +Ada L. • id=')
-            expect(result.textContent).toContain(
-                'Assigned to someone unknown • P4 • +user-unknown • id=',
-            )
-            expect(result.textContent).toMatch(/Unassigned task • P4 • id=/)
-            // Structured output keeps the raw user IDs.
-            expect(result.structuredContent.tasks[0]?.responsibleUid).toBe('user-ada')
-        })
-
         it('should search tasks and return results', async () => {
             const mockTasks = [
                 createMappedTask({
@@ -140,9 +100,6 @@ describe(`${FIND_TASKS} tool`, () => {
                 cursor: undefined,
                 limit: 10,
             })
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -196,9 +153,6 @@ describe(`${FIND_TASKS} tool`, () => {
                     cursor: expectedCursor,
                     limit: expectedLimit,
                 })
-                // Verify result is a concise summary
-                expect(result.textContent).toMatchSnapshot()
-
                 // Verify structured content
                 const structuredContent = result.structuredContent
                 expect(structuredContent).toEqual(
@@ -246,9 +200,6 @@ describe(`${FIND_TASKS} tool`, () => {
                 cursor: undefined,
                 limit: 10,
             })
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content for empty results
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual({
@@ -316,8 +267,6 @@ describe(`${FIND_TASKS} tool`, () => {
                 ...expectedApiParam,
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -375,9 +324,16 @@ describe(`${FIND_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            const textContent = result.textContent
-            expect(textContent).toContain('Section is empty')
-            expect(textContent).toContain('Tasks may be in other sections of the project')
+            expect(mockTodoistApi.getTasks).toHaveBeenCalledWith({
+                limit: 200,
+                cursor: null,
+                sectionId: 'empty-section',
+            })
+            expect(result.structuredContent).toEqual({
+                tasks: [],
+                hasMore: false,
+                nextCursor: undefined,
+            })
         })
 
         it('should refuse a container cursor it did not issue', async () => {
@@ -423,84 +379,6 @@ describe(`${FIND_TASKS} tool`, () => {
             await expect(
                 findTasks.execute({ projectId: 'non-existent', limit: 10 }, mockTodoistApi),
             ).rejects.toThrow('API Error: Project not found')
-        })
-    })
-
-    describe('next steps logic', () => {
-        it('should suggest different actions when hasOverdue is true', async () => {
-            const mockTasks = [
-                createMappedTask({
-                    id: TEST_IDS.TASK_1,
-                    content: 'Overdue search result',
-                    dueDate: '2025-08-10', // Past date
-                }),
-            ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
-            mockGetTasksByFilter.mockResolvedValue(mockResponse)
-
-            const result = await findTasks.execute(
-                { searchText: 'overdue tasks', limit: 10 },
-                mockTodoistApi,
-            )
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should suggest today tasks when hasToday is true', async () => {
-            const mockTasks = [
-                createMappedTask({
-                    id: TEST_IDS.TASK_1,
-                    content: 'Task due today',
-                    dueDate: TODAY,
-                }),
-            ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
-            mockGetTasksByFilter.mockResolvedValue(mockResponse)
-
-            const result = await findTasks.execute(
-                { searchText: 'today tasks', limit: 10 },
-                mockTodoistApi,
-            )
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should provide different next steps for regular tasks', async () => {
-            const mockTasks = [
-                createMappedTask({
-                    id: TEST_IDS.TASK_1,
-                    content: 'Regular future task',
-                    dueDate: '2025-08-25', // Future date
-                }),
-            ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
-            mockGetTasksByFilter.mockResolvedValue(mockResponse)
-
-            const result = await findTasks.execute(
-                { searchText: 'future tasks', limit: 10 },
-                mockTodoistApi,
-            )
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should provide helpful suggestions for empty search results', async () => {
-            const mockResponse = { tasks: [], nextCursor: null }
-            mockGetTasksByFilter.mockResolvedValue(mockResponse)
-
-            const result = await findTasks.execute(
-                { searchText: 'nonexistent', limit: 10 },
-                mockTodoistApi,
-            )
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Try broader search terms')
-            expect(textContent).toContain(`Check completed tasks with ${FIND_COMPLETED_TASKS}`)
-            expect(textContent).toContain('Verify spelling and try partial words')
         })
     })
 
@@ -1063,30 +941,23 @@ describe(`${FIND_TASKS} tool`, () => {
             expect(result.structuredContent.tasks).toHaveLength(1)
         })
 
-        it.each([
-            { name: 'labels only', params: {} },
-            { name: 'text search with labels', params: { searchText: 'budget' } },
-            { name: 'project with labels', params: { projectId: TEST_IDS.PROJECT_TEST } },
-        ])(
-            'should show labels given with @ only once in the summary: $name',
-            async ({ params }) => {
-                const mockTasks = [
-                    createMappedTask({ id: TEST_IDS.TASK_1, labels: ['work', 'personal'] }),
-                ]
-                mockGetTasksByFilter.mockResolvedValue({ tasks: mockTasks, nextCursor: null })
-                mockTodoistApi.getTasks.mockResolvedValue(
-                    createMockApiResponse([createMockTask({ labels: ['work', 'personal'] })]),
-                )
+        it('should match labels given with @ in a project', async () => {
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse([
+                    createMockTask({ id: TEST_IDS.TASK_1, labels: ['work', 'personal'] }),
+                    createMockTask({ id: TEST_IDS.TASK_2, labels: ['home'] }),
+                ]),
+            )
 
-                const result = await findTasks.execute(
-                    { ...params, limit: 10, labels: ['@work', 'personal'] },
-                    mockTodoistApi,
-                )
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 10, labels: ['@work'] },
+                mockTodoistApi,
+            )
 
-                expect(result.textContent).toContain('labels: @work | @personal')
-                expect(result.textContent).not.toContain('@@')
-            },
-        )
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({ id: TEST_IDS.TASK_1 }),
+            ])
+        })
     })
 
     describe('markdown content preservation', () => {

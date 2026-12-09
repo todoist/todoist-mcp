@@ -8,7 +8,7 @@ import type {
 } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { countRemindersByType, fetchAllPages, mapReminder } from '../tool-helpers.js'
+import { fetchAllPages, mapReminder } from '../tool-helpers.js'
 import { ReminderSchema as ReminderOutputSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -65,7 +65,6 @@ const findReminders = {
             const mapped = mapReminder(reminder)
 
             return {
-                textContent: `Found ${reminder.type} reminder (id=${reminderId})`,
                 structuredContent: {
                     reminders: [mapped],
                     searchType: 'reminder',
@@ -79,7 +78,6 @@ const findReminders = {
             const mapped = mapReminder(reminder)
 
             return {
-                textContent: `Found location reminder (id=${locationReminderId})`,
                 structuredContent: {
                     reminders: [mapped],
                     searchType: 'location_reminder',
@@ -108,10 +106,7 @@ const findReminders = {
             const allReminders: Reminder[] = [...timeBasedReminders, ...locationReminders]
             const mappedReminders = allReminders.map(mapReminder)
 
-            const textContent = generateTextContent(mappedReminders, taskId)
-
             return {
-                textContent,
                 structuredContent: {
                     reminders: mappedReminders,
                     searchType: 'task',
@@ -123,25 +118,5 @@ const findReminders = {
         throw new Error('One of taskId, reminderId, or locationReminderId must be provided.')
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent(reminders: ReturnType<typeof mapReminder>[], taskId: string): string {
-    if (reminders.length === 0) {
-        return `No reminders found for task ${taskId}`
-    }
-
-    const { timeBasedCount, locationCount } = countRemindersByType(reminders)
-
-    const parts: string[] = []
-    if (timeBasedCount > 0) {
-        const label = timeBasedCount > 1 ? 'time-based reminders' : 'time-based reminder'
-        parts.push(`${timeBasedCount} ${label}`)
-    }
-    if (locationCount > 0) {
-        const label = locationCount > 1 ? 'location reminders' : 'location reminder'
-        parts.push(`${locationCount} ${label}`)
-    }
-
-    return `Found ${parts.join(' and ')} for task ${taskId}`
-}
 
 export { findReminders }

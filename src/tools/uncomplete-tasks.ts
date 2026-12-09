@@ -5,7 +5,6 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { getWriteLimiter } from '../utils/concurrency.js'
 import { BatchLimits } from '../utils/constants.js'
 import { FailureSchema } from '../utils/output-schemas.js'
-import { summarizeBatch } from '../utils/response-builders.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -39,14 +38,7 @@ const uncompleteTasks = {
 
         logBatchFailures(ToolNames.UNCOMPLETE_TASKS, args.ids.length, failures)
 
-        const textContent = generateTextContent({
-            uncompleted,
-            failures,
-            args,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 uncompleted,
                 failures,
@@ -83,25 +75,6 @@ async function reopenTasks(
                 reason: new Error('Todoist did not report whether this task was reopened'),
             },
     )
-}
-
-function generateTextContent({
-    uncompleted,
-    failures,
-    args,
-}: {
-    uncompleted: string[]
-    failures: Array<{ item: string; error: string; code?: string }>
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-}) {
-    return summarizeBatch({
-        action: 'Uncompleted tasks',
-        success: uncompleted.length,
-        total: args.ids.length,
-        successItems: uncompleted,
-        successLabel: 'Reopened',
-        failures,
-    })
 }
 
 export { uncompleteTasks }

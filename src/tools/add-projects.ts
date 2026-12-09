@@ -23,7 +23,6 @@ import {
     loadPersonalProjectCapacity,
     type PersonalProjectCapacity,
 } from '../utils/personal-project-limit.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeCreateWithRetry, executeWithRetry, mayHaveCreated } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { extractTemplateId, TEMPLATE_ID_PATTERN } from '../utils/template-ids.js'
@@ -256,10 +255,7 @@ const addProjects = {
         const mappedProjects = newProjects.map(mapProject)
         logBatchFailures(ToolNames.ADD_PROJECTS, projects.length, failures, { redactItems: true })
 
-        const textContent = generateTextContent({ projects: newProjects, failures })
-
         return {
-            textContent,
             structuredContent: {
                 projects: mappedProjects,
                 failures,
@@ -493,24 +489,6 @@ function createPersonalProjectGate(
             }
         }
     }
-}
-
-function generateTextContent({
-    projects,
-    failures,
-}: {
-    projects: (PersonalProject | WorkspaceProject)[]
-    failures: Array<{ item: string; error: string }>
-}) {
-    const count = projects.length
-    const projectList = projects.map((project) => `• ${project.name} (id=${project.id})`).join('\n')
-
-    const summary =
-        count > 0
-            ? `Added ${count} project${count === 1 ? '' : 's'}:\n${projectList}`
-            : 'Added 0 projects'
-
-    return appendFailureSummary(summary, failures)
 }
 
 export { addProjects }

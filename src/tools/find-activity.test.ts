@@ -1,13 +1,10 @@
 import type { ACTIVITY_EVENT_TYPES, ActivityEvent, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
-import { createMockUser } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { userResolver } from '../utils/user-resolver.js'
 import { findActivity } from './find-activity.js'
 
-// Mock the Todoist API. Initiators are named from project collaborators, which
-// default to none, so events show the initiator's user ID.
+// getUser and getProjectCollaborators are mocked only to prove they are not called.
 const mockTodoistApi = {
     getActivityLogs: vi.fn(),
     getUser: vi.fn(),
@@ -37,9 +34,6 @@ function createMockActivityEvent(overrides: Partial<ActivityEvent> = {}): Activi
 describe(`${FIND_ACTIVITY} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
-        userResolver.clearCache()
-        mockTodoistApi.getUser.mockResolvedValue(createMockUser())
-        mockTodoistApi.getProjectCollaborators.mockResolvedValue({ results: [], nextCursor: null })
     })
 
     describe('basic functionality', () => {
@@ -68,8 +62,25 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 limit: 20,
                 cursor: null,
             })
-
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual({
+                events: [
+                    expect.objectContaining({
+                        id: 'event-1',
+                        eventType: 'added',
+                        eventDate: '2024-10-23T10:00:00.000Z',
+                        initiatorId: 'user-001',
+                    }),
+                    expect.objectContaining({
+                        id: 'event-2',
+                        eventType: 'completed',
+                        eventDate: '2024-10-23T11:00:00.000Z',
+                    }),
+                ],
+                hasMore: false,
+            })
+            // Neither the user's time zone nor initiator names are looked up.
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getProjectCollaborators).not.toHaveBeenCalled()
         })
 
         it('should handle empty results', async () => {
@@ -80,7 +91,11 @@ describe(`${FIND_ACTIVITY} tool`, () => {
 
             const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual({
+                events: [],
+                hasMore: false,
+                notes: ['Activity logs only show recent events.'],
+            })
         })
 
         it('should handle pagination with cursor', async () => {
@@ -106,8 +121,9 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 cursor: 'current-cursor',
             })
 
-            expect(result.textContent).toContain('Pass cursor')
-            expect(result.textContent).toContain('next-page-cursor')
+            expect(result.structuredContent.nextCursor).toBe('next-page-cursor')
+            expect(result.structuredContent.hasMore).toBe(true)
+            expect(result.structuredContent.notes).toBeUndefined()
         })
     })
 
@@ -144,7 +160,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 nextCursor: null,
             })
 
-            const result = await findActivity.execute(
+            await findActivity.execute(
                 {
                     objectType: 'task',
                     eventType: 'completed',
@@ -162,8 +178,6 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 limit: 20,
                 cursor: null,
             })
-            expect(result.textContent).toContain('from: 2026-08-02T00:00:00-04:00')
-            expect(result.textContent).toContain('until (exclusive): 2026-08-03T00:00:00-04:00')
         })
 
         it.each([
@@ -183,7 +197,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 nextCursor: null,
             })
 
-            const result = await findActivity.execute(
+            await findActivity.execute(
                 { objectType: objectType as 'task' | 'project' | 'comment', limit: 20 },
                 mockTodoistApi,
             )
@@ -193,8 +207,6 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 limit: 20,
                 cursor: null,
             })
-
-            expect(result.textContent).toContain(objectType)
         })
 
         it.each([
@@ -216,7 +228,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 nextCursor: null,
             })
 
-            const result = await findActivity.execute(
+            await findActivity.execute(
                 {
                     eventType: eventType as (typeof ACTIVITY_EVENT_TYPES)[number],
                     limit: 20,
@@ -229,8 +241,6 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 limit: 20,
                 cursor: null,
             })
-
-            expect(result.textContent).toContain(eventType)
         })
 
         it('should send objectType along with objectId', async () => {
@@ -310,7 +320,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 nextCursor: null,
             })
 
-            const result = await findActivity.execute(
+            await findActivity.execute(
                 {
                     objectType: 'task',
                     eventType: 'completed',
@@ -328,215 +338,6 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 limit: 50,
                 cursor: null,
             })
-
-            expect(result.textContent).toMatchSnapshot()
-        })
-    })
-
-    describe('content extraction', () => {
-        it('should extract task content from extraData', async () => {
-            const mockEvents: ActivityEvent[] = [
-                createMockActivityEvent({
-                    eventType: 'added',
-                    extraData: { content: 'Buy groceries' },
-                }),
-            ]
-
-            mockTodoistApi.getActivityLogs.mockResolvedValue({
-                results: mockEvents,
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('Buy groceries')
-        })
-
-        it('should handle system-generated events with no initiator', async () => {
-            const mockEvents: ActivityEvent[] = [
-                createMockActivityEvent({
-                    initiatorId: null,
-                    eventType: 'completed',
-                }),
-            ]
-
-            mockTodoistApi.getActivityLogs.mockResolvedValue({
-                results: mockEvents,
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('system')
-        })
-
-        it('should truncate long content', async () => {
-            const longContent = 'A'.repeat(100)
-            const mockEvents: ActivityEvent[] = [
-                createMockActivityEvent({
-                    extraData: { content: longContent },
-                }),
-            ]
-
-            mockTodoistApi.getActivityLogs.mockResolvedValue({
-                results: mockEvents,
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('...')
-            expect(result.textContent).not.toContain(longContent)
-        })
-    })
-
-    describe('initiator names', () => {
-        function createClientWithCollaborators(
-            collaborators: { id: string; name: string; email: string }[],
-        ): Mocked<TodoistApi> {
-            return {
-                getActivityLogs: vi.fn(),
-                getUser: vi.fn().mockResolvedValue({ id: 'me', fullName: 'Me', email: 'me@x.com' }),
-                getProjectCollaborators: vi
-                    .fn()
-                    .mockResolvedValue({ results: collaborators, nextCursor: null }),
-            } as unknown as Mocked<TodoistApi>
-        }
-
-        it('names initiators by short name from the collaborators of the event project', async () => {
-            const client = createClientWithCollaborators([
-                { id: 'user-001', name: 'Ada Lovelace (OOO Friday)', email: 'ada@example.com' },
-            ])
-            client.getActivityLogs.mockResolvedValue({
-                results: [createMockActivityEvent()],
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, client)
-
-            expect(client.getProjectCollaborators).toHaveBeenCalledWith(
-                'project-789',
-                expect.objectContaining({ cursor: null }),
-            )
-            expect(result.textContent).toContain(' • by Ada L.')
-            expect(result.textContent).not.toContain('by=user-001')
-            expect(result.structuredContent.events[0]?.initiatorId).toBe('user-001')
-        })
-
-        it('falls back to the user ID when the initiator is not a collaborator', async () => {
-            const client = createClientWithCollaborators([
-                { id: 'someone-else', name: 'Grace Hopper', email: 'grace@example.com' },
-            ])
-            client.getActivityLogs.mockResolvedValue({
-                results: [createMockActivityEvent({ initiatorId: 'user-002' })],
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, client)
-
-            expect(result.textContent).toContain(' • by=user-002')
-        })
-
-        it('does not look up collaborators for events outside a project or without an initiator', async () => {
-            const client = createClientWithCollaborators([])
-            client.getActivityLogs.mockResolvedValue({
-                results: [
-                    createMockActivityEvent({ parentProjectId: null }),
-                    createMockActivityEvent({ initiatorId: null }),
-                ],
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, client)
-
-            expect(client.getProjectCollaborators).not.toHaveBeenCalled()
-            expect(result.textContent).toContain(' • by=user-001')
-            expect(result.textContent).toContain(' • system')
-        })
-    })
-
-    describe('event times', () => {
-        function mockUserTimezone(timezone: string, gmtString: string) {
-            mockTodoistApi.getUser.mockResolvedValue(
-                createMockUser({
-                    tzInfo: { timezone, gmtString, hours: 0, minutes: 0, isDst: 0 },
-                }),
-            )
-        }
-
-        function mockEventAt(isoDate: string) {
-            mockTodoistApi.getActivityLogs.mockResolvedValue({
-                results: [createMockActivityEvent({ eventDate: new Date(isoDate) })],
-                nextCursor: null,
-            })
-        }
-
-        it("shows each event's time in the user's time zone, and says which zone", async () => {
-            mockUserTimezone('America/Chicago', '-06:00')
-            // 8:30 PM on Nov 23 in Chicago
-            mockEventAt('2026-11-24T02:30:00Z')
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('[Nov 23, 20:30] added task')
-            expect(result.textContent).toContain('Times are in America/Chicago.')
-        })
-
-        it('uses the offset in force on the day of each event', async () => {
-            mockUserTimezone('America/Chicago', '-06:00')
-            // 8:30 PM on Jul 4 in Chicago, on daylight saving time
-            mockEventAt('2026-07-05T01:30:00Z')
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('[Jul 4, 20:30] added task')
-        })
-
-        it('falls back to UTC, and says so, when the user cannot be loaded', async () => {
-            mockTodoistApi.getUser.mockRejectedValue(new Error('network down'))
-            const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined)
-            mockEventAt('2026-11-24T02:30:00Z')
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('[Nov 24, 02:30] added task')
-            expect(result.textContent).toContain('Times are in UTC.')
-            consoleError.mockRestore()
-        })
-
-        it('falls back to UTC for a time zone the runtime does not know', async () => {
-            mockUserTimezone('Not/AZone', '+05:00')
-            mockEventAt('2026-11-24T02:30:00Z')
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).toContain('[Nov 24, 02:30] added task')
-            expect(result.textContent).toContain('Times are in UTC.')
-        })
-
-        it('loads the current user once for both the time zone and the initiator names', async () => {
-            mockUserTimezone('America/Chicago', '-06:00')
-            mockEventAt('2026-11-24T02:30:00Z')
-            // The resolver remembers each client's user ID beyond clearCache(), so a
-            // client it has already seen would skip the second lookup and hide one.
-            const unseenClient = { ...mockTodoistApi } as typeof mockTodoistApi
-
-            await findActivity.execute({ limit: 20 }, unseenClient)
-
-            expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
-            expect(mockTodoistApi.getProjectCollaborators).toHaveBeenCalledWith(
-                'project-789',
-                expect.anything(),
-            )
-        })
-
-        it('does not name a time zone when there are no events', async () => {
-            mockUserTimezone('America/Chicago', '-06:00')
-            mockTodoistApi.getActivityLogs.mockResolvedValue({ results: [], nextCursor: null })
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.textContent).not.toContain('Times are in')
         })
     })
 })

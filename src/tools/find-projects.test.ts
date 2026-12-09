@@ -26,6 +26,11 @@ const mockTodoistApi = {
 
 const { FIND_PROJECTS } = ToolNames
 
+const UNJOINED_NOTE =
+    'Their tasks, comments and activity can\'t be read until the user joins. Ask the user before joining one with project-management (action: "join").'
+const UNJOINED_LOOKUP_FAILED_NOTE =
+    "Workspace projects the user hasn't joined could not be searched. Set includeUnjoined to also search workspace projects the user hasn't joined, and see why."
+
 describe(`${FIND_PROJECTS} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -72,8 +77,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 cursor: null,
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -104,7 +107,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 limit: 10,
                 cursor: 'current-page-cursor',
             })
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content
             const structuredContent = result.structuredContent
@@ -159,7 +161,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 limit: 200,
                 cursor: null,
             })
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content with search filter
             const structuredContent = result.structuredContent
@@ -233,7 +234,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
                     { searchText: search, limit: 50 },
                     mockTodoistApi,
                 )
-                expect(result.textContent).toMatchSnapshot()
 
                 // Verify structured content
                 const structuredContent = result.structuredContent
@@ -532,7 +532,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             expect(result.structuredContent.hasMore).toBe(false)
         })
 
-        it('should report no archived projects when none exist', async () => {
+        it('should return no projects when none are archived', async () => {
             mockTodoistApi.getArchivedProjects.mockResolvedValue(createMockApiResponse([]))
 
             const result = await findProjects.execute(
@@ -541,7 +541,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
             )
 
             expect(result.structuredContent.projects).toHaveLength(0)
-            expect(result.textContent).toContain('No archived projects')
         })
     })
 
@@ -632,10 +631,10 @@ describe(`${FIND_PROJECTS} tool`, () => {
                     url: 'https://app.todoist.com/app/project/product-roadmap-roadmap-id',
                 },
             ])
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.notes).toEqual([UNJOINED_NOTE])
         })
 
-        it('should preview at most 10 unjoined workspace projects in the text', async () => {
+        it('should return every unjoined workspace project up to limit', async () => {
             mockTodoistApi.getProjects.mockResolvedValue(createMockApiResponse([]))
             mockUnjoinedProjects(12)
 
@@ -646,9 +645,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
 
             expect(result.structuredContent.unjoinedProjects).toHaveLength(12)
             expect(result.structuredContent.unjoinedHasMore).toBe(false)
-            expect(result.textContent).toContain('Team 9 • id=unjoined-9')
-            expect(result.textContent).not.toContain('id=unjoined-10')
-            expect(result.textContent).toContain('…and 2 more; narrow with searchText')
         })
 
         it('should return at most limit unjoined workspace projects', async () => {
@@ -668,10 +664,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 'unjoined-4',
             ])
             expect(result.structuredContent.unjoinedHasMore).toBe(true)
-            expect(result.textContent).toContain("Workspace projects the user hasn't joined (12):")
-            expect(result.textContent).toContain('Team 4 • id=unjoined-4')
-            expect(result.textContent).not.toContain('id=unjoined-5')
-            expect(result.textContent).toContain('…and 7 more; narrow with searchText')
         })
 
         it('should filter unjoined workspace projects by searchText', async () => {
@@ -703,10 +695,10 @@ describe(`${FIND_PROJECTS} tool`, () => {
             expect(result.structuredContent.unjoinedProjects?.map((p) => p.id)).toEqual([
                 'sales-pipeline-id',
             ])
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.notes).toEqual([UNJOINED_NOTE])
         })
 
-        it('should say when no unjoined workspace project matches an empty search either', async () => {
+        it('should return no unjoined workspace projects when none matches an empty search either', async () => {
             mockTodoistApi.searchProjects.mockResolvedValue(createMockApiResponse([]))
             mockWorkspaceProjects()
 
@@ -716,9 +708,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             )
 
             expect(result.structuredContent.unjoinedProjects).toEqual([])
-            expect(result.textContent).toContain(
-                "No workspace project the user hasn't joined matches either",
-            )
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('should not check workspace projects when a search matches a joined project', async () => {
@@ -747,7 +737,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
 
             expect(result.structuredContent.projects).toEqual([])
             expect(result.structuredContent.unjoinedProjects).toBeUndefined()
-            expect(result.textContent).toContain('includeUnjoined')
+            expect(result.structuredContent.notes).toEqual([UNJOINED_LOOKUP_FAILED_NOTE])
         })
 
         it('should fail when includeUnjoined is set and the workspace projects cannot be read', async () => {
@@ -784,7 +774,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             expect(result.structuredContent.unjoinedProjects?.map((p) => p.id)).toEqual([
                 'sales-pipeline-id',
             ])
-            expect(result.textContent).not.toContain('Set includeUnjoined')
+            expect(result.structuredContent.notes).toEqual([UNJOINED_NOTE])
         })
 
         it("should list unjoined workspace projects for archivedStatus 'all' passed a cursor, which it ignores", async () => {
@@ -831,7 +821,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
             )
 
             expect(result.structuredContent.projects).toEqual([])
-            expect(result.textContent).not.toContain('includeUnjoined')
+            expect(result.structuredContent.notes).toBeUndefined()
         })
     })
 
@@ -866,7 +856,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
             })
             expect(result.structuredContent.projects.map((p) => p.id)).toEqual(['campaigns-id'])
             expect(result.structuredContent.nextCursor).toBe('next-folder-page')
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should keep only the search matches in the folder', async () => {
@@ -984,10 +973,10 @@ describe(`${FIND_PROJECTS} tool`, () => {
             expect(result.structuredContent.unjoinedProjects?.map((p) => p.id)).toEqual([
                 'launch-id',
             ])
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.notes).toEqual([UNJOINED_NOTE])
         })
 
-        it('should say when the folder holds no projects', async () => {
+        it('should return no projects when the folder holds none', async () => {
             mockTodoistApi.getProjects.mockResolvedValue(createMockApiResponse([]))
 
             const result = await findProjects.execute(
@@ -996,7 +985,6 @@ describe(`${FIND_PROJECTS} tool`, () => {
             )
 
             expect(result.structuredContent.projects).toEqual([])
-            expect(result.textContent).toMatchSnapshot()
         })
     })
 

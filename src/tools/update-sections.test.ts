@@ -48,13 +48,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 name: 'Updated Section Name',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 1 section:')
-            expect(textContent).toContain(
-                'Updated Section Name (id=existing-section-123, projectId=6cfCcrrCFg2xP94Q)',
-            )
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -164,9 +157,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
             expect(mockTodoistApi.updateSection).not.toHaveBeenCalled()
             expect(result.structuredContent.updatedSectionIds).toEqual(['sec-done'])
             expect(result.structuredContent.failures).toEqual([])
-            expect(result.textContent).toContain(
-                'Done (id=sec-done, projectId=project-1) - archived',
-            )
         })
 
         it('unarchives a section with isArchived: false, without an update call', async () => {
@@ -183,7 +173,7 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
             expect(mockTodoistApi.archiveSection).not.toHaveBeenCalled()
             expect(mockTodoistApi.updateSection).not.toHaveBeenCalled()
             expect(result.structuredContent.updatedSectionIds).toEqual(['sec-q3'])
-            expect(result.textContent).toContain('Q3 (id=sec-q3, projectId=project-1) - unarchived')
+            expect(result.structuredContent.failures).toEqual([])
         })
 
         it('renames before archiving, and returns the archived section', async () => {
@@ -206,8 +196,9 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
             expect(mockTodoistApi.updateSection).toHaveBeenCalledWith('sec-1', {
                 name: 'Sprint 12 (done)',
             })
-            expect(result.textContent).toContain('Sprint 12 (done) (id=sec-1')
-            expect(result.textContent).toContain('- archived')
+            expect(result.structuredContent.sections).toEqual([
+                expect.objectContaining({ id: 'sec-1', name: 'Sprint 12 (done)' }),
+            ])
         })
 
         it('unarchives before renaming, and returns the renamed section', async () => {
@@ -230,8 +221,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
             expect(result.structuredContent.sections).toEqual([
                 expect.objectContaining({ id: 'sec-q3', name: 'Q3 review' }),
             ])
-            expect(result.textContent).toContain('Q3 review (id=sec-q3')
-            expect(result.textContent).toContain('- unarchived')
         })
 
         it('reports a section that could not be archived and keeps the others', async () => {
@@ -258,7 +247,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 updateCount: 1,
                 failureCount: 1,
             })
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('keeps a rename that worked when the archive after it fails', async () => {
@@ -293,10 +281,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 updateCount: 1,
                 failureCount: 1,
             })
-            // The section was renamed but not archived, so the text must not say archived.
-            expect(result.textContent).toContain('Sprint 12 (id=sec-1, projectId=project-1)\n')
-            expect(result.textContent).not.toContain('- archived')
-            expect(result.textContent).toContain('Update applied; archive failed')
         })
 
         it('keeps an unarchive that worked when the update after it fails', async () => {
@@ -321,7 +305,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                     error: 'Unarchive applied; update failed: API Error: Invalid name',
                 },
             ])
-            expect(result.textContent).toContain('Q3 (id=sec-q3, projectId=project-1) - unarchived')
         })
 
         it('reports a first-step failure as a plain failure, with nothing applied', async () => {
@@ -398,19 +381,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 name: 'Updated Third Section',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 3 sections:')
-            expect(textContent).toContain(
-                'Updated First Section (id=section-1, projectId=project-1)',
-            )
-            expect(textContent).toContain(
-                'Updated Second Section (id=section-2, projectId=project-1)',
-            )
-            expect(textContent).toContain(
-                'Updated Third Section (id=section-3, projectId=project-2)',
-            )
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -457,9 +427,11 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 mockTodoistApi,
             )
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 2 sections:')
+            expect(result.structuredContent.updatedSectionIds).toEqual(['section-1', 'section-2'])
+            expect(result.structuredContent.appliedOperations).toEqual({
+                updateCount: 2,
+                failureCount: 0,
+            })
         })
     })
 
@@ -482,7 +454,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 updateCount: 0,
                 failureCount: 1,
             })
-            expect(result.textContent).toContain('Updated 0 sections')
         })
 
         it('should keep the updated sections when one in the batch fails', async () => {
@@ -514,8 +485,6 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 updateCount: 1,
                 failureCount: 1,
             })
-            expect(result.textContent).toContain('Updated 1 section:')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('retries a transient 5xx failure on a per-section call', async () => {

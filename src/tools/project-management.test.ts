@@ -45,9 +45,6 @@ describe(`${PROJECT_MANAGEMENT} tool`, () => {
             expect(mockTodoistApi.archiveProject).toHaveBeenCalledWith('6cfCcrrCFg2xP94Q')
             expect(mockTodoistApi.unarchiveProject).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Archived project: My Project (id=6cfCcrrCFg2xP94Q)')
             expect(result.structuredContent).toEqual({
                 project: expect.objectContaining({
                     id: '6cfCcrrCFg2xP94Q',
@@ -86,9 +83,6 @@ describe(`${PROJECT_MANAGEMENT} tool`, () => {
             expect(mockTodoistApi.unarchiveProject).toHaveBeenCalledWith('proj-archived')
             expect(mockTodoistApi.archiveProject).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Unarchived project: Archived Project (id=proj-archived)')
             expect(result.structuredContent).toEqual({
                 project: expect.objectContaining({
                     id: 'proj-archived',
@@ -150,7 +144,6 @@ describe(`${PROJECT_MANAGEMENT} tool`, () => {
             expect(mockTodoistApi.unarchiveProject).not.toHaveBeenCalled()
             // Joining a workspace project doesn't count towards the personal limit.
             expect(mockTodoistApi.getPersonalProjectCapacity).not.toHaveBeenCalled()
-            expect(result.textContent).toBe('Joined project: Sales Pipeline (id=sales-pipeline-id)')
             expect(result.structuredContent).toEqual({
                 project: expect.objectContaining({
                     id: 'sales-pipeline-id',

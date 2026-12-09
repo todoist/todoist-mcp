@@ -58,21 +58,6 @@ describe(`${LIST_WORKSPACES} tool`, () => {
 
         expect(mockTodoistApi.getWorkspaces).toHaveBeenCalledWith()
 
-        // Test text content contains expected information
-        const textContent = result.textContent
-        expect(textContent).toContain('# Workspaces')
-        expect(textContent).toContain('Found 2 workspaces')
-        expect(textContent).toContain('## Engineering Team')
-        expect(textContent).toContain('**ID:** ws-1')
-        expect(textContent).toContain('**Plan:** BUSINESS')
-        expect(textContent).toContain('**Your Role:** ADMIN')
-        expect(textContent).toContain('## Marketing Team')
-        expect(textContent).toContain('**ID:** ws-2')
-        expect(textContent).toContain('**Plan:** STARTER')
-        expect(textContent).toContain('**Your Role:** MEMBER')
-        expect(textContent).toContain('Link Sharing:** Enabled')
-        expect(textContent).toContain('Link Sharing:** Disabled')
-
         // Test structured content
         const structuredContent = result.structuredContent
         expect(structuredContent).toEqual({
@@ -110,11 +95,6 @@ describe(`${LIST_WORKSPACES} tool`, () => {
 
         expect(mockTodoistApi.getWorkspaces).toHaveBeenCalledWith()
 
-        // Test text content
-        const textContent = result.textContent
-        expect(textContent).toContain('# Workspaces')
-        expect(textContent).toContain('No workspaces found.')
-
         // Test structured content
         const structuredContent = result.structuredContent
         expect(structuredContent).toEqual({
@@ -122,18 +102,6 @@ describe(`${LIST_WORKSPACES} tool`, () => {
             workspaces: [],
             count: 0,
         })
-    })
-
-    it('should return singular "workspace" when user has one workspace', async () => {
-        const mockWorkspaces: Workspace[] = [createMockWorkspace()]
-
-        mockTodoistApi.getWorkspaces.mockResolvedValue(mockWorkspaces)
-
-        const result = await listWorkspaces.execute({}, mockTodoistApi)
-
-        const textContent = result.textContent
-        expect(textContent).toContain('Found 1 workspace:')
-        expect(textContent).not.toContain('Found 1 workspaces')
     })
 
     it('should handle GUEST role correctly', async () => {
@@ -148,9 +116,6 @@ describe(`${LIST_WORKSPACES} tool`, () => {
         mockTodoistApi.getWorkspaces.mockResolvedValue(mockWorkspaces)
 
         const result = await listWorkspaces.execute({}, mockTodoistApi)
-
-        const textContent = result.textContent
-        expect(textContent).toContain('**Your Role:** GUEST')
 
         const structuredContent = result.structuredContent
         expect(structuredContent.workspaces[0]?.role).toBe('GUEST')

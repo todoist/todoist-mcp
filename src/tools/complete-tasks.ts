@@ -7,7 +7,6 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { getWriteLimiter } from '../utils/concurrency.js'
 import { BatchLimits } from '../utils/constants.js'
 import { FailureSchema } from '../utils/output-schemas.js'
-import { summarizeBatch } from '../utils/response-builders.js'
 import { executeWithRetry, extractHttpStatusCode } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -42,14 +41,7 @@ const completeTasks = {
 
         logBatchFailures(ToolNames.COMPLETE_TASKS, args.ids.length, failures)
 
-        const textContent = generateTextContent({
-            completed,
-            failures,
-            args,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 completed,
                 failures,
@@ -186,24 +178,6 @@ type TaskState = 'open' | 'completed' | 'missing'
 
 function stateOf(task: Task): TaskState {
     return task.checked ? 'completed' : 'open'
-}
-
-function generateTextContent({
-    completed,
-    failures,
-    args,
-}: {
-    completed: string[]
-    failures: Array<{ item: string; error: string; code?: string }>
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-}) {
-    return summarizeBatch({
-        action: 'Completed tasks',
-        success: completed.length,
-        total: args.ids.length,
-        successItems: completed,
-        failures,
-    })
 }
 
 export { completeTasks }

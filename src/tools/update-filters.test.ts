@@ -66,7 +66,6 @@ describe(`${UPDATE_FILTERS} tool`, () => {
 
             expect(result.structuredContent.filters).toHaveLength(1)
             expect(result.structuredContent.updatedFilterIds).toContain('filter-1')
-            expect(result.textContent).toContain('Updated 1 filter')
         })
 
         it('should update a filter query', async () => {
@@ -161,8 +160,6 @@ describe(`${UPDATE_FILTERS} tool`, () => {
             expect(mockTodoistApi.sync).not.toHaveBeenCalled()
             expect(result.structuredContent.filters).toHaveLength(0)
             expect(result.structuredContent.appliedOperations.skippedCount).toBe(1)
-            expect(result.textContent).toContain('0 filters')
-            expect(result.textContent).toContain('1 skipped')
         })
     })
 
@@ -189,7 +186,6 @@ describe(`${UPDATE_FILTERS} tool`, () => {
             expect(result.structuredContent.filters).toHaveLength(2)
             expect(result.structuredContent.appliedOperations.updateCount).toBe(2)
             expect(result.structuredContent.appliedOperations.skippedCount).toBe(0)
-            expect(result.textContent).toContain('Updated 2 filters')
         })
 
         it('should mix updated and skipped filters', async () => {
@@ -278,7 +274,6 @@ describe(`${UPDATE_FILTERS} tool`, () => {
                 skippedCount: 0,
                 failureCount: 1,
             })
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('still reports the applied updates when they cannot be read back', async () => {
@@ -297,9 +292,9 @@ describe(`${UPDATE_FILTERS} tool`, () => {
             expect(result.structuredContent.updatedFilterIds).toEqual(['filter-1'])
             expect(result.structuredContent.filters).toEqual([])
             expect(result.structuredContent.failures).toEqual([])
-            expect(result.textContent).toBe(
-                `Updated 1 filter: filter-1\nThe updated filters could not be read back: ${TEST_ERRORS.API_UNAUTHORIZED}`,
-            )
+            expect(result.structuredContent.notes).toEqual([
+                `The updated filters could not be read back: ${TEST_ERRORS.API_UNAUTHORIZED}`,
+            ])
             expect(consoleErrorSpy).toHaveBeenCalledWith('update-filters: read-back failed', {
                 updated: 1,
                 error: TEST_ERRORS.API_UNAUTHORIZED,

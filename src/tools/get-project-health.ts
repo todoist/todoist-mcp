@@ -1,4 +1,4 @@
-import { HEALTH_STATUSES, type ProjectHealth, type ProjectProgress } from '@todoist/sdk'
+import { HEALTH_STATUSES } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -42,42 +42,6 @@ const OutputSchema = {
         .describe('Project health assessment.'),
 }
 
-function generateTextContent(
-    projectName: string,
-    progress: ProjectProgress,
-    health: ProjectHealth,
-): string {
-    const lines: string[] = [`# Project Health: ${projectName}`, '']
-
-    // Health status
-    lines.push(`**Status:** ${health.status}`)
-    if (health.isStale) {
-        lines.push('**Note:** Health data is stale and may not reflect recent changes.')
-    }
-    if (health.updateInProgress) {
-        lines.push('**Note:** A health analysis update is currently in progress.')
-    }
-    if (health.updatedAt) {
-        lines.push(`**Last Updated:** ${health.updatedAt.toISOString()}`)
-    }
-
-    // Progress
-    lines.push('')
-    lines.push('## Progress')
-    lines.push(
-        `**Completed:** ${progress.completedCount} | **Active:** ${progress.activeCount} | **Progress:** ${progress.progressPercent}%`,
-    )
-
-    // Description
-    if (health.description) {
-        lines.push('')
-        lines.push('## Health Description')
-        lines.push(health.description)
-    }
-
-    return lines.join('\n')
-}
-
 const getProjectHealth = {
     name: ToolNames.GET_PROJECT_HEALTH,
     description:
@@ -97,10 +61,8 @@ const getProjectHealth = {
             client.getProjectHealth(projectId),
         ])
         const projectName = `Project ${projectId}`
-        const textContent = generateTextContent(projectName, progress, health)
 
         return {
-            textContent,
             structuredContent: {
                 projectId,
                 projectName,

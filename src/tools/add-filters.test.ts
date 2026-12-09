@@ -81,7 +81,6 @@ describe(`${ADD_FILTERS} tool`, () => {
                 name: 'Today Priority',
                 query: 'today & p1',
             })
-            expect(result.textContent).toContain('Added 1 filter')
         })
 
         it('should add a filter with all optional fields', async () => {
@@ -265,7 +264,6 @@ describe(`${ADD_FILTERS} tool`, () => {
             expect(syncCall?.commands).toHaveLength(3)
 
             expect(result.structuredContent.filters).toHaveLength(3)
-            expect(result.textContent).toContain('Added 3 filters')
         })
     })
 
@@ -284,7 +282,6 @@ describe(`${ADD_FILTERS} tool`, () => {
             expect(result.structuredContent.failures).toEqual([
                 { item: 'Test', error: 'Todoist API request failed (HTTP 401)' },
             ])
-            expect(result.textContent).toContain('Added 0 filters')
         })
 
         it('says each filter may exist when the request keeps failing', async () => {
@@ -360,8 +357,6 @@ describe(`${ADD_FILTERS} tool`, () => {
                     error: 'Invalid argument value (HTTP 400, code 20, tag INVALID_ARGUMENT_VALUE)',
                 },
             ])
-            expect(result.textContent).toContain('Added 1 filter:')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('reports a filter as failed when Todoist applied it but returned no ID', async () => {

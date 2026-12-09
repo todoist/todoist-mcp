@@ -85,8 +85,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 description: 'Updated task description',
             })
 
-            // Verify result matches expected structure with text and structured content
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -135,8 +133,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 description: 'Updated task description',
             })
 
-            // Verify result matches expected structure with text and structured content
-            expect(result.textContent).toContain('Updated 2 tasks')
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -183,8 +179,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 dueString: 'Aug 20',
             })
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(1)
         })
@@ -217,8 +211,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
             })
             expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(1)
         })
@@ -251,8 +243,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
             })
             expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(1)
         })
@@ -313,8 +303,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 dueString: 'every Friday',
             })
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -352,8 +340,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 durationUnit: 'minute',
             })
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -492,8 +478,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 durationUnit: 'minute',
             })
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -536,8 +520,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 deadlineDate: '2025-12-31',
             })
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -580,8 +562,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 deadlineDate: null,
             })
 
-            // Verify result structure
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(1)
         })
@@ -643,7 +623,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 dueString: 'no date',
             })
 
-            expect(result.textContent).toContain('Updated 1 task')
             const { structuredContent } = result
             expect(structuredContent.tasks).toHaveLength(1)
             expect(structuredContent.tasks).toEqual(
@@ -894,8 +873,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 expect(mockTodoistApi.moveTask).not.toHaveBeenCalled()
                 expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-                // Verify result structure
-                expect(result.textContent).toContain('Updated 2 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toHaveLength(2)
                 expect(structuredContent.updatedTaskIds).toEqual([
@@ -942,8 +919,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 })
                 expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-                // Verify results are returned in the correct order
-                expect(result.textContent).toContain('Updated 3 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toHaveLength(3)
             })
@@ -970,8 +945,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 })
                 expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-                // Verify result structure
-                expect(result.textContent).toContain('Updated 1 task')
                 const { structuredContent } = result
                 expect(structuredContent).toEqual(
                     expect.objectContaining({
@@ -1039,8 +1012,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 })
                 expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-                // Verify result structure
-                expect(result.textContent).toContain('Updated 3 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toHaveLength(3)
             })
@@ -1076,8 +1047,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 })
                 expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
-                // Verify result structure
-                expect(result.textContent).toContain('Updated 1 task')
                 const { structuredContent } = result
                 expect(structuredContent).toEqual(
                     expect.objectContaining({
@@ -1099,7 +1068,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
 
                 // Returns empty results since no moves were processed
-                expect(result.textContent).toContain('Updated 0 tasks')
                 const { structuredContent } = result
                 expect(structuredContent.tasks).toEqual([]) // Empty arrays are now kept as empty arrays
                 expect(structuredContent.tasks).toHaveLength(0)
@@ -1190,11 +1158,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 failureCount: 1,
                 redundantMovesSkipped: 0,
             })
-
-            // The text content surfaces the per-task failure alongside the success.
-            expect(result.textContent).toContain('Updated 1 task')
-            expect(result.textContent).toContain('Failed (1)')
-            expect(result.textContent).toContain('address or drop these items')
         })
 
         it('returns a structured result (does not throw) when every task fails', async () => {
@@ -1225,8 +1188,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 failureCount: 2,
                 redundantMovesSkipped: 0,
             })
-            expect(result.textContent).toContain('Updated 0 tasks')
-            expect(result.textContent).toContain('Failed (2)')
         })
 
         it('counts skipped (no-change) tasks separately from failures', async () => {
@@ -1327,10 +1288,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
             })
         })
 
-        it('truncates the failure list to 3 and shows "+N more"', async () => {
-            // A non-throwing batch (one success keeps it from being a total failure) with
-            // more than MAX_FAILURES_SHOWN (3) failures must cap the displayed list and
-            // append "+N more" so the truncation isn't silently dropped by a refactor.
+        it('keeps every failure in the structured result', async () => {
             mockTodoistApi.updateTask.mockImplementation((id: string) => {
                 if (id === 'ok-task') {
                     return Promise.resolve(createMockTask({ id: 'ok-task', content: 'ok' }))
@@ -1351,23 +1309,19 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            const { structuredContent, textContent } = result
-            // All 4 failures are retained in the structured output...
-            expect(structuredContent.failures).toHaveLength(4)
+            const { structuredContent } = result
+            expect(structuredContent.failures.map((failure) => failure.item)).toEqual([
+                'bad-1',
+                'bad-2',
+                'bad-3',
+                'bad-4',
+            ])
             expect(structuredContent.appliedOperations).toEqual({
                 updateCount: 1,
                 skippedCount: 0,
                 failureCount: 4,
                 redundantMovesSkipped: 0,
             })
-
-            // ...but the text summary shows only the first 3 and notes the remainder.
-            expect(textContent).toContain('Failed (4)')
-            expect(textContent).toContain('bad-1')
-            expect(textContent).toContain('bad-2')
-            expect(textContent).toContain('bad-3')
-            expect(textContent).not.toContain('bad-4')
-            expect(textContent).toContain('+1 more')
         })
 
         it('retries a transient 5xx response on a per-item call', async () => {
@@ -1511,7 +1465,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
             currentlyIs(task)
             mockTodoistApi.updateTask.mockResolvedValue({ ...task, content: 'renamed' })
 
-            const { structuredContent, textContent } = await updateTasks.execute(
+            const { structuredContent } = await updateTasks.execute(
                 { tasks: [{ id: TASK_ID, projectId: PROJECT_ID, content: 'renamed' }] },
                 mockTodoistApi,
             )
@@ -1526,7 +1480,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 failureCount: 0,
                 redundantMovesSkipped: 1,
             })
-            expect(textContent).toContain('1 already in requested destination')
         })
 
         it('writes nothing at all when the echoed project is the only change', async () => {
@@ -2207,7 +2160,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
             mockTodoistApi.updateTask.mockResolvedValue(oneTimeTask)
 
             // The exact call the Time Block automation makes.
-            const { structuredContent, textContent } = await updateTasks.execute(
+            const { structuredContent } = await updateTasks.execute(
                 {
                     tasks: [
                         { id: 'recurring-1', dueString: 'today at 10:00', duration: '15m' },
@@ -2233,7 +2186,6 @@ describe(`${UPDATE_TASKS} tool`, () => {
             expect(structuredContent.failures[0]?.error).toContain('every day at 9:00')
             expect(structuredContent.failures[0]?.error).toContain(ToolNames.RESCHEDULE_TASKS)
             expect(structuredContent.failures[0]?.error).toContain('replaceRecurrence: true')
-            expect(textContent).toContain('1 failed')
         })
 
         it.each([

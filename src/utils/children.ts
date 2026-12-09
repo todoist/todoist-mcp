@@ -153,21 +153,5 @@ async function resolveChildren(load: () => Promise<ChildrenResult>): Promise<Chi
     }
 }
 
-/** Renders a children result as a suffix for a tool's one-line text summary. */
-function formatChildrenSummary(label: string, result: ChildrenResult): string {
-    if (result.childCount === undefined) {
-        return result.childrenError ? ` • ${label}=unavailable` : ''
-    }
-    const truncated = result.hasMoreChildren ? '+' : ''
-    const partial = result.childrenError ? ' (partial)' : ''
-    return ` • ${label}=${result.childCount}${truncated}${partial}`
-}
-
-export {
-    ChildrenOutputSchema,
-    formatChildrenSummary,
-    getProjectChildren,
-    getTaskChildren,
-    resolveChildren,
-}
+export { ChildrenOutputSchema, getProjectChildren, getTaskChildren, resolveChildren }
 export type { ChildrenResult }

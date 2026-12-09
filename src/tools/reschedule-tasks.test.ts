@@ -384,7 +384,6 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                     ],
                 }),
             )
-            expect(result.textContent).toContain('Failed (2)')
         })
 
         it('reports the tasks it could not read back, keeping the ones it could', async () => {
@@ -414,8 +413,9 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                         failures: [],
                     }),
                 )
-                expect(result.textContent).toContain('Rescheduled 2 tasks: task-1, task-2')
-                expect(result.textContent).toContain('Could not read back task-2: Connection reset')
+                expect(result.structuredContent.notes).toEqual([
+                    expect.stringMatching(/^Could not read back task-2: .*Connection reset/),
+                ])
                 expect(consoleErrorSpy).toHaveBeenCalledWith('reschedule-tasks: read-back failed', {
                     updated: 2,
                     unread: 1,
@@ -533,7 +533,6 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('Rescheduled 1 task')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     rescheduledTaskIds: ['task-1'],
