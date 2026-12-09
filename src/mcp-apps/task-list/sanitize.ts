@@ -1,29 +1,26 @@
-import type { DOMPurify as DOMPurifyInstance } from 'dompurify'
+import DOMPurify from 'dompurify'
+import snarkdown from 'snarkdown'
 
-export const TASK_CONTENT_SANITIZE_CONFIG = {
-    ALLOWED_TAGS: ['strong', 'em', 'a', 'code', 'del', 's'],
-    ALLOWED_ATTR: ['href'],
-}
+// A separate instance, so the hook below applies to task content only.
+const purify = DOMPurify(window)
 
-export type AnchorHookPurifier = Pick<DOMPurifyInstance, 'addHook' | 'removeHook'>
-
-/**
- * Sets external link attributes directly on sanitized anchor DOM nodes
- * during DOMPurify's `afterSanitizeAttributes` phase, avoiding post-sanitization
- * HTML string mutation.
- */
-export function setAnchorAttributesHook(node: Element): void {
-    if (node.tagName.toUpperCase() === 'A' && node.hasAttribute('href')) {
+// Link attributes go on the sanitised element, never into the serialised HTML
+// afterwards: rewriting the string can match `<a ` inside an `href` value and
+// inject attributes the allowlist removed.
+purify.addHook('afterSanitizeAttributes', (node) => {
+    if (node.tagName === 'A' && node.hasAttribute('href')) {
         node.setAttribute('target', '_blank')
         node.setAttribute('rel', 'noopener noreferrer')
     }
-}
+})
 
-export function runWithAnchorAttributesHook<T>(purify: AnchorHookPurifier, run: () => T): T {
-    purify.addHook('afterSanitizeAttributes', setAnchorAttributesHook)
-    try {
-        return run()
-    } finally {
-        purify.removeHook('afterSanitizeAttributes', setAnchorAttributesHook)
-    }
+/**
+ * A task's markdown content as HTML that is safe to insert: inline formatting
+ * and links only, with every link opening in a new tab.
+ */
+export function sanitizeTaskContent(content: string): string {
+    return purify.sanitize(snarkdown(content), {
+        ALLOWED_TAGS: ['strong', 'em', 'a', 'code', 'del', 's'],
+        ALLOWED_ATTR: ['href'],
+    })
 }

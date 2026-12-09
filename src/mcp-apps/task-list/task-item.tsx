@@ -1,8 +1,6 @@
-import DOMPurify from 'dompurify'
 import { useCallback, useMemo } from 'react'
-import snarkdown from 'snarkdown'
 import type { Priority } from '../../utils/priorities.js'
-import { runWithAnchorAttributesHook, TASK_CONTENT_SANITIZE_CONFIG } from './sanitize.js'
+import { sanitizeTaskContent } from './sanitize.js'
 import styles from './task-list-item.module.css'
 
 type Props = {
@@ -47,16 +45,9 @@ function CheckBox({ priority, onClick }: { priority: Priority; onClick: () => vo
 }
 
 function TaskContent({ content }: { content: string }) {
-    const sanitizedHtml = useMemo(
-        () =>
-            runWithAnchorAttributesHook(DOMPurify, () =>
-                DOMPurify.sanitize(snarkdown(content), TASK_CONTENT_SANITIZE_CONFIG),
-            ),
-        [content],
-    )
+    const sanitizedHtml = useMemo(() => sanitizeTaskContent(content), [content])
 
     return (
-        // nosemgrep -- HTML is sanitized by DOMPurify with an explicit tag/attribute allowlist
         <div className={styles.taskContent} dangerouslySetInnerHTML={{ __html: sanitizedHtml }} />
     )
 }

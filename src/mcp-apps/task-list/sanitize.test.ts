@@ -1,120 +1,50 @@
-import { describe, expect, it, vi } from 'vitest'
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest'
 
-import {
-    runWithAnchorAttributesHook,
-    setAnchorAttributesHook,
-    TASK_CONTENT_SANITIZE_CONFIG,
-    type AnchorHookPurifier,
-} from './sanitize.js'
+import { sanitizeTaskContent } from './sanitize.js'
 
-function createMockElement(tagName: string, attrs: Record<string, string> = {}): Element {
-    const attributes = new Map(Object.entries(attrs))
-    return {
-        tagName,
-        hasAttribute: (name: string) => attributes.has(name),
-        getAttribute: (name: string) => attributes.get(name) ?? null,
-        setAttribute: (name: string, value: string) => {
-            attributes.set(name, value)
-        },
-    } as unknown as Element
+/** The first link's attributes, once the HTML is parsed the way the widget inserts it. */
+function linkAttributes(html: string): Record<string, string> {
+    const template = document.createElement('template')
+    template.innerHTML = html
+    const link = template.content.querySelector('a')
+    return Object.fromEntries([...(link?.attributes ?? [])].map(({ name, value }) => [name, value]))
 }
 
-describe('setAnchorAttributesHook', () => {
-    it.each(['A', 'a'])(
-        'adds target="_blank" and rel="noopener noreferrer" to <%s> elements with href',
-        (tagName) => {
-            const anchor = createMockElement(tagName, { href: 'https://example.com' })
-
-            setAnchorAttributesHook(anchor)
-
-            expect(anchor.getAttribute('target')).toBe('_blank')
-            expect(anchor.getAttribute('rel')).toBe('noopener noreferrer')
-            expect(anchor.getAttribute('href')).toBe('https://example.com')
-        },
-    )
-
-    it('preserves href containing "<a " without breaking out of the attribute', () => {
-        const href = 'https://example.com/?q=<a onmouseover=alert(1)'
-        const anchor = createMockElement('A', { href })
-
-        setAnchorAttributesHook(anchor)
-
-        expect(anchor.getAttribute('href')).toBe(href)
-        expect(anchor.getAttribute('target')).toBe('_blank')
-        expect(anchor.getAttribute('rel')).toBe('noopener noreferrer')
-    })
-
-    it('does not add link attributes to anchor elements without href', () => {
-        const anchor = createMockElement('A')
-
-        setAnchorAttributesHook(anchor)
-
-        expect(anchor.hasAttribute('target')).toBe(false)
-        expect(anchor.hasAttribute('rel')).toBe(false)
-    })
-
-    it.each(['STRONG', 'EM', 'CODE', 'DEL', 'S', 'DIV'])(
-        'ignores non-anchor %s elements',
-        (tagName) => {
-            const element = createMockElement(tagName, { href: 'https://example.com' })
-
-            setAnchorAttributesHook(element)
-
-            expect(element.hasAttribute('target')).toBe(false)
-            expect(element.hasAttribute('rel')).toBe(false)
-        },
-    )
-})
-
-describe('runWithAnchorAttributesHook', () => {
-    it('registers and removes the afterSanitizeAttributes hook around the callback', () => {
-        const callOrder: string[] = []
-        const purifier: AnchorHookPurifier = {
-            addHook: vi.fn((entryPoint, hook) => {
-                callOrder.push(`add:${entryPoint}`)
-                expect(hook).toBe(setAnchorAttributesHook)
-            }),
-            removeHook: vi.fn((entryPoint, hook) => {
-                callOrder.push(`remove:${entryPoint}`)
-                expect(hook).toBe(setAnchorAttributesHook)
-                return undefined
-            }),
-        }
-
-        const result = runWithAnchorAttributesHook(purifier, () => {
-            callOrder.push('run')
-            return '<a href="https://todoist.com" target="_blank" rel="noopener noreferrer">Todoist</a>'
-        })
-
-        expect(result).toBe(
-            '<a href="https://todoist.com" target="_blank" rel="noopener noreferrer">Todoist</a>',
+describe('sanitizeTaskContent', () => {
+    it('opens links in a new tab', () => {
+        expect(sanitizeTaskContent('Read [the docs](https://todoist.com/help)')).toBe(
+            'Read <a href="https://todoist.com/help" target="_blank" rel="noopener noreferrer">the docs</a>',
         )
-        expect(callOrder).toEqual([
-            'add:afterSanitizeAttributes',
-            'run',
-            'remove:afterSanitizeAttributes',
-        ])
     })
 
-    it('removes the hook in finally even if the callback throws', () => {
-        const removeHook = vi.fn()
-        const purifier: AnchorHookPurifier = {
-            addHook: vi.fn(),
-            removeHook,
-        }
+    it('keeps "<a " in a link URL inside its href', () => {
+        const html = sanitizeTaskContent(
+            '[click](https://example.com/?q=<a onmouseover=alert.call b)',
+        )
 
-        expect(() =>
-            runWithAnchorAttributesHook(purifier, () => {
-                throw new Error('sanitizer failure')
-            }),
-        ).toThrow('sanitizer failure')
-        expect(removeHook).toHaveBeenCalledWith('afterSanitizeAttributes', setAnchorAttributesHook)
-    })
-
-    it('restricts allowed tags and attributes to the task content allowlist', () => {
-        expect(TASK_CONTENT_SANITIZE_CONFIG).toEqual({
-            ALLOWED_TAGS: ['strong', 'em', 'a', 'code', 'del', 's'],
-            ALLOWED_ATTR: ['href'],
+        expect(linkAttributes(html)).toEqual({
+            href: 'https://example.com/?q=<a onmouseover=alert.call b',
+            target: '_blank',
+            rel: 'noopener noreferrer',
         })
+    })
+
+    it('keeps inline formatting', () => {
+        expect(sanitizeTaskContent('**bold** _em_ `code` ~~gone~~')).toBe(
+            '<strong>bold</strong> <em>em</em> <code>code</code> <s>gone</s>',
+        )
+    })
+
+    it('strips tags outside the allowlist, keeping their text', () => {
+        expect(
+            sanitizeTaskContent(
+                '<img src=x onerror=alert(1)><script>alert(1)</script><div>Hi</div>',
+            ),
+        ).toBe('Hi')
+    })
+
+    it('drops a javascript: URL and leaves the link without new-tab attributes', () => {
+        expect(sanitizeTaskContent('[run](javascript:void0)')).toBe('<a>run</a>')
     })
 })
