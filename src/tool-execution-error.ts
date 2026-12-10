@@ -608,6 +608,21 @@ export class ProjectAccessError extends Error {
 }
 
 /**
+ * The activity log refused a date older than the user's plan keeps. The message is the
+ * recovery advice, shown as written; `reason` and the API's refusal, kept as the cause,
+ * are what the logs count it by.
+ */
+export class ActivityHistoryLimitError extends Error {
+    readonly reason: 'date_from_too_old' | 'date_to_too_old'
+
+    constructor(message: string, reason: ActivityHistoryLimitError['reason'], cause: unknown) {
+        super(message, { cause })
+        this.name = 'ActivityHistoryLimitError'
+        this.reason = reason
+    }
+}
+
+/**
  * A reference to a person that fits more than one of them. The message names
  * who it could mean and how to pick one, so it is shown as written rather than
  * truncated: cut short, it could end partway through a user ID that the model
@@ -804,7 +819,8 @@ export function formatToolExecutionError(error: unknown): string {
     if (
         error instanceof DueStringParseError ||
         error instanceof ProjectAccessError ||
-        error instanceof AmbiguousUserError
+        error instanceof AmbiguousUserError ||
+        error instanceof ActivityHistoryLimitError
     ) {
         return error.message
     }

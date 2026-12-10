@@ -463,6 +463,25 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             )
         })
 
+        it.each([
+            [{ dateFrom: '2026-11-01T00:00:00Z' }, 'date_from_too_old'],
+            [{ dateTo: '2026-11-20T00:00:00Z' }, 'date_to_too_old'],
+        ])(
+            'should keep the reason and the API refusal on the error for the logs: %o',
+            async (dates, reason) => {
+                const refusal = historyLimitError()
+                mockTodoistApi.getActivityLogs.mockRejectedValue(refusal)
+
+                await expect(
+                    findActivity.execute({ ...dates, limit: 20 }, mockTodoistApi),
+                ).rejects.toMatchObject({
+                    name: 'ActivityHistoryLimitError',
+                    reason,
+                    cause: refusal,
+                })
+            },
+        )
+
         it('should say not to retry when there is no dateFrom to drop', async () => {
             mockTodoistApi.getActivityLogs.mockRejectedValue(historyLimitError())
 

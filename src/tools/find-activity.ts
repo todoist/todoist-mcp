@@ -1,7 +1,7 @@
 import { ACTIVITY_EVENT_TYPES, ACTIVITY_OBJECT_TYPES, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { isActivityHistoryLimitError } from '../tool-execution-error.js'
+import { ActivityHistoryLimitError, isActivityHistoryLimitError } from '../tool-execution-error.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
 import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
@@ -115,11 +115,17 @@ const findActivity = {
         const { results, nextCursor } = await client.getActivityLogs(apiArgs).catch((error) => {
             if (!isActivityHistoryLimitError(error)) throw error
             // Without dateFrom the API starts at the oldest activity the plan keeps.
-            throw new Error(
-                dateFrom
-                    ? `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan). Retry without dateFrom, keeping everything else, and tell the user that older activity needs a plan upgrade.`
-                    : `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
-            )
+            throw dateFrom
+                ? new ActivityHistoryLimitError(
+                      `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan). Retry without dateFrom, keeping everything else, and tell the user that older activity needs a plan upgrade.`,
+                      'date_from_too_old',
+                      error,
+                  )
+                : new ActivityHistoryLimitError(
+                      `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
+                      'date_to_too_old',
+                      error,
+                  )
         })
         const events = results.map(mapActivityEvent)
 

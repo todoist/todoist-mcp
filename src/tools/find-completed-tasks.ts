@@ -7,7 +7,7 @@ import {
     resolveInboxProjectId,
     toListedTasks,
 } from '../tool-helpers.js'
-import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
+import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS, ONE_HOUR_MS } from '../utils/constants.js'
 import {
     getDateInOffset,
     getStartOfDay,
@@ -286,7 +286,7 @@ function recurringCompletionsNote(
     const dateFrom = startOfDay(args.since)
     const dateTo = startOfDay(shiftDateStringByDays(args.until, 1))
     if (planLimit) {
-        const oldestKept = Date.now() - activityDays * 86_400_000
+        const oldestKept = Date.now() - activityDays * 24 * ONE_HOUR_MS
         if (Date.parse(dateTo) <= oldestKept) {
             return `${leftOut} ${planLimit}, where they are reported, so they cannot be looked up for this range: tell the user they were not checked.`
         }
