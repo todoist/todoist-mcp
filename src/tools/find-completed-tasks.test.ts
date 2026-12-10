@@ -554,6 +554,45 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 ])
             })
 
+            it('should count a range ending exactly 7 days ago as older, and one starting then as kept', async () => {
+                vi.setSystemTime(new Date('2026-12-10T00:00:00Z'))
+
+                expect(await noteFor('completion', '2026-11-25', '2026-12-02')).toEqual([
+                    expect.stringContaining('cannot be looked up for this range'),
+                ])
+                expect(await noteFor('completion', '2026-12-03', '2026-12-09')).toEqual([
+                    expect.stringContaining('dateFrom "2026-12-03T00:00:00+00:00"'),
+                ])
+
+                vi.setSystemTime(new Date('2026-12-10T00:00:00.001Z'))
+                expect(await noteFor('completion', '2026-12-03', '2026-12-09')).toEqual([
+                    expect.stringContaining('without dateFrom'),
+                ])
+            })
+
+            it('should keep the scope and its limits when it leaves out dateFrom', async () => {
+                mockTodoistApi.getUser.mockResolvedValue(
+                    createMockUser({ premiumStatus: 'not_premium', inboxProjectId: 'inbox-42' }),
+                )
+                const result = await findCompletedTasks.execute(
+                    {
+                        getBy: 'completion',
+                        since: '2026-11-20',
+                        until: '2026-12-09',
+                        projectId: 'inbox',
+                        labels: ['work'],
+                        limit: 50,
+                        labelsOperator: 'or',
+                    },
+                    mockTodoistApi,
+                )
+
+                const [note] = result.structuredContent.notes
+                expect(note).toContain('projectId "inbox-42" and dateTo')
+                expect(note).toContain('without dateFrom')
+                expect(note).toMatch(/cannot filter by labels/)
+            })
+
             it('should say that only the last 7 days are reported for a getBy "due" result', async () => {
                 expect(await noteFor('due', '2026-11-20', '2026-12-09')).toEqual([
                     `${LEFT_OUT} find-activity with objectType "task" and eventType "completed" reports them, but only by completion time: it cannot match a due-date range. ${FREE_PLAN}, so it reports only those.`,

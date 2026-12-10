@@ -471,13 +471,24 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             )
         })
 
-        it('should leave any other plan refusal to the shared explanation', async () => {
-            const noActivityLog = historyLimitError('Activity log is a premium only feature')
-            mockTodoistApi.getActivityLogs.mockRejectedValue(noActivityLog)
+        it.each([
+            ['no activity log at all', historyLimitError('Activity log is a premium only feature')],
+            ['a near match', historyLimitError('Activity history limited to premium users')],
+            [
+                'the same words under another tag',
+                createApiError({
+                    status: 400,
+                    error: "Activity older than the plan's history limit is a premium only feature",
+                    tag: 'INVALID_ARGUMENT_VALUE',
+                    code: 20,
+                }),
+            ],
+        ])('should leave %s to the shared explanation', async (_label, refusal) => {
+            mockTodoistApi.getActivityLogs.mockRejectedValue(refusal)
 
             await expect(
                 findActivity.execute({ dateFrom: '2026-12-09', limit: 20 }, mockTodoistApi),
-            ).rejects.toBe(noActivityLog)
+            ).rejects.toBe(refusal)
         })
     })
 

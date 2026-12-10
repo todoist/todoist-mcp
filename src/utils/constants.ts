@@ -12,8 +12,9 @@ export const ONE_HOUR_MS = 60 * 60 * 1000
 export const ONE_YEAR_MS = 365 * 24 * ONE_HOUR_MS
 
 /**
- * Days of activity history a free plan keeps. The API does not report a plan's limit, so
- * this only shapes advice; the API stays the judge of what a request may read.
+ * Days of activity history a free plan keeps. Sync reports each account's exact limit
+ * (`user_plan_limits`), but advice keyed on the premium status that tools already fetch
+ * spares a request on every call; the activity log still refuses what a plan doesn't keep.
  */
 export const FREE_PLAN_ACTIVITY_DAYS = 7
 

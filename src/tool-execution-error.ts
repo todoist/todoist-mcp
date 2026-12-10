@@ -650,12 +650,17 @@ export class UnconfirmedCreateError extends Error {
  */
 /**
  * The refusal the activity log gives a request for activity older than the plan keeps.
- * Its tag and code are those of any plan refusal, so only the API's explanation tells it
- * apart; should that wording change, the error keeps the general PREMIUM_ONLY advice.
+ * Its status, tag and code are those of any plan refusal, so only the API's explanation
+ * tells it apart; should that wording change, the error keeps the general PREMIUM_ONLY advice.
  */
 export function isActivityHistoryLimitError(error: unknown): boolean {
     const info = extractApiErrorInfo(error)
-    return info?.tag === 'PREMIUM_ONLY' && /history limit/i.test(info.message ?? '')
+    return (
+        info?.statusCode === 403 &&
+        info.tag === 'PREMIUM_ONLY' &&
+        Number(info.code) === 32 &&
+        (info.message ?? '').startsWith("Activity older than the plan's history limit")
+    )
 }
 
 export class ErrorWithContext extends Error {
