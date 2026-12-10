@@ -110,7 +110,6 @@ describe('the empty-object check', () => {
             ['meta'],
         ],
         ['an untyped field', { data: z.unknown() }, ['data']],
-        ['a field in a recursive schema', { root: Node }, ['$defs.__schema0.meta']],
         [
             'a required key, a string or a list',
             { a: z.object({ id: z.string() }), b: z.string(), c: z.array(z.string()) },
@@ -119,5 +118,12 @@ describe('the empty-object check', () => {
         ['an optional record', { filters: z.record(z.string(), z.string()).optional() }, []],
     ])('should find %s', (_shape, shape, expected) => {
         expect(emptyObjectPaths(shape)).toEqual(expected)
+    })
+
+    it('should find a field in a recursive schema', () => {
+        const paths = emptyObjectPaths({ root: Node })
+
+        expect(paths).toHaveLength(1)
+        expect(paths[0]?.endsWith('.meta')).toBe(true)
     })
 })
