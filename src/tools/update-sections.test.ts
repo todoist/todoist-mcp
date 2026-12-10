@@ -48,6 +48,7 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 name: 'Updated Section Name',
             })
 
+            expect(result.textContent).toBeUndefined()
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -269,6 +270,7 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 mockTodoistApi,
             )
 
+            expect(result.textContent).toBe('Section sec-1 is active.')
             expect(result.structuredContent.updatedSectionIds).toEqual(['sec-1'])
             expect(result.structuredContent.sections).toEqual([
                 expect.objectContaining({ id: 'sec-1', name: 'Sprint 12', isArchived: false }),
