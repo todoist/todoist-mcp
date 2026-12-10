@@ -15,7 +15,7 @@ import {
     LocationTriggerSchema,
     MAX_REMINDERS_PER_OPERATION,
     ReminderDueInputSchema,
-    ReminderIsUrgentSchema,
+    ReminderIsUrgentUpdateSchema,
     ReminderNotifyUserUpdateSchema,
     ReminderServiceSchema,
 } from '../utils/reminder-schemas.js'
@@ -37,7 +37,7 @@ const RelativeReminderUpdateSchema = z.object({
     service: ReminderServiceSchema.optional().describe(
         'How the reminder reaches the person: by email or as a push notification.',
     ),
-    isUrgent: ReminderIsUrgentSchema,
+    isUrgent: ReminderIsUrgentUpdateSchema,
     notifyUser: ReminderNotifyUserUpdateSchema,
 })
 
@@ -51,7 +51,7 @@ const AbsoluteReminderUpdateSchema = z.object({
     service: ReminderServiceSchema.optional().describe(
         'How the reminder reaches the person: by email or as a push notification.',
     ),
-    isUrgent: ReminderIsUrgentSchema,
+    isUrgent: ReminderIsUrgentUpdateSchema,
     notifyUser: ReminderNotifyUserUpdateSchema,
 })
 
@@ -93,7 +93,7 @@ const ArgsSchema = {
         .min(1)
         .max(MAX_REMINDERS_PER_OPERATION)
         .describe(
-            'The reminders to change, each with its type and ID and only the fields that change.',
+            `The reminders to change (up to ${MAX_REMINDERS_PER_OPERATION} per call), each with its type and ID and only the fields that change.`,
         ),
 }
 
@@ -114,7 +114,7 @@ const OutputSchema = {
 const updateReminders = {
     name: ToolNames.UPDATE_REMINDERS,
     description:
-        "Change when, how or whom existing reminders remind. Send each reminder's type and ID with only the fields that change; each overwrites the current value, and a new notifyUser hands the reminder to that person. Returns the updated reminders and the reason for each reminder that could not be updated.",
+        "Change when, how or whom existing reminders remind. Send each reminder's type and ID with only the fields that change; each overwrites the current value, and a new notifyUser asks Todoist to remind that person instead; check the returned recipient and notes, since the change may not apply. Returns the updated reminders and the reason for each reminder that could not be updated.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {

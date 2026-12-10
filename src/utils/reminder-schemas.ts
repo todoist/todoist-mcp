@@ -41,6 +41,16 @@ export const ReminderIsUrgentSchema = z
     .optional()
     .describe('Whether Todoist treats this as an urgent reminder. Not urgent when omitted.')
 
+/**
+ * The isUrgent flag on an existing reminder: omitting it keeps the current value.
+ */
+export const ReminderIsUrgentUpdateSchema = z
+    .boolean()
+    .optional()
+    .describe(
+        'Whether Todoist treats this as an urgent reminder. Omit to keep the current setting; false turns it off.',
+    )
+
 const NOTIFY_USER_DESCRIPTION =
     'Who to remind: user ID, email, name, or "me". Must collaborate on the task\'s project.'
 

@@ -57,14 +57,14 @@ const TaskSchema = z.object({
         'The ID of the project to add the task to, or "inbox". When omitted, the task goes to the project of its section or parent, or else to the inbox.',
     ),
     sectionId: optionalString(
-        'The ID of a section to place the task in, which also sets its project. Omit to add the task outside any section.',
+        'The ID of a section to place the task in, which also sets its project. When omitted, the task is outside any section, unless parentId puts it under a task that is in one.',
     ),
     parentId: optionalString('The parent task ID (for subtasks).'),
     order: z
         .number()
         .optional()
         .describe(
-            'Position among the tasks under the same parent or section; lower comes first. When omitted, the task goes at the end.',
+            'Position among the tasks under the same parent or section; lower comes first. When omitted, Todoist places it.',
         ),
     responsibleUser: optionalString(
         'Assign task to this user. Can be "me" (assigns to current user), a user ID, name, or email address. User must be a collaborator on the target project.',
@@ -78,7 +78,11 @@ const TaskSchema = z.object({
 })
 
 const ArgsSchema = {
-    tasks: z.array(TaskSchema).min(1).max(MAX_TASKS_PER_OPERATION).describe('The tasks to add.'),
+    tasks: z
+        .array(TaskSchema)
+        .min(1)
+        .max(MAX_TASKS_PER_OPERATION)
+        .describe(`The tasks to add (up to ${MAX_TASKS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

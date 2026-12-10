@@ -102,7 +102,7 @@ const ArgsSchema = {
         .min(1)
         .max(MAX_REMINDERS_PER_OPERATION)
         .describe(
-            'The reminders to create, each of one type: before the task is due, at a fixed time, or at a place.',
+            `The reminders to create (up to ${MAX_REMINDERS_PER_OPERATION} per call), each of one type: before the task is due, at a fixed time, or at a place.`,
         ),
 }
 

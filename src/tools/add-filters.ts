@@ -36,7 +36,7 @@ const ArgsSchema = {
         .array(FilterSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The array of filters to add.'),
+        .describe(`The filters to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

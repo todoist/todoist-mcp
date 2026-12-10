@@ -21,8 +21,8 @@ export const instructions = `
 
 - Move a task to another date or time with **reschedule-tasks**, never **update-tasks**; it also sets a duration, for time-blocking.
 - Never send a task's current projectId, sectionId or parentId to **update-tasks**: it treats them as a move.
-- A batch's per-item \`failures\` don't undo the rest: re-send only the failed items you can fix, never the whole batch.
-- **add-comments** notifies only the users in \`notifyUsers\`; "@Ana" in the text notifies nobody.
+- Respect each batch tool's per-call limit. Per-item \`failures\` don't undo the rest: re-send only the failed items you can fix, never the whole batch.
+- "@Ana" in a comment notifies nobody: name people in **add-comments** \`notifyUsers\`. Omit it for the default recipients, or pass \`["none"]\` for silence.
 - A workspace project must be archived with **project-management** before **delete-object** can delete it.
 - Set a duration of 24 hours or more only when asked: Todoist apps hide it.
 
@@ -35,13 +35,13 @@ export const instructions = `
 
 **Templates**
 
-Find one by name with **find-templates**. Start a project from it with **add-projects** and templateId, or add it to a project with **import-into-project**; neither can be undone. To edit one, read it with **fetch-object**, then send the changes to **update-template**.
+Find one by name with **find-templates**. Start a project from it with **add-projects** and templateId, or add it to a project with **import-into-project**; neither can be undone. To edit one, read it with **fetch-object**, then send the full edited content to **update-template**.
 
 **Other**
 
-- If project health isStale, call **analyze-project-health** before reading it again.
+- If project health isStale, call **analyze-project-health** to refresh it.
 - For a productivity review, call **get-productivity-stats**, then find completions as above.
-- Todoist Automations (scheduled or triggered workflows; Pro and Business) and Comms (team chat) are separate MCP servers on the same account: https://ai.todoist.net/mcp/automations and https://ai.todoist.net/mcp/comms. Never say they have no MCP support.
+- Todoist Automations (scheduled or triggered workflows; Pro and Business) and Comms (team chat) are separate MCP servers: https://ai.todoist.net/mcp/automations and https://ai.todoist.net/mcp/comms. Never say they have no MCP support.
 `
 
 /**
@@ -59,11 +59,12 @@ const websiteUrl = 'https://github.com/todoist/todoist-mcp'
 
 /**
  * The Todoist logo, 512px, shown beside the server's name in clients and directories. It is the
- * plugin icon in this repository, served from the default branch, so the file must not move.
+ * plugin icon in this repository, pinned to a commit so later changes to the file can't break it.
+ * Some clients only show icons hosted on the server's own domain; a Todoist-hosted copy would reach those.
  */
 const icons = [
     {
-        src: 'https://raw.githubusercontent.com/todoist/todoist-mcp/main/plugins/todoist/.claude-plugin/icon.png',
+        src: 'https://raw.githubusercontent.com/todoist/todoist-mcp/32d4a743847808ce93536124a87719020d81c8b2/plugins/todoist/.claude-plugin/icon.png',
         mimeType: 'image/png',
         sizes: ['512x512'],
     },

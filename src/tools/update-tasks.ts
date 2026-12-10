@@ -180,7 +180,7 @@ const ArgsSchema = {
         .array(TasksUpdateSchema)
         .min(1)
         .max(MAX_TASKS_PER_OPERATION)
-        .describe('The tasks to update.'),
+        .describe(`The tasks to update (up to ${MAX_TASKS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {

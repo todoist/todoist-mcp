@@ -29,8 +29,7 @@ const OutputSchema = {
 
 const completeTasks = {
     name: ToolNames.COMPLETE_TASKS,
-    description:
-        'Mark tasks done by ID, as ticking them off in Todoist does: a recurring task moves to its next occurrence, and any other task is completed with its subtasks. Returns the IDs completed and the reason for each that was not.',
+    description: `Mark tasks done by ID, as ticking them off in Todoist does: a recurring task moves to its next occurrence, and any other task is completed with its subtasks. Returns the IDs completed and the reason for each that was not. Send up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} per call; split larger lists into sequential batches.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

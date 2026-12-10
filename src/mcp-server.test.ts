@@ -17,8 +17,9 @@ import {
 // https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search
 const CLAUDE_CODE_DESCRIPTION_LIMIT = 4_096
 
-// Platform compatibility checks warn past 2 KB of UTF-8, the truncation point they hold Claude Code
-// clients to, so the instructions stay under it with the rules that matter most first.
+// Our own budget, tighter than Claude Code's 4,096 characters: platform compatibility checks warn past
+// 2 KB of UTF-8, the limit older Claude Code versions applied, so the instructions stay under it with
+// the rules that matter most first.
 const INSTRUCTIONS_BYTE_LIMIT = 2_048
 
 /**
@@ -85,10 +86,14 @@ describe('server instructions', () => {
     it('should open with the rules a model must not get wrong', async () => {
         const { instructions } = await readServerCatalogue()
 
-        expect(instructions.indexOf('**Never get these wrong**')).toBeLessThan(
-            instructions.indexOf('**Finding things**'),
-        )
-        expect(instructions.indexOf('**reschedule-tasks**')).toBeLessThan(200)
+        const rules = instructions.indexOf('**Never get these wrong**')
+        const finding = instructions.indexOf('**Finding things**')
+        const reschedule = instructions.indexOf('**reschedule-tasks**')
+
+        expect(rules).toBeGreaterThanOrEqual(0)
+        expect(finding).toBeGreaterThan(rules)
+        expect(reschedule).toBeGreaterThan(rules)
+        expect(reschedule).toBeLessThan(200)
     })
 
     // A model with only this server connected otherwise tells the user the other apps have no MCP
@@ -152,7 +157,8 @@ describe('server info', () => {
     // The icon is the plugin's own, served from this repository, so moving it breaks the link.
     it('should advertise a high-resolution icon that this repository serves', async () => {
         const { icons } = (await withClient(async (client) => client.getServerVersion())) ?? {}
-        const repoPrefix = 'https://raw.githubusercontent.com/todoist/todoist-mcp/main/'
+        const repoPrefix =
+            'https://raw.githubusercontent.com/todoist/todoist-mcp/32d4a743847808ce93536124a87719020d81c8b2/'
 
         expect(icons).toEqual([
             {

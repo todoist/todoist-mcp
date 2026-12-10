@@ -26,8 +26,7 @@ const OutputSchema = {
 
 const uncompleteTasks = {
     name: ToolNames.UNCOMPLETE_TASKS,
-    description:
-        'Reopen completed tasks by ID, restoring each with any completed parent tasks above it. Returns the IDs reopened and the reason for each that was not.',
+    description: `Reopen completed tasks by ID, restoring each with any completed parent tasks above it. Returns the IDs reopened and the reason for each that was not. Send up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} per call; split larger lists into sequential batches.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

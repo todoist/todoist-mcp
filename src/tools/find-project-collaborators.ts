@@ -50,7 +50,7 @@ const findProjectCollaborators = {
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
-        title: 'Todoist: Find People by Name or Email',
+        title: 'Todoist: Find Collaborators by Name or Email',
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,

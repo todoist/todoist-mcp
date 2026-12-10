@@ -28,7 +28,7 @@ const ArgsSchema = {
         .array(SectionSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe('The array of sections to add.'),
+        .describe(`The sections to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
 }
 
 const OutputSchema = {
