@@ -241,6 +241,32 @@ describe('tool results over MCP', () => {
         vi.restoreAllMocks()
     })
 
+    // OpenAI's search and fetch read the result from a single text item holding it as JSON.
+    it.each([
+        ['search', { query: 'milk' }],
+        ['fetch', { id: 'task:1' }],
+    ])('should send the %s result as one JSON text block', async (name, args) => {
+        const task = createMockTask({ id: '1', content: 'Buy milk' })
+        vi.spyOn(TodoistApi.prototype, 'getTasksByFilter').mockResolvedValue({
+            results: [task],
+            nextCursor: null,
+        })
+        vi.spyOn(TodoistApi.prototype, 'searchProjects').mockResolvedValue(
+            createMockApiResponse([]),
+        )
+        vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(task)
+
+        const result = await withClient(async (client) => {
+            await client.listTools()
+            return client.callTool({ name, arguments: args })
+        })
+
+        expect(result.isError).toBeFalsy()
+        expect(result.content).toEqual([
+            { type: 'text', text: JSON.stringify(result.structuredContent) },
+        ])
+    })
+
     // The API can send a colour the server doesn't know, and the advertised output schema lists
     // only the colours it does. A client that checks results against that schema would reject the
     // whole listing, so the server sends the project without its colour instead.

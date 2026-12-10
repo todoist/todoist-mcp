@@ -77,10 +77,7 @@ const search = {
             })
         }
 
-        return {
-            textContent: JSON.stringify({ results }),
-            structuredContent: { results },
-        }
+        return { structuredContent: { results } }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

@@ -78,9 +78,10 @@ src/
    rewrites the result, and errors go through `formatToolExecutionError`.
 4. Each tool's `execute(args, client)` calls the Todoist SDK and returns
    `{ structuredContent?, contentItems? }`. Warnings and caveats the model must
-   act on go in a `notes` array (`NotesSchema`). Only `fetch`, `search` and
-   `view-attachment` return `textContent`: OpenAI's search and fetch contract
-   reads their JSON from it, and `view-attachment` returns the file itself.
+   act on go in a `notes` array (`NotesSchema`). Only `view-attachment` returns
+   `textContent`, beside the file itself. The registrar sends every structured
+   result as one JSON text block too, which is what OpenAI's search and fetch
+   contract reads.
 
 ## Tool contract (`src/todoist-tool.ts`)
 
