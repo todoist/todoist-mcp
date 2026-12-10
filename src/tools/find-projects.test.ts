@@ -106,12 +106,12 @@ describe(`${FIND_PROJECTS} tool`, () => {
             })
             expect(result.textContent).toMatchSnapshot()
 
-            // Verify structured content
-            const structuredContent = result.structuredContent
-            expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.hasMore).toBe(true)
-            expect(structuredContent.nextCursor).toBe('next-page-cursor')
+            // Exact, so neither totalCount nor appliedFilters creeps back
+            expect(result.structuredContent).toEqual({
+                projects: [expect.objectContaining({ id: mockProject.id })],
+                hasMore: true,
+                nextCursor: 'next-page-cursor',
+            })
         })
 
         it("should return each project's icon, leaving it out for the default icon", async () => {

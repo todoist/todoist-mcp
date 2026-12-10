@@ -318,13 +318,10 @@ describe(`${FIND_TASKS} tool`, () => {
 
             expect(result.textContent).toMatchSnapshot()
 
-            const structuredContent = result.structuredContent
-            expect(structuredContent).toEqual(
-                expect.objectContaining({
-                    tasks: expect.any(Array),
-                    hasMore: false,
-                }),
-            )
+            expect(result.structuredContent).toEqual({
+                tasks: tasks.map((task) => expect.objectContaining({ id: task.id })),
+                hasMore: false,
+            })
         })
 
         it('should handle combined search text and container filtering', async () => {

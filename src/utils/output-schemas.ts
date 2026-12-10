@@ -23,7 +23,7 @@ const TaskSchema = z.object({
     isUncompletable: z.boolean().optional().describe('An organizational header, not a real task.'),
     assignedByUid: z.string().optional(),
     isDeleted: z.boolean().optional().describe('True when deleted; absent otherwise.'),
-    checked: z.boolean().optional().describe('True when completed; absent otherwise.'),
+    checked: z.literal(true).optional().describe('Absent when not completed.'),
     completedAt: z.string().optional().describe('ISO 8601.'),
 })
 

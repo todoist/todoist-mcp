@@ -180,6 +180,32 @@ describe(`${FIND_LABELS} tool`, () => {
             expect(result.structuredContent.labels).toHaveLength(1)
             expect(result.structuredContent.sharedLabels).toEqual(['shared-work'])
         })
+
+        it('should leave shared labels off a continuation page', async () => {
+            mockTodoistApi.getLabels.mockResolvedValue(
+                createMockApiResponse([createMockLabel({ name: 'Work' })]),
+            )
+
+            const result = await findLabels.execute({ limit: 30, cursor: 'page-2' }, mockTodoistApi)
+
+            expect(mockTodoistApi.getSharedLabels).not.toHaveBeenCalled()
+            expect(result.structuredContent.sharedLabels).toBeUndefined()
+        })
+
+        it('should return shared labels with a search, which ignores the cursor', async () => {
+            mockTodoistApi.searchLabels.mockResolvedValue(createMockApiResponse([]))
+            mockTodoistApi.getSharedLabels.mockResolvedValue({
+                results: ['shared-work'],
+                nextCursor: null,
+            })
+
+            const result = await findLabels.execute(
+                { searchText: 'work', limit: 30, cursor: 'page-2' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.sharedLabels).toEqual(['shared-work'])
+        })
     })
 
     describe('unrecognised color values', () => {

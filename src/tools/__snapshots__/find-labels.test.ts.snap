@@ -5,8 +5,7 @@ exports[`find-labels tool > listing all labels > should handle pagination with l
 Preview:
     Work (blue) • id=label-1
 Possible suggested next step:
-- Pass cursor 'next-page-cursor' to fetch more results.
-No shared labels."
+- Pass cursor 'next-page-cursor' to fetch more results."
 `;
 
 exports[`find-labels tool > listing all labels > should list all labels when no search parameter is provided 1`] = `
