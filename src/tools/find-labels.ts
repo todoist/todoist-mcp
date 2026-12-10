@@ -10,7 +10,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe(
-            'Search for a label by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk. If omitted, all labels are returned.',
+            'Search for a label by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk. If omitted, labels are listed a page at a time.',
         ),
     limit: z
         .number()
@@ -33,19 +33,22 @@ const OutputSchema = {
     hasMore: z.boolean(),
     sharedLabels: z
         .array(z.string())
+        .optional()
         .describe(
-            'Names of all shared labels visible to you. These have no IDs or metadata — use their names directly when filtering tasks.',
+            'Names of all shared labels visible to you, on the first page only. These have no IDs or metadata — use their names directly when filtering tasks.',
         ),
 }
 
 const findLabels = {
     name: ToolNames.FIND_LABELS,
     description:
-        'List personal labels and shared labels. Personal labels have full metadata (id, name, color, order, isFavorite) and support pagination and name search (partial, case insensitive). Shared labels are labels used on tasks shared with you — they are returned as names only (no IDs or metadata). When searching, all matching personal labels are fetched across all pages and returned as a single result set (limit and cursor are ignored). When not searching, personal labels are returned with pagination.',
+        'List personal labels and shared labels. Personal labels have full metadata (id, name, color, order, isFavorite) and support pagination and name search (partial, case insensitive). Shared labels are labels used on tasks shared with you — they are returned as names only (no IDs or metadata), with the first page. When searching, all matching personal labels are fetched across all pages and returned as a single result set (limit and cursor are ignored). When not searching, personal labels are returned with pagination.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
+        // Shared labels are not paged, so a continuation page would only repeat them.
+        const firstPage = Boolean(args.searchText) || !args.cursor
         const [personalResult, sharedLabels] = await Promise.all([
             args.searchText
                 ? searchAllLabels(client, args.searchText).then((results) => ({
@@ -53,7 +56,7 @@ const findLabels = {
                       nextCursor: null,
                   }))
                 : client.getLabels({ limit: args.limit, cursor: args.cursor ?? null }),
-            fetchAllSharedLabels(client),
+            firstPage ? fetchAllSharedLabels(client) : undefined,
         ])
 
         const { results, nextCursor } = personalResult

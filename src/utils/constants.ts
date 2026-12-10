@@ -67,8 +67,6 @@ export const ApiLimits = {
     LABELS_DEFAULT: 30,
     /** Maximum limit for label listings */
     LABELS_MAX: 200,
-    /** Default limit for reminder listings */
-    REMINDERS_DEFAULT: 30,
     /** Maximum limit for reminder search operations */
     REMINDERS_MAX: 200,
     /** Maximum values in one list-valued filter parameter, such as labels or project IDs */
