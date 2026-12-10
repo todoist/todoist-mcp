@@ -58,11 +58,13 @@ const TemplateSchema = z.object({
         ),
 })
 
+const TaskDetailSchema = TaskSchema.extend({ addedAt: z.string().optional() })
+
 const OutputSchema = {
     type: z.enum(ObjectTypes).describe('The type of object fetched.'),
     id: z.string().describe('The ID of the fetched object.'),
     object: z
-        .union([TaskSchema, ProjectSchema, CommentSchema, SectionSchema, TemplateSchema])
+        .union([TaskDetailSchema, ProjectSchema, CommentSchema, SectionSchema, TemplateSchema])
         .describe('The fetched object data.'),
     ...ChildrenOutputSchema,
     notes: NotesSchema,
@@ -96,7 +98,7 @@ const fetchObject = {
                         structuredContent: {
                             type,
                             id,
-                            object: mapTask(task),
+                            object: { ...mapTask(task), addedAt: task.addedAt?.toISOString() },
                             ...children,
                         },
                     }
