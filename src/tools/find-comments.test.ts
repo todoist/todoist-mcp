@@ -259,7 +259,7 @@ describe(`${FIND_COMMENTS} tool`, () => {
     describe('validation', () => {
         it('should say how to get an ID when no search parameter is provided, since comments cannot be listed across the account', async () => {
             await expect(findComments.execute({}, mockTodoistApi)).rejects.toThrow(
-                'Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. To find comments on a task or project you know by name, look it up first and pass its ID.',
+                'Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. For a task or project you know by name, get its ID with find-tasks or find-projects first.',
             )
             expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
         })

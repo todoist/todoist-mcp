@@ -52,7 +52,7 @@ const findComments = {
         const searchParams = [args.taskId, args.projectId, args.commentId].filter(Boolean)
         if (searchParams.length === 0) {
             throw new Error(
-                'Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. To find comments on a task or project you know by name, look it up first and pass its ID.',
+                `Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. For a task or project you know by name, get its ID with ${ToolNames.FIND_TASKS} or ${ToolNames.FIND_PROJECTS} first.`,
             )
         }
         if (searchParams.length > 1) {

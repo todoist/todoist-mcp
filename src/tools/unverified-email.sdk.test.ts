@@ -1,6 +1,7 @@
 import { type CustomFetchResponse, TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import { formatToolExecutionError } from '../tool-execution-error.js'
+import { toFetchResponse } from '../utils/test-helpers.js'
 import { findProjects } from './find-projects.js'
 import { findTasksByDate } from './find-tasks-by-date.js'
 import { findTasks } from './find-tasks.js'
@@ -9,22 +10,16 @@ import { search } from './search.js'
 
 // What the API answers every request from an account whose email address is unverified.
 function unverifiedEmailResponse(): CustomFetchResponse {
-    const response = Response.json(
-        {
+    return {
+        ...toFetchResponse({
             error: 'Email address has not been verified.',
             error_code: 415,
             error_tag: 'AUTH_EMAIL_NOT_VERIFIED',
             http_code: 403,
-        },
-        { status: 403, statusText: 'Forbidden' },
-    )
-    return {
-        ok: response.ok,
-        status: response.status,
-        statusText: response.statusText,
-        headers: Object.fromEntries(response.headers),
-        text: () => response.text(),
-        json: () => response.json(),
+        }),
+        ok: false,
+        status: 403,
+        statusText: 'Forbidden',
     }
 }
 
