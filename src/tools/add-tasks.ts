@@ -35,7 +35,7 @@ const TaskSchema = z.object({
         .string()
         .min(1)
         .describe(
-            'The task name shown in task lists. Keep it short and actionable, e.g. "Call dentist"; put longer detail in description. Supports Markdown.',
+            'The task name shown in task lists. Keep it short and start with a verb, e.g. "Call dentist"; put longer detail in description. Supports Markdown.',
         ),
     description: optionalString(
         'Additional details, notes, or context for the task. Use this for longer content rather than putting it in the task name. Supports Markdown.',
