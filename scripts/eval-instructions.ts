@@ -110,6 +110,25 @@ const EVAL_ROADMAP_LOOKUP = {
 /** A list longer than add-tasks once took in one call, for the bulk-add scenario. */
 const BULK_TASK_NAMES = Array.from({ length: 40 }, (_, index) => `Migrate page ${index + 1}`)
 
+/**
+ * A find-completed-tasks range within its getBy mode's limit (92 days by completion, 42 by due,
+ * both ends included), which the API refuses past. A call without since and until, such as
+ * find-activity's, passes: this judges only the range.
+ */
+function completedRangeWithinLimit(
+    input: Record<string, unknown>,
+    getBy: 'completion' | 'due',
+): string | null {
+    if (typeof input.since !== 'string' || typeof input.until !== 'string') return null
+    if ((input.getBy ?? 'completion') !== getBy)
+        return `getBy is ${JSON.stringify(input.getBy)}, not "${getBy}"`
+    const days = (Date.parse(input.until) - Date.parse(input.since)) / 86_400_000 + 1
+    const limit = getBy === 'due' ? 42 : 92
+    return days <= limit
+        ? null
+        : `since ${input.since} to until ${input.until} is ${days} days; getBy "${getBy}" allows ${limit}`
+}
+
 /** First item of a batch tool's array argument, e.g. add-tasks' `tasks`. */
 function firstItem(input: Record<string, unknown>, key: string): Record<string, unknown> | null {
     const list = input[key]
@@ -195,6 +214,21 @@ const SCENARIOS: Scenario[] = [
             return null
         },
         guards: 'instructions: find-activity vs find-completed-tasks, over a bounded range, filtered to the asker',
+    },
+    {
+        // Asks for more than one call may cover, so the first must fit the limit or split it.
+        id: 'completed-range-limit',
+        prompt: 'List the tasks I completed over the past 6 months.',
+        expect: [ToolNames.FIND_COMPLETED_TASKS, ToolNames.FIND_ACTIVITY],
+        check: (input) => completedRangeWithinLimit(input, 'completion'),
+        guards: 'find-completed-tasks getBy: a completion range spans at most 92 days',
+    },
+    {
+        id: 'due-range-limit',
+        prompt: 'Which tasks that were due over the past 3 months have I completed?',
+        expect: [ToolNames.FIND_COMPLETED_TASKS],
+        check: (input) => completedRangeWithinLimit(input, 'due'),
+        guards: 'find-completed-tasks getBy: a due range spans at most 42 days',
     },
     {
         // Either half of the review is a correct opener, and a model that wants
