@@ -341,7 +341,10 @@ describe('formatToolExecutionError', () => {
             expect(output).toContain(
                 'Try next: The Todoist account has not verified its email address',
             )
-            expect(output).toContain('reconnecting will not help')
+            expect(output).toContain('reconnecting will not help, and neither will retrying')
+            expect(output).toContain(
+                'Ask the user to verify the email address on their Todoist account',
+            )
             expect(output).not.toContain('use a token or account with the required access')
         })
 
@@ -349,6 +352,10 @@ describe('formatToolExecutionError', () => {
             const output = formatBatchItemError(unverifiedEmail)
 
             expect(output).toContain('has not verified its email address')
+            expect(output).toContain('reconnecting will not help, and neither will retrying')
+            expect(output).toContain(
+                'Ask the user to verify the email address on their Todoist account',
+            )
             expect(output).not.toContain('use a token or account with the required access')
         })
     })
