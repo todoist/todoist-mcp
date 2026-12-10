@@ -39,7 +39,7 @@ const OutputSchema = {
         .describe(
             'Names of all shared labels visible to you. These have no IDs or metadata — use their names directly when filtering tasks.',
         ),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
 }
 
 const findLabels = {

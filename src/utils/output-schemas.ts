@@ -144,7 +144,7 @@ const ActivityEventSchema = z.object({
 const CollaboratorSchema = z.object({
     id: z.string(),
     name: z.string(),
-    email: z.string(),
+    email: z.string().optional().describe('Absent when the client hides emails.'),
 })
 
 /**

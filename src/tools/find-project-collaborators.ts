@@ -42,7 +42,7 @@ const OutputSchema = {
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
 }
 
 const findProjectCollaborators = {

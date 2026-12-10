@@ -69,7 +69,7 @@ const OutputSchema = {
     nextCursor: z.string().optional(),
     totalCount: z.number().describe('The total number of events in this page.'),
     hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
 }
 
 const findActivity = {

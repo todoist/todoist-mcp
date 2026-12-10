@@ -77,7 +77,10 @@ const OutputSchema = {
             }),
         )
         .describe('Recent karma change events with reasons.'),
-    projectColors: z.record(z.string(), z.string()).describe('Map of project ID to color key.'),
+    projectColors: z
+        .record(z.string(), z.string())
+        .optional()
+        .describe('Map of project ID to color key. Absent when empty.'),
 }
 
 const getProductivityStats = {
