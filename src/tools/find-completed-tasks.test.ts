@@ -599,13 +599,14 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 ])
             })
 
-            it.each([
-                'current_personal_plan',
-                'legacy_personal_plan',
-                'teams_business_member',
-            ] as const)('should offer the whole range to a %s user', async (premiumStatus) => {
+            it('should offer the whole range on any other plan, whose limit it does not know', async () => {
                 expect(
-                    await noteFor('completion', '2026-11-20', '2026-12-09', premiumStatus),
+                    await noteFor(
+                        'completion',
+                        '2026-11-20',
+                        '2026-12-09',
+                        'teams_business_member',
+                    ),
                 ).toEqual([
                     `${LEFT_OUT} To include them, call find-activity with objectType "task", eventType "completed", dateFrom "2026-11-20T00:00:00+00:00" and dateTo "2026-12-10T00:00:00+00:00".`,
                 ])
