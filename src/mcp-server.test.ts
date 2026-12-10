@@ -158,7 +158,7 @@ describe('server info', () => {
                 title: 'Todoist',
                 websiteUrl: 'https://github.com/todoist/todoist-mcp',
                 description:
-                    "The official Todoist MCP server: lets an agent work in a person's Todoist account. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.",
+                    'The official Todoist MCP server. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.',
             }),
         )
     })
