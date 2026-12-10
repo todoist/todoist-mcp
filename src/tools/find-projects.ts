@@ -11,7 +11,7 @@ import {
     searchAllProjects,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
+import { NotesSchema, ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
 import { formatProjectPreview, summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -73,6 +73,7 @@ const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The found projects.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
+    unjoinedTotal: z.number().optional().describe('How many matched, when more than listed.'),
     unjoinedProjects: z
         .array(UnjoinedProjectSchema)
         .optional()
@@ -81,6 +82,7 @@ const OutputSchema = {
         .boolean()
         .optional()
         .describe('More matched than limit; narrow with searchText.'),
+    notes: NotesSchema,
 }
 
 const findProjects = {

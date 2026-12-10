@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { NotesSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const PREVIEW_LINE_COUNT = 5
@@ -40,6 +41,7 @@ const OutputSchema = {
         .string()
         .optional()
         .describe('The shareable download URL. Only present when format is "url".'),
+    notes: NotesSchema,
 }
 
 const exportProject = {

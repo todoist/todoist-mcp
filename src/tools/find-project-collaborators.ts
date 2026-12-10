@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
-import { CollaboratorSchema } from '../utils/output-schemas.js'
+import { CollaboratorSchema, NotesSchema } from '../utils/output-schemas.js'
 import { toComparablePersonName } from '../utils/person-names.js'
 import { summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -41,6 +41,7 @@ const OutputSchema = {
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
+    notes: NotesSchema,
 }
 
 const findProjectCollaborators = {

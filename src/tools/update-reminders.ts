@@ -2,7 +2,11 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { mapReminder } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
-import { FailureSchema, ReminderSchema as ReminderOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    NotesSchema,
+    ReminderSchema as ReminderOutputSchema,
+} from '../utils/output-schemas.js'
 import {
     describeRecipientMismatches,
     resolveReminderRecipients,
@@ -81,6 +85,7 @@ const OutputSchema = {
         updateCount: z.number(),
         failureCount: z.number(),
     }),
+    notes: NotesSchema,
 }
 
 const updateReminders = {

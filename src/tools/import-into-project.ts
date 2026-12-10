@@ -6,6 +6,7 @@ import { ErrorWithContext, ProjectAccessError } from '../tool-execution-error.js
 import { getProjectOrExplain, mapComment, mapTask } from '../tool-helpers.js'
 import {
     CommentSchema,
+    NotesSchema,
     SectionSchema,
     TaskSchema,
     toSectionSummary,
@@ -40,6 +41,7 @@ const OutputSchema = {
     tasks: z.array(TaskSchema).describe('Tasks created by the import.'),
     comments: z.array(CommentSchema).describe('Comments created by the import.'),
     totalCount: z.number().describe('The total number of objects created by the import.'),
+    notes: NotesSchema,
 }
 
 /** The tool result for an import into a project, from a template (`source`) or a CSV. */

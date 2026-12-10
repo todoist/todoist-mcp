@@ -229,7 +229,7 @@ describe('registerTools config', () => {
 })
 
 describe('registerTools strip_emails', () => {
-    // The schema `find-project-collaborators` advertises, which requires `email`.
+    // The schema `find-project-collaborators` advertises.
     const collaboratorOutputSchema = { collaborators: z.array(CollaboratorSchema) }
     const collaboratorResult = {
         textContent: '• Ada (ada@example.com) - ID: 1',
@@ -257,8 +257,6 @@ describe('registerTools strip_emails', () => {
         return callback({}, {})
     }
 
-    // The stripped result lacks the `email` the schema requires, so it no longer matches the schema
-    // and goes out as it is rather than cut down to the declared fields.
     it('strips emails from a collaborator tool when the feature is on', async () => {
         expect(await callWith('find-project-collaborators', [{ name: 'strip_emails' }])).toEqual({
             content: [{ type: 'text', text: '• Ada - ID: 1' }],

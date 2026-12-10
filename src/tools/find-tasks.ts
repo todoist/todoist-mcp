@@ -32,7 +32,7 @@ import {
     LabelsSchema,
     matchesLabels,
 } from '../utils/labels.js'
-import { TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
 import { previewTasks, summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getAssigneeShortNames } from '../utils/user-resolver.js'
@@ -92,9 +92,10 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    tasks: z.array(TaskOutputSchema).describe('The found tasks.'),
+    tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
+    notes: NotesSchema,
 }
 
 const findTasks = {

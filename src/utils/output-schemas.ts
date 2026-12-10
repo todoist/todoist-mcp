@@ -28,6 +28,17 @@ const TaskSchema = z.object({
 })
 
 /**
+ * A task in a list result. Long descriptions are not sent yet; the field is declared ahead of
+ * that change so clients holding this schema accept it.
+ */
+const ListedTaskSchema = TaskSchema.extend({
+    descriptionPreview: z
+        .string()
+        .optional()
+        .describe('In place of a long description: its start, link URLs removed.'),
+})
+
+/**
  * Schema for a mapped project object returned by tools
  */
 const ProjectSchema = z.object({
@@ -141,7 +152,7 @@ const ActivityEventSchema = z.object({
 const CollaboratorSchema = z.object({
     id: z.string(),
     name: z.string(),
-    email: z.string(),
+    email: z.string().optional().describe('Absent when the client hides emails.'),
 })
 
 /**
@@ -194,6 +205,8 @@ const FailureSchema = z.object({
     retryAfterSeconds: z.number().nonnegative().optional(),
 })
 
+const NotesSchema = z.array(z.string()).optional().describe('Warnings and caveats to act on.')
+
 /** Where a template comes from, for the tools that return templates. */
 const TemplateOriginFields = {
     source: z
@@ -210,6 +223,8 @@ export {
     FolderSchema,
     type FolderSummary,
     LabelSchema,
+    ListedTaskSchema,
+    NotesSchema,
     ProjectSchema,
     ReminderSchema,
     SectionSchema,

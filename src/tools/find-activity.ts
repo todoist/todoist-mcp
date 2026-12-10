@@ -8,7 +8,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { ActivityEventSchema } from '../utils/output-schemas.js'
+import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
 import { summarizeList } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'
@@ -68,6 +68,7 @@ const OutputSchema = {
     events: z.array(ActivityEventSchema).describe('The activity events.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
+    notes: NotesSchema,
 }
 
 const findActivity = {
