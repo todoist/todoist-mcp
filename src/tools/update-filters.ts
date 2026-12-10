@@ -54,7 +54,7 @@ const OutputSchema = {
         .describe(
             'The updated filters, as read back after the update. Empty if they could not be read back; updatedFilterIds still lists what was updated.',
         ),
-    totalCount: z.number().optional().describe('The total number of filters updated.'),
+    totalCount: z.number().optional(),
     updatedFilterIds: z.array(z.string()).describe('The IDs of the updated filters.'),
     failures: z
         .array(FailureSchema)

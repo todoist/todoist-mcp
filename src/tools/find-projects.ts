@@ -69,7 +69,7 @@ const UnjoinedProjectSchema = z.object({
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The found projects.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of projects in this page.'),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()).optional(),
     unjoinedTotal: z.number().optional().describe('How many matched, when more than listed.'),

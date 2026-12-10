@@ -60,7 +60,7 @@ const ArgsSchema = {
 const OutputSchema = {
     events: z.array(ActivityEventSchema),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of events in this page.'),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,

@@ -139,6 +139,17 @@ const PREVIOUS_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
     ],
     ['fetch-object', { type: 'task', id: '4', object: PREVIOUS_TASK }],
     [
+        'add-tasks',
+        {
+            tasks: [PREVIOUS_TASK],
+            totalCount: 1,
+            failures: [],
+            totalRequested: 1,
+            successCount: 1,
+            failureCount: 0,
+        },
+    ],
+    [
         'find-projects',
         { projects: [], totalCount: 0, hasMore: false, appliedFilters: { searchText: 'Roadmap' } },
     ],
@@ -154,6 +165,12 @@ const PREVIOUS_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
         },
     ],
 ]
+
+/** A value 23.0.1 sent for each of the fields below. */
+const PREVIOUS_RELEASE_VALUES: Record<string, unknown> = {
+    totalCount: 20,
+    appliedFilters: { searchText: 'budget', limit: 20, cursor: null },
+}
 
 /** Every top-level field 23.0.1 sent that this release leaves out: each stays declared, optional. */
 const PREVIOUS_RELEASE_FIELDS: Record<string, string[]> = {
@@ -220,8 +237,11 @@ describe('output schemas', () => {
                 | undefined
 
             for (const field of fields) {
-                expect(schema?.properties).toHaveProperty(field)
                 expect(schema?.required ?? []).not.toContain(field)
+                const check = new AjvJsonSchemaValidator().getValidator(
+                    schema?.properties?.[field] ?? false,
+                )(PREVIOUS_RELEASE_VALUES[field])
+                expect(check).toEqual(expect.objectContaining({ valid: true }))
             }
         },
     )

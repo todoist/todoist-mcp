@@ -30,7 +30,7 @@ const ArgsSchema = {
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The found personal labels.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of labels in this page.'),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
     sharedLabels: z
         .array(z.string())

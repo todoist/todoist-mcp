@@ -12,7 +12,7 @@ const TaskSchema = z.object({
     description: z.string().optional(),
     dueDate: z.string().optional().describe('ISO 8601.'),
     recurring: z
-        .union([z.boolean(), z.string()])
+        .union([z.literal(false), z.string()])
         .optional()
         .describe('False or absent when not recurring, otherwise the recurrence string.'),
     deadlineDate: z.string().optional().describe('ISO 8601.'),

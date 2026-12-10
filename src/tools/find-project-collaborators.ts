@@ -34,7 +34,7 @@ const OutputSchema = {
         })
         .optional()
         .describe('Information about the project (only present when projectId was provided).'),
-    totalCount: z.number().optional().describe('The total number of users found.'),
+    totalCount: z.number().optional(),
     totalAvailable: z
         .number()
         .optional()

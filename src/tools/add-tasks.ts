@@ -83,7 +83,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The created tasks.'),
-    totalCount: z.number().optional().describe('The total number of tasks created.'),
+    totalCount: z.number().optional(),
     failures: z
         .array(FailureSchema)
         .describe('Tasks that could not be created, with the reason for each.'),
