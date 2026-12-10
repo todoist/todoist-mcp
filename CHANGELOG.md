@@ -1,3 +1,9 @@
+## [23.0.1](https://github.com/todoist/todoist-mcp/compare/v23.0.0...v23.0.1) (2026-12-10)
+
+### Bug Fixes
+
+* stop output validation errors from stripped or trimmed fields ([#845](https://github.com/todoist/todoist-mcp/issues/845)) ([55fbbbd](https://github.com/todoist/todoist-mcp/commit/55fbbbd1398c0ceb1e473f51129484c3ca606066)), closes [#840](https://github.com/todoist/todoist-mcp/issues/840) [#841](https://github.com/todoist/todoist-mcp/issues/841) [#843](https://github.com/todoist/todoist-mcp/issues/843) [#840](https://github.com/todoist/todoist-mcp/issues/840)
+
 ## [23.0.0](https://github.com/todoist/todoist-mcp/compare/v22.1.0...v23.0.0) (2026-12-10)
 
 ### ⚠ BREAKING CHANGES

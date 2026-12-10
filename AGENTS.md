@@ -57,7 +57,7 @@ Fill in [`.github/PULL_REQUEST_TEMPLATE.md`](.github/PULL_REQUEST_TEMPLATE.md) a
 
 `structuredContent` is sanitised with `removeNullFields` before it leaves the server, so a null can never reach a client. A nullable output field therefore declares a value the tool cannot deliver: the MCP SDK validates the sanitised payload against the declared `outputSchema` and fails the whole call with `Output validation error` the moment that field is stripped.
 
-Declare the field `.optional()` instead and leave the key out of `structuredContent` (`foo: value ?? undefined`) when there is nothing to report. `src/tools/output-schema-nullability.test.ts` enforces this across every registered tool.
+Declare the field `.optional()` instead and leave the key out of `structuredContent` (`foo: value ?? undefined`) when there is nothing to report. The sanitiser also drops empty objects, so a required field that can be `{}` (a record, or an object whose keys are all optional) must be `.optional()` too. `src/tools/output-schema-nullability.test.ts` enforces both across every registered tool.
 
 ### Tool annotations must describe the tool's worst case
 

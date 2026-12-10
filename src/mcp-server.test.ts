@@ -1,10 +1,11 @@
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { type ColorKey, TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { getMcpServer } from './mcp-server.js'
+import { type Features, getMcpServer } from './mcp-server.js'
 import {
     createMockApiResponse,
     createMockProject,
+    createMockSection,
     createMockTask,
     createMockTemplate,
     createMockUser,
@@ -21,8 +22,9 @@ const CLAUDE_CODE_DESCRIPTION_LIMIT = 4_096
 async function withClient<T>(
     use: (client: Client) => Promise<T>,
     client = new Client({ name: 'mcp-server-test', version: '1.0.0' }),
+    features: Features = [],
 ): Promise<T> {
-    const server = getMcpServer({ token: 'test-token' })
+    const server = getMcpServer({ token: 'test-token', features })
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
     await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
     try {
@@ -267,6 +269,49 @@ describe('tool results over MCP', () => {
         ])
     })
 
+    it('sends section archive states after the JSON accepted by clients with cached schemas', async () => {
+        vi.spyOn(TodoistApi.prototype, 'archiveSection').mockResolvedValue(
+            createMockSection({ id: 's1', name: 'First', isArchived: true }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'unarchiveSection').mockResolvedValue(
+            createMockSection({ id: 's2', name: 'Second', isArchived: false }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'updateSection').mockResolvedValue(
+            createMockSection({ id: 's3', name: 'Renamed' }),
+        )
+
+        const result = await withClient(async (client) => {
+            await client.listTools()
+            return client.callTool({
+                name: 'update-sections',
+                arguments: {
+                    sections: [
+                        { id: 's1', isArchived: true },
+                        { id: 's2', isArchived: false },
+                        { id: 's3', name: 'Renamed' },
+                    ],
+                },
+            })
+        })
+
+        expect(result.isError).toBeFalsy()
+        // The last patch release allowed only id, name, sectionOrder and description per section.
+        expect(result.structuredContent).toEqual({
+            sections: [
+                { id: 's1', name: 'First', sectionOrder: 1 },
+                { id: 's2', name: 'Second', sectionOrder: 1 },
+                { id: 's3', name: 'Renamed', sectionOrder: 1 },
+            ],
+            updatedSectionIds: ['s1', 's2', 's3'],
+            failures: [],
+            appliedOperations: { updateCount: 3, failureCount: 0 },
+        })
+        expect(result.content).toEqual([
+            { type: 'text', text: JSON.stringify(result.structuredContent) },
+            { type: 'text', text: 'Section s1 is archived. Section s2 is active.' },
+        ])
+    })
+
     // The API can send a colour the server doesn't know, and the advertised output schema lists
     // only the colours it does. A client that checks results against that schema would reject the
     // whole listing, so the server sends the project without its colour instead.
@@ -299,5 +344,55 @@ describe('tool results over MCP', () => {
             expect.objectContaining({ name: 'Work', color: 'blue' }),
         ])
         expect(projects[0]?.name).toBe('Inbox')
+    })
+
+    // strip_emails drops every `email` key from a collaborator tool's result. The SDK checks the
+    // result against the advertised output schema and fails the whole call if it doesn't match.
+    it('should return collaborators without their emails when the client hides emails', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getUser').mockResolvedValue(createMockUser({ id: 'me' }))
+        vi.spyOn(TodoistApi.prototype, 'getProject').mockResolvedValue(
+            createMockProject({ id: 'shared', name: 'Shared', isShared: true }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'getProjectCollaborators').mockResolvedValue({
+            results: [{ id: '1', name: 'Ada Lovelace', email: 'ada@example.com' }],
+            nextCursor: null,
+        })
+
+        const result = await withClient(
+            async (client) => {
+                await client.listTools()
+                return client.callTool({
+                    name: 'find-project-collaborators',
+                    arguments: { projectId: 'shared' },
+                })
+            },
+            undefined,
+            [{ name: 'strip_emails' }],
+        )
+
+        expect(result.isError).toBeFalsy()
+        expect(result.structuredContent).toEqual(
+            expect.objectContaining({ collaborators: [{ id: '1', name: 'Ada Lovelace' }] }),
+        )
+        expect(JSON.stringify(result.content)).not.toContain('ada@example.com')
+    })
+
+    // Called with no arguments, the tool echoes an empty filter object, which the server's
+    // sanitiser drops; the schema required it, so the call used to fail output validation.
+    it('should search every collaborator when called with no arguments', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getUser').mockResolvedValue(
+            createMockUser({ id: 'me', fullName: 'Me Myself' }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'getProjects').mockResolvedValue(createMockApiResponse([]))
+
+        const result = await withClient(async (client) => {
+            await client.listTools()
+            return client.callTool({ name: 'find-project-collaborators', arguments: {} })
+        })
+
+        expect(result.isError).toBeFalsy()
+        expect(result.structuredContent).toEqual(
+            expect.objectContaining({ collaborators: [expect.objectContaining({ id: 'me' })] }),
+        )
     })
 })

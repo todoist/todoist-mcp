@@ -59,7 +59,6 @@ const ArgsSchema = {
 
 const OutputSchema = {
     events: z.array(ActivityEventSchema),
-    timeZone: z.string().optional().describe('Local zone for eventDate, with UTC as fallback.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
     notes: NotesSchema,
@@ -117,11 +116,11 @@ const findActivity = {
         return {
             structuredContent: {
                 events,
-                timeZone: events.length ? await getActivityTimeZone(client) : undefined,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
-                // An empty page can mean the events are older than the plan keeps.
-                notes: events.length === 0 ? ['Activity logs only show recent events.'] : undefined,
+                notes: events.length
+                    ? [`Display event times in ${await getActivityTimeZone(client)}.`]
+                    : ['Activity logs only show recent events.'],
             },
         }
     },

@@ -37,7 +37,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     sections: z
-        .array(SectionOutputSchema.extend({ projectId: z.string() }))
+        .array(SectionOutputSchema.extend({ projectId: z.string().optional() }))
         .describe('The created sections.'),
     failures: z
         .array(FailureSchema)

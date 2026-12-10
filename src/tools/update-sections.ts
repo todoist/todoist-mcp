@@ -52,7 +52,7 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    sections: z.array(SectionOutputSchema.extend({ isArchived: z.boolean() })),
+    sections: z.array(SectionOutputSchema),
     updatedSectionIds: z.array(z.string()).describe('The IDs of the updated sections.'),
     failures: z
         .array(FailureSchema)
@@ -91,10 +91,19 @@ const updateSections = {
             ),
         ]
         const updatedSections = succeeded.map(({ section }) => section)
+        // Cached MCP schemas reject isArchived on sections. Keep it for direct callers,
+        // and send the last confirmed state after the JSON when an archive change was requested.
+        const archiveStates = partitioned.succeeded
+            .filter(({ item }) => item.isArchived !== undefined)
+            .map(
+                ({ value: { section } }) =>
+                    `Section ${section.id} is ${section.isArchived ? 'archived' : 'active'}.`,
+            )
 
         logBatchFailures(ToolNames.UPDATE_SECTIONS, sections.length, failures)
 
         return {
+            textContent: archiveStates.length ? archiveStates.join(' ') : undefined,
             structuredContent: {
                 sections: updatedSections.map((section) => ({
                     ...toSectionSummary(section),

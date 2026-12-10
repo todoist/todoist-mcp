@@ -200,8 +200,8 @@ function registerTools({
         titlePrefix: 'Todoist',
         createContext: () => client,
         formatError: formatToolExecutionError,
-        // Tools send no prose, so this JSON block is the only content a client that ignores
-        // structuredContent gets. The MCP spec asks for it, and Cursor drops a result without it.
+        // Clients that ignore structuredContent read this JSON block. The MCP spec asks
+        // for it, and Cursor drops structured results that have no content block.
         structuredContentAsText: true,
         wrapExecute: async (tool, run) => {
             const result = await runWithUsageTrackingContext(tool.name, () => executeWithRetry(run))

@@ -70,6 +70,7 @@ const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The found projects.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
+    unjoinedTotal: z.number().optional().describe('How many matched, when more than listed.'),
     unjoinedProjects: z
         .array(UnjoinedProjectSchema)
         .optional()
@@ -78,7 +79,6 @@ const OutputSchema = {
         .boolean()
         .optional()
         .describe('More matched than limit; narrow with searchText.'),
-    unjoinedTotal: z.number().optional().describe('How many matched, when more than listed.'),
     notes: NotesSchema,
 }
 

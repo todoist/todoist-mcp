@@ -78,7 +78,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                     }),
                 ],
                 hasMore: false,
-                timeZone: 'UTC',
+                notes: ['Display event times in UTC.'],
             })
             expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
             expect(mockTodoistApi.getProjectCollaborators).not.toHaveBeenCalled()
@@ -143,7 +143,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
 
             expect(result.structuredContent.nextCursor).toBe('next-page-cursor')
             expect(result.structuredContent.hasMore).toBe(true)
-            expect(result.structuredContent.notes).toBeUndefined()
+            expect(result.structuredContent.notes).toEqual(['Display event times in UTC.'])
         })
     })
 
@@ -169,9 +169,9 @@ describe(`${FIND_ACTIVITY} tool`, () => {
 
             const { structuredContent } = await findActivity.execute({ limit: 20 }, mockTodoistApi)
 
-            expect(structuredContent.timeZone).toBe('America/Chicago')
+            expect(structuredContent.notes).toEqual(['Display event times in America/Chicago.'])
             const localDate = new Intl.DateTimeFormat('sv-SE', {
-                timeZone: structuredContent.timeZone,
+                timeZone: 'America/Chicago',
                 dateStyle: 'short',
                 timeStyle: 'short',
             })
@@ -210,7 +210,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(structuredContent.timeZone).toBe('UTC')
+                expect(structuredContent.notes).toEqual(['Display event times in UTC.'])
                 expect(structuredContent.events[0]?.eventDate).toBe('2024-10-23T10:30:00.000Z')
             },
         )
