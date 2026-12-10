@@ -7,7 +7,7 @@ import {
     resolveInboxProjectId,
     toListedTasks,
 } from '../tool-helpers.js'
-import { ApiLimits } from '../utils/constants.js'
+import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS, ONE_HOUR_MS } from '../utils/constants.js'
 import {
     getDateInOffset,
     getStartOfDay,
@@ -21,6 +21,23 @@ import { ToolNames } from '../utils/tool-names.js'
 const { FIND_ACTIVITY } = ToolNames
 
 const DEFAULT_DATE_WINDOW_DAYS = 7
+
+/**
+ * The longest range this tool sends, in days with both since and until included, for each
+ * getBy mode. The API refuses until minus since above 3 × 31 days by completion and 6 weeks
+ * plus 2 days by due; these stay inside that even when a daylight-saving change adds an hour.
+ */
+const MAX_RANGE_DAYS = { completion: 92, due: 42 } as const
+
+function assertRangeWithinLimit(getBy: keyof typeof MAX_RANGE_DAYS, since: string, until: string) {
+    const maxDays = MAX_RANGE_DAYS[getBy]
+    const days = (Date.parse(until) - Date.parse(since)) / 86_400_000 + 1
+    if (days <= maxDays) return
+    const recentSince = shiftDateStringByDays(until, 1 - maxDays)
+    throw new Error(
+        `since "${since}" to until "${until}" is ${days} days; getBy "${getBy}" allows ${maxDays}. Split it, such as since "${recentSince}" and until "${until}" for the most recent ${maxDays} days.`,
+    )
+}
 
 /**
  * Resolve the effective local-date window for completed-task queries.
@@ -60,34 +77,28 @@ const ArgsSchema = {
         .enum(['completion', 'due'])
         .default('completion')
         .describe(
-            'Which date since and until apply to: the day each task was completed ("completion") or the day it was due ("due").',
+            `"completion" finds tasks by when they were completed, "due" by when they were due. since to until spans at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} for "due", both included.`,
         ),
     since: z.iso
         .date()
         .optional()
         .describe(
-            'First day of the range. When omitted, 6 days before until (or before today), giving a 7-day range.',
+            'Optional start date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days before until (or today if until is omitted), resulting in a 7-day window.',
         ),
     until: z.iso
         .date()
         .optional()
         .describe(
-            'Last day of the range. When omitted, 6 days after since, or today when since is omitted too.',
+            'Optional end date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.',
         ),
-    workspaceId: z
-        .string()
-        .optional()
-        .describe(
-            "The ID of a workspace, as listed among the user's workspaces; only tasks completed in its projects are returned.",
-        ),
+    workspaceId: z.string().optional().describe('The ID of the workspace to get the tasks for.'),
     projectId: z
         .string()
         .optional()
-        .describe('The ID of the project to get the tasks for. Use "inbox" for the inbox.'),
-    sectionId: z
-        .string()
-        .optional()
-        .describe('The ID of a section; only tasks completed in that section are returned.'),
+        .describe(
+            'The ID of the project to get the tasks for. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
+        ),
+    sectionId: z.string().optional().describe('The ID of the section to get the tasks for.'),
     parentId: z.string().optional().describe('The ID of the parent task to get the tasks for.'),
     responsibleUser: z
         .string()
@@ -102,7 +113,7 @@ const ArgsSchema = {
         .min(1)
         .max(ApiLimits.COMPLETED_TASKS_MAX)
         .default(ApiLimits.COMPLETED_TASKS_DEFAULT)
-        .describe('How many tasks to return in one page. Pass the returned cursor to get more.'),
+        .describe('The maximum number of tasks to return.'),
     cursor: z
         .string()
         .optional()
@@ -151,6 +162,11 @@ const findCompletedTasks = {
             )
         }
 
+        // A direct call to execute skips the schema, and with it the default.
+        const mode = getBy === 'due' ? 'due' : 'completion'
+        // Without both dates the window defaults to 7 days, which always fits.
+        if (since && until) assertRangeWithinLimit(mode, since, until)
+
         // Resolve assignee name to user ID if provided
         const resolved = await resolveResponsibleUser(client, responsibleUser)
         const assigneeEmail = resolved?.email
@@ -183,14 +199,18 @@ const findCompletedTasks = {
 
         // Each end takes the offset in force on its own date: the current offset is wrong
         // for a date on the other side of a daylight-saving change. The range runs from
-        // the start of `since` to the last second before the day after `until` starts.
+        // the start of `since` to the last microsecond before the day after `until` starts:
+        // the API includes `until` itself and compares completion times to the microsecond,
+        // which toISOString cannot express.
         const userTimezone = user.tzInfo?.timezone
         const startOfDay = (date: string) =>
             new Date(getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset }))
         const sinceDateTime = startOfDay(effectiveDateRange.since).toISOString()
         const untilDateTime = new Date(
-            startOfDay(shiftDateStringByDays(effectiveDateRange.until, 1)).getTime() - 1000,
-        ).toISOString()
+            startOfDay(shiftDateStringByDays(effectiveDateRange.until, 1)).getTime() - 1,
+        )
+            .toISOString()
+            .replace(/Z$/, '999Z')
         const effectiveArgs = {
             ...args,
             since: effectiveDateRange.since,
@@ -198,7 +218,7 @@ const findCompletedTasks = {
         }
 
         const { items, nextCursor } =
-            getBy === 'completion'
+            mode === 'completion'
                 ? await client.getCompletedTasksByCompletionDate({
                       ...rest,
                       ...(normalizedCursor ? { cursor: normalizedCursor } : {}),
@@ -227,6 +247,8 @@ const findCompletedTasks = {
                 { ...effectiveArgs, projectId: resolvedProjectId },
                 userGmtOffset,
                 userTimezone,
+                // Every other status, or none, leaves the API to judge what can be read.
+                user.premiumStatus === 'not_premium' ? FREE_PLAN_ACTIVITY_DAYS : undefined,
             ),
             ...(listed.notes ?? []),
         ]
@@ -258,6 +280,7 @@ function recurringCompletionsNote(
     args: ResolvedFindCompletedTasksArgs,
     userGmtOffset: string,
     userTimezone: string | null | undefined,
+    activityDays: number | undefined,
 ): string {
     const leftOut = 'Completions of recurring tasks that are still active are not in this list.'
     const scope = [
@@ -277,13 +300,28 @@ function recurringCompletionsNote(
         : ''
     const actor = args.responsibleUser ? ' Its initiatorId selects who completed the task.' : ''
 
+    const planLimit =
+        activityDays && `The user's plan keeps only the last ${activityDays} days of activity`
+
     if (args.getBy === 'due') {
-        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}`
+        const keptOnly = planLimit ? ` ${planLimit}, so it reports only those.` : ''
+        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}${keptOnly}`
     }
     const startOfDay = (date: string) =>
         getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset })
     const dateFrom = startOfDay(args.since)
     const dateTo = startOfDay(shiftDateStringByDays(args.until, 1))
+    if (planLimit) {
+        const oldestKept = Date.now() - activityDays * 24 * ONE_HOUR_MS
+        if (Date.parse(dateTo) <= oldestKept) {
+            return `${leftOut} ${planLimit}, where they are reported, so they cannot be looked up for this range: tell the user they were not checked.`
+        }
+        // Without dateFrom the API starts at the oldest activity the plan keeps, which
+        // spares computing that instant here.
+        if (Date.parse(dateFrom) < oldestKept) {
+            return `${leftOut} ${planLimit}. To include the ones from then, call ${FIND_ACTIVITY} with objectType "task", eventType "completed"${scope} and dateTo "${dateTo}", without dateFrom, and tell the user that earlier ones were not checked.${limitations}${actor}`
+        }
+    }
     return `${leftOut} To include them, call ${FIND_ACTIVITY} with objectType "task", eventType "completed"${scope}, dateFrom "${dateFrom}" and dateTo "${dateTo}".${limitations}${actor}`
 }
 

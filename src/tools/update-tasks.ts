@@ -57,12 +57,7 @@ const TasksUpdateSchema = z.object({
         .string()
         .optional()
         .describe('Make the task a subtask of this task ID. Omit unless the parent should change.'),
-    order: z
-        .number()
-        .optional()
-        .describe(
-            'New position among the tasks under the same parent or section; lower comes first.',
-        ),
+    order: z.number().optional().describe('The new order of the task within its parent/section.'),
     priority: PrioritySchema.optional().describe(PRIORITY_INPUT_DESCRIPTION),
     dueString: z
         .preprocess(
@@ -180,7 +175,7 @@ const ArgsSchema = {
         .array(TasksUpdateSchema)
         .min(1)
         .max(MAX_TASKS_PER_OPERATION)
-        .describe(`The tasks to update (up to ${MAX_TASKS_PER_OPERATION} per call).`),
+        .describe(`The tasks to update (max ${MAX_TASKS_PER_OPERATION}).`),
 }
 
 const OutputSchema = {
@@ -207,7 +202,7 @@ const OutputSchema = {
 const updateTasks = {
     name: ToolNames.UPDATE_TASKS,
     description:
-        'Change existing tasks: content, dates, priority, labels, assignee, or project, section and parent (which moves the task). Send only the fields that change; each overwrites the current value, and labels replace all existing labels. Assigning a task notifies the assignee.',
+        'Update existing tasks including content, dates, priorities, and assignments. Send only the fields that change.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: assigning a task notifies the new assignee.

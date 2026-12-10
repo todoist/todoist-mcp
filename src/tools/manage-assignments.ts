@@ -16,16 +16,12 @@ const MAX_TASKS_PER_OPERATION = BatchLimits.BULK_ACTIONS_PER_OPERATION
 const AssignmentOperationSchema = z.enum(['assign', 'unassign', 'reassign'])
 
 const ArgsSchema = {
-    operation: AssignmentOperationSchema.describe(
-        'assign gives the tasks to responsibleUser; unassign leaves them with no assignee; reassign gives them to responsibleUser, only those currently assigned to fromAssigneeUser when it is set.',
-    ),
+    operation: AssignmentOperationSchema.describe('The assignment operation to perform.'),
     taskIds: z
         .array(z.string())
         .min(1)
         .max(MAX_TASKS_PER_OPERATION)
-        .describe(
-            `The IDs of the tasks, as returned when finding tasks (up to ${MAX_TASKS_PER_OPERATION} per call).`,
-        ),
+        .describe(`The IDs of the tasks to operate on (max ${MAX_TASKS_PER_OPERATION}).`),
     responsibleUser: z
         .string()
         .optional()
@@ -84,7 +80,7 @@ const OutputSchema = {
 
 const manageAssignments = {
     name: ToolNames.MANAGE_ASSIGNMENTS,
-    description: `Assign, unassign or reassign tasks in bulk, replacing each task's current assignee. Assigning notifies the new assignee, who must collaborate on the task's project. Each task is updated independently, so one failure does not undo the others; failures are reported per task. Use dryRun to check the changes first.`,
+    description: `Assign, unassign or reassign up to ${MAX_TASKS_PER_OPERATION} tasks at once. Assigning notifies the new assignee. Each task is updated independently, so one failure does not undo the others; failures are reported per task. Use dryRun to check the changes first.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: assigning a task notifies the new assignee.

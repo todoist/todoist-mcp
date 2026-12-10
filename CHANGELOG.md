@@ -1,3 +1,11 @@
+## [24.0.2](https://github.com/todoist/todoist-mcp/compare/v24.0.1...v24.0.2) (2026-12-10)
+
+### Bug Fixes
+
+* explain unverified-email refusals and find-comments calls without an ID ([#852](https://github.com/todoist/todoist-mcp/issues/852)) ([2b2d8e0](https://github.com/todoist/todoist-mcp/commit/2b2d8e0d7787f2f8be1d9322ddc5d85e9f0982ed))
+* refuse completed-task ranges the API rejects, and keep until's last second ([#851](https://github.com/todoist/todoist-mcp/issues/851)) ([b089bfe](https://github.com/todoist/todoist-mcp/commit/b089bfec46045c0567e1ec8f3c7e8baecce2a624))
+* stop steering free-plan users to activity their plan does not keep ([#853](https://github.com/todoist/todoist-mcp/issues/853)) ([c886695](https://github.com/todoist/todoist-mcp/commit/c886695135516a5cbdecd2423c95e8e5f2e73aa4))
+
 ## [24.0.1](https://github.com/todoist/todoist-mcp/compare/v24.0.0...v24.0.1) (2026-12-10)
 
 ### Bug Fixes

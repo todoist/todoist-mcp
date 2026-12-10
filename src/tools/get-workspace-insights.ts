@@ -10,14 +10,14 @@ const ArgsSchema = {
         .string()
         .min(1)
         .describe(
-            'The workspace to report on, by its ID or name. A partial name works when only one workspace matches it.',
+            'The workspace ID or name. Supports exact ID, exact name match (case-insensitive), or unique partial name match.',
         ),
     projectIds: z
         .array(z.string().min(1))
         .min(1)
         .max(ApiLimits.FILTER_VALUES_MAX)
         .optional()
-        .describe('Only report on these projects of the workspace. Omit for all of them.'),
+        .describe('Optional list of project IDs to scope insights to specific projects.'),
 }
 
 const ProjectInsightSchema = z.object({
@@ -53,7 +53,7 @@ const OutputSchema = {
 const getWorkspaceInsights = {
     name: ToolNames.GET_WORKSPACE_INSIGHTS,
     description:
-        "Get health and progress insights across the projects in a workspace. Returns the workspace's ID and name, and for each project its health status (with whether that data is stale or being refreshed) and progress: completed and active task counts and percent complete. Useful for a cross-project health overview.",
+        'Get aggregated health and progress insights across all projects in a workspace. Accepts workspace name or ID, with optional project ID filtering. Useful for a cross-project health overview.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {

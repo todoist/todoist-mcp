@@ -13,7 +13,7 @@ const ArgsSchema = {
         .array(z.string().min(1))
         .min(1)
         .max(BatchLimits.BULK_ACTIONS_PER_OPERATION)
-        .describe('The IDs of the completed tasks to reopen.'),
+        .describe('The IDs of the tasks to uncomplete.'),
 }
 
 const OutputSchema = {
@@ -26,7 +26,7 @@ const OutputSchema = {
 
 const uncompleteTasks = {
     name: ToolNames.UNCOMPLETE_TASKS,
-    description: `Reopen completed tasks by ID, restoring each with any completed parent tasks above it. Returns the IDs reopened and the reason for each that was not. Send up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} per call; split larger lists into sequential batches.`,
+    description: `Reopen up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} completed tasks per call by ID. Split larger lists into sequential batches.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

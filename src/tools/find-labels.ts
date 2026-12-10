@@ -18,9 +18,7 @@ const ArgsSchema = {
         .min(1)
         .max(ApiLimits.LABELS_MAX)
         .default(ApiLimits.LABELS_DEFAULT)
-        .describe(
-            'How many personal labels to return in one page. Pass the returned cursor to get more.',
-        ),
+        .describe('The maximum number of labels to return.'),
     cursor: z
         .string()
         .optional()
@@ -46,7 +44,7 @@ const OutputSchema = {
 const findLabels = {
     name: ToolNames.FIND_LABELS,
     description:
-        "List personal labels and shared labels, or search personal labels by name. Returns labels (each personal label's id, name, color, order and isFavorite) and, on the first page, sharedLabels: the names of labels on tasks shared with you, which have no IDs. A search returns every matching personal label at once; otherwise personal labels come a page at a time, with nextCursor and hasMore.",
+        'List personal labels and shared labels. Personal labels have full metadata (id, name, color, order, isFavorite) and support pagination and name search (partial, case insensitive). Shared labels are labels used on tasks shared with you — they are returned as names only (no IDs or metadata), with the first page. When searching, all matching personal labels are fetched across all pages and returned as a single result set (limit and cursor are ignored). When not searching, personal labels are returned with pagination.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

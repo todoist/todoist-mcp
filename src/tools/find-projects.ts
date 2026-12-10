@@ -33,7 +33,7 @@ const ArgsSchema = {
         .min(1)
         .max(ApiLimits.PROJECTS_MAX)
         .default(ApiLimits.PROJECTS_DEFAULT)
-        .describe('How many projects to return in one page. Pass the returned cursor to get more.'),
+        .describe('The maximum number of projects to return.'),
     cursor: z
         .string()
         .optional()
@@ -44,7 +44,7 @@ const ArgsSchema = {
         .enum(['active', 'archived', 'all'])
         .optional()
         .describe(
-            "Whether to return active projects ('active', used when omitted), archived ones ('archived'), or both ('all'). Each project's isArchived says which it is.",
+            "Which projects to return by archive status: 'active' (default, non-archived only), 'archived' (archived only), or 'all' (both active and archived). Each project includes an isArchived field.",
         ),
     folderId: z
         .string()
@@ -87,7 +87,7 @@ const OutputSchema = {
 const findProjects = {
     name: ToolNames.FIND_PROJECTS,
     description:
-        "List or search by name the projects the user has joined. By default only active projects are returned; use archivedStatus ('archived' or 'all') to include archived projects. When searching, when archivedStatus is 'all', or when listing archived projects in a folder, all matching projects are returned (pagination is ignored). Otherwise projects are returned with pagination. Workspace projects the user hasn't joined are left out unless includeUnjoined is set, or a search matches no joined project. Returns each project's ID, name, settings, placement and status flags, plus nextCursor when there are more.",
+        "List or search by name the projects the user has joined. By default only active projects are returned; use archivedStatus ('archived' or 'all') to include archived projects. When searching, when archivedStatus is 'all', or when listing archived projects in a folder, all matching projects are returned (pagination is ignored). Otherwise projects are returned with pagination. Workspace projects the user hasn't joined are left out unless includeUnjoined is set, or a search matches no joined project.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

@@ -30,7 +30,7 @@ npm run tool -- get-overview '{}'
 
 ## Quality Checks
 
-Run `npm run verify` before opening a PR. It runs every check CI runs (lint, format, types, the package tests, build, schema validation, the executable smoke test, and the agent tooling tests when something they read changed) in about ten seconds.
+Run `npm run verify` before opening a PR. It runs every check CI runs except the release-pair job (lint, format, types, the package tests, build, schema validation, the executable smoke test, and the agent tooling tests when something they read changed) in about ten seconds.
 
 ## Tool Changes
 

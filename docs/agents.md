@@ -5,7 +5,7 @@ This repository is set up so coding agents prove their work before they call it 
 ## Layers
 
 1. **Git hooks** run for everyone, people and agents alike, on every commit and push.
-2. **`npm run verify`** runs every CI check locally and records a pass.
+2. **`npm run verify`** runs every CI check locally except the release-pair job, and records a pass.
 3. **`AGENTS.md`** tells agents what done means. Claude Code reads it through `CLAUDE.md`; Codex and Cursor read it directly.
 4. **Skills** in `.agents/skills/` give step-by-step procedures for recurring work. They load only when a task needs them.
 5. **Review**: fresh reviewers and Doistbot check a finished change against the checks in `.agents/checks/`.
@@ -49,7 +49,7 @@ The release workflow commits and pushes to `main` from GitHub Actions, and `npm 
 
 ## `npm run verify`
 
-One command, every check a pull request's CI runs: lint, format, both type checks, the package tests, the agent tooling tests, the build, schema validation and the executable smoke test. It takes about ten seconds, so it always checks the whole tree. Picking only the affected tests would save two seconds and add a way to miss something. The agent tooling tests are the one exception, below.
+One command, every check a pull request's CI runs except the release-pair job: lint, format, both type checks, the package tests, the agent tooling tests, the build, schema validation and the executable smoke test. It takes about ten seconds, so it always checks the whole tree. Picking only the affected tests would save two seconds and add a way to miss something. The agent tooling tests are the one exception, below.
 
 - **Before the checks** it stops if Node is older than `package.json` requires, or if `node_modules` does not match the lockfile. Both make checks fail for reasons unrelated to your change.
 - **Only docs changed** since the branch left `main`: it says there is nothing to check. Docs here means only what no local check reads, `CHANGELOG.md` and `LICENSE`: the format check (oxfmt) reads every other Markdown file, and the JSON and YAML under `.github/`, so a README edit needs verify like code. Adding or deleting a doc counts as code too, since the agent instructions may name it. `.agents/scripts/lib/tree.test.ts` checks that oxfmt leaves alone every file verify leaves out.
@@ -58,7 +58,7 @@ One command, every check a pull request's CI runs: lint, format, both type check
 - **`MCP_TOKEN_BUDGET`** raises the token budget test's limit. CI never sets it, so verify ignores it and says so.
 - **Output:** one line per step. A failing step prints the last 30 lines of its log and the log's path under `.tmp/agents/logs/`.
 - **The record:** after a full pass it writes a content hash of every file local checks read (not docs, not CI-only files) to `.tmp/agents/verified.json`. A run that fails, or sees files change while it runs, deletes it. The push check reads it. When the tree verify passed is exactly the last commit, it also records that commit's changes since `main` by patch, in `.tmp/agents/verified-patches.json`, for the push check's rebase exemption. A run that checks anything first drops from that record the branch's changes, and what's staged or uncommitted, as after `git reset HEAD~1`; so does a run the preflight stops. If it can't rewrite the record it deletes it, and if it can't delete it either, verify fails.
-- **What it cannot see:** the MCP Apps widgets in a real client, the real Todoist API, and how models use tool descriptions. It prints these after every pass.
+- **What it cannot see:** the MCP Apps widgets in a real client, the real Todoist API, how models use tool descriptions, and whether this change and the published release accept each other's results, which CI's release-pair job checks (`npm run test:release-pair`). It prints these after every pass.
 
 If CI gains a step, `.agents/scripts/lib/steps.test.ts` fails until verify gains it too.
 

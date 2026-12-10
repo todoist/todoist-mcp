@@ -11,21 +11,18 @@ const ArgsSchema = {
     projectId: z
         .string()
         .optional()
-        .describe('Find comments for a specific project. Use "inbox" for the inbox.'),
-    commentId: z.string().optional().describe('Get a specific comment by ID.'),
-    cursor: z
-        .string()
-        .optional()
         .describe(
-            'The nextCursor from the previous call with the same taskId or projectId, to get the next page.',
+            'Find comments for a specific project. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
         ),
+    commentId: z.string().optional().describe('Get a specific comment by ID.'),
+    cursor: z.string().optional().describe('Pagination cursor for retrieving more results.'),
     limit: z
         .number()
         .int()
         .min(1)
         .max(ApiLimits.COMMENTS_MAX)
         .optional()
-        .describe('How many comments to return in one page.'),
+        .describe('Maximum number of comments to return'),
 }
 
 const OutputSchema = {
@@ -54,7 +51,9 @@ const findComments = {
         // Validate that exactly one search parameter is provided
         const searchParams = [args.taskId, args.projectId, args.commentId].filter(Boolean)
         if (searchParams.length === 0) {
-            throw new Error('Must provide exactly one of: taskId, projectId, or commentId.')
+            throw new Error(
+                `Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. For a task or project you know by name, get its ID with ${ToolNames.FIND_TASKS} or ${ToolNames.FIND_PROJECTS} first.`,
+            )
         }
         if (searchParams.length > 1) {
             throw new Error(

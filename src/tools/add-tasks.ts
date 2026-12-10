@@ -35,7 +35,7 @@ const TaskSchema = z.object({
         .string()
         .min(1)
         .describe(
-            'The task name shown in task lists. Keep it short and start with a verb, e.g. "Call dentist"; put longer detail in description. Supports Markdown.',
+            'The task name/title. Should be concise and actionable (e.g., "Review PR #123", "Call dentist"). For longer content, use the description field instead. Supports Markdown.',
         ),
     description: optionalString(
         'Additional details, notes, or context for the task. Use this for longer content rather than putting it in the task name. Supports Markdown.',
@@ -52,20 +52,16 @@ const TaskSchema = z.object({
         .array(z.string())
         .max(BatchLimits.LABELS_PER_TASK)
         .optional()
-        .describe('Label names (not IDs) to tag the task with.'),
+        .describe('The labels to attach to the task.'),
     projectId: optionalString(
-        'The ID of the project to add the task to, or "inbox". When omitted, the task goes to the project of its section or parent, or else to the inbox.',
+        'The project ID to add this task to. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
     ),
-    sectionId: optionalString(
-        'The ID of a section to place the task in, which also sets its project. When omitted, the task is outside any section, unless parentId puts it under a task that is in one.',
-    ),
+    sectionId: optionalString('The section ID to add this task to.'),
     parentId: optionalString('The parent task ID (for subtasks).'),
     order: z
         .number()
         .optional()
-        .describe(
-            'Position among the tasks under the same parent or section; lower comes first. When omitted, Todoist places it.',
-        ),
+        .describe('Position of the task among sibling tasks under the same parent/section.'),
     responsibleUser: optionalString(
         'Assign task to this user. Can be "me" (assigns to current user), a user ID, name, or email address. User must be a collaborator on the target project.',
     ),
@@ -82,7 +78,7 @@ const ArgsSchema = {
         .array(TaskSchema)
         .min(1)
         .max(MAX_TASKS_PER_OPERATION)
-        .describe(`The tasks to add (up to ${MAX_TASKS_PER_OPERATION} per call).`),
+        .describe(`The array of tasks to add (max ${MAX_TASKS_PER_OPERATION}).`),
 }
 
 const OutputSchema = {
@@ -99,7 +95,7 @@ const OutputSchema = {
 const addTasks = {
     name: ToolNames.ADD_TASKS,
     description:
-        'Add one or more tasks to a project, section, or parent. Supports assignment to project collaborators. Returns each created task with its ID, and the reason for each task that could not be added.',
+        'Add one or more tasks to a project, section, or parent. Supports assignment to project collaborators.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: assigning a task notifies the new assignee.

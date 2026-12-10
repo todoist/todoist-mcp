@@ -16,16 +16,10 @@ export const ReminderServiceSchema = z.enum(REMINDER_DELIVERY_SERVICES)
  * Shared schema for reminder due date input.
  */
 export const ReminderDueInputSchema = z.object({
-    date: z.string().optional().describe('The day to remind on, as YYYY-MM-DD.'),
+    date: z.string().optional().describe('Due date in YYYY-MM-DD format.'),
     string: z.string().optional().describe('Natural language due string, e.g. "tomorrow at 3pm".'),
-    timezone: z
-        .string()
-        .optional()
-        .describe('The IANA time zone the date and time are in, e.g. "America/New_York".'),
-    lang: z
-        .string()
-        .optional()
-        .describe('The language the natural-language string is written in, e.g. "de".'),
+    timezone: z.string().optional().describe('Timezone for the reminder, e.g. "America/New_York".'),
+    lang: z.string().optional().describe('Language for parsing the due string, e.g. "en".'),
 })
 
 /**
@@ -39,17 +33,7 @@ export const LocationTriggerSchema = z.enum(LOCATION_TRIGGERS)
 export const ReminderIsUrgentSchema = z
     .boolean()
     .optional()
-    .describe('Whether Todoist treats this as an urgent reminder. Not urgent when omitted.')
-
-/**
- * The isUrgent flag on an existing reminder: omitting it keeps the current value.
- */
-export const ReminderIsUrgentUpdateSchema = z
-    .boolean()
-    .optional()
-    .describe(
-        'Whether Todoist treats this as an urgent reminder. Omit to keep the current setting; false turns it off.',
-    )
+    .describe('Whether this is an urgent reminder. Applies to relative and absolute reminders.')
 
 const NOTIFY_USER_DESCRIPTION =
     'Who to remind: user ID, email, name, or "me". Must collaborate on the task\'s project.'

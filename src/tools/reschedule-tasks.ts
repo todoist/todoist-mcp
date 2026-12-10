@@ -23,8 +23,8 @@ const TaskRescheduleSchema = z.object({
         .string()
         .min(1)
         .describe(
-            'The new date, as YYYY-MM-DD, or YYYY-MM-DDTHH:MM:SS for a date and time. ' +
-                'A date alone keeps the time the task already has.',
+            'The new date for the task. Use YYYY-MM-DD for date-only, or YYYY-MM-DDTHH:MM:SS for datetime. ' +
+                'If date-only is provided and the task already has a specific time, the existing time is preserved.',
         ),
     duration: z
         .string()

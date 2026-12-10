@@ -7,7 +7,9 @@ const ArgsSchema = {
     projectId: z
         .string()
         .min(1)
-        .describe('The ID of the project to analyze, as returned when finding projects.'),
+        .describe(
+            'The ID of the project to analyze. This triggers a new health analysis which may take some time to complete.',
+        ),
 }
 
 const OutputSchema = {

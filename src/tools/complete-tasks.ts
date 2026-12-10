@@ -16,7 +16,7 @@ const ArgsSchema = {
         .array(z.string().min(1))
         .min(1)
         .max(BatchLimits.BULK_ACTIONS_PER_OPERATION)
-        .describe('The IDs of the open tasks to complete.'),
+        .describe('The IDs of the tasks to complete.'),
 }
 
 const OutputSchema = {
@@ -29,7 +29,7 @@ const OutputSchema = {
 
 const completeTasks = {
     name: ToolNames.COMPLETE_TASKS,
-    description: `Mark tasks done by ID, as ticking them off in Todoist does: a recurring task moves to its next occurrence, and any other task is completed with its subtasks. Returns the IDs completed and the reason for each that was not. Send up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} per call; split larger lists into sequential batches.`,
+    description: `Complete up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} tasks per call by ID. Split larger lists into sequential batches.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

@@ -8,14 +8,8 @@ import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const CommentUpdateSchema = z.object({
-    id: z
-        .string()
-        .min(1)
-        .describe('The ID of the comment, as returned when finding or adding comments.'),
-    content: z
-        .string()
-        .min(1)
-        .describe("The comment's new text, which replaces the old. Supports Markdown."),
+    id: z.string().min(1).describe('The ID of the comment to update.'),
+    content: z.string().min(1).describe('The new content for the comment.'),
 })
 
 const ArgsSchema = {
@@ -43,8 +37,7 @@ const OutputSchema = {
 
 const updateComments = {
     name: ToolNames.UPDATE_COMMENTS,
-    description:
-        'Replace the text of existing comments. The old text is not kept, and an edit notifies nobody. Returns the updated comments and the reason for each comment that could not be updated.',
+    description: 'Update multiple existing comments with new content.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

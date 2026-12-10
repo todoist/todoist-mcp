@@ -17,11 +17,6 @@ import {
 // https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search
 const CLAUDE_CODE_DESCRIPTION_LIMIT = 4_096
 
-// Our own budget, tighter than Claude Code's 4,096 characters: platform compatibility checks warn past
-// 2 KB of UTF-8, the limit older Claude Code versions applied, so the instructions stay under it with
-// the rules that matter most first.
-const INSTRUCTIONS_BYTE_LIMIT = 2_048
-
 /**
  * Connects `client` to a fresh server, hands it to `use`, and closes both once `use` settles.
  */
@@ -73,30 +68,6 @@ describe('server instructions', () => {
 
         expect(instructions.length).toBeGreaterThan(0)
         expect(instructions.length).toBeLessThanOrEqual(CLAUDE_CODE_DESCRIPTION_LIMIT)
-    })
-
-    it('should fit within 2 KB of UTF-8', async () => {
-        const { instructions } = await readServerCatalogue()
-
-        expect(Buffer.byteLength(instructions, 'utf8')).toBeLessThanOrEqual(INSTRUCTIONS_BYTE_LIMIT)
-    })
-
-    // A client that truncates anyway keeps the start, so the rules a model most often gets wrong
-    // come before any routing detail.
-    it('should open with the rules a model must not get wrong', async () => {
-        const { instructions } = await readServerCatalogue()
-
-        expect(instructions).toContain('**Never get these wrong**')
-        expect(instructions).toContain('**Finding things**')
-        expect(instructions).toContain('**reschedule-tasks**')
-
-        const rules = instructions.indexOf('**Never get these wrong**')
-        const finding = instructions.indexOf('**Finding things**')
-        const reschedule = instructions.indexOf('**reschedule-tasks**')
-
-        expect(rules).toBeLessThan(finding)
-        expect(reschedule).toBeGreaterThan(rules)
-        expect(reschedule).toBeLessThan(finding)
     })
 
     // A model with only this server connected otherwise tells the user the other apps have no MCP

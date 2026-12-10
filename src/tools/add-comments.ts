@@ -20,15 +20,17 @@ const CommentSchema = z.object({
     projectId: z
         .string()
         .optional()
-        .describe('The ID of the project to comment on. Use "inbox" for the inbox.'),
-    content: z.string().min(1).describe('The comment text. Supports Markdown.'),
+        .describe(
+            'The ID of the project to comment on. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
+        ),
+    content: z.string().min(1).describe('The content of the comment.'),
     notifyUsers: z
         .array(z.string().min(1))
         .min(1)
         .max(ApiLimits.NOTIFY_USERS_MAX)
         .optional()
         .describe(
-            `The people to notify, each as a user ID, email, full name, or "me". Set this whenever the comment mentions someone; an @mention in the text notifies nobody on its own. Omit to notify whoever the Todoist apps would (the task's assignee, assigner and creator on a first comment, or the previous comment's participants on a reply). Pass ["${NO_NOTIFY_KEYWORD}"] to notify nobody.`,
+            `Who to notify about this comment — a user ID, email, full name, or "me" for each person. Set this whenever the comment mentions someone; the text of an @mention notifies nobody on its own. Omit to notify whoever the Todoist apps would (the task's assignee, assigner and creator on a first comment, or the previous comment's participants on a reply). Pass ["${NO_NOTIFY_KEYWORD}"] to notify nobody.`,
         ),
 })
 
@@ -37,7 +39,9 @@ const ArgsSchema = {
         .array(CommentSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(`The comments to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
+        .describe(
+            `The array of comments to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`,
+        ),
 }
 
 const OutputSchema = {
@@ -60,7 +64,7 @@ type TodoistUser = Awaited<ReturnType<TodoistApi['getUser']>>
 const addComments = {
     name: ToolNames.ADD_COMMENTS,
     description:
-        'Add comments to tasks or projects, optionally notifying collaborators. Each comment goes on either a taskId or a projectId. Returns each created comment with its ID and who was notified, and the reason for each comment that could not be added.',
+        'Add multiple comments to tasks or projects, optionally notifying collaborators. Each comment must specify either taskId or projectId.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: a comment notifies other people.

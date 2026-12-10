@@ -12,25 +12,18 @@ import { ToolNames } from '../utils/tool-names.js'
 const ArgsSchema = {
     action: z
         .enum(['move-to-workspace', 'move-to-personal'])
-        .describe("Into a workspace, or back to the user's personal projects."),
-    projectId: z
-        .string()
-        .min(1)
-        .describe('The ID of the project to move, as returned when finding projects.'),
+        .describe('The action to perform on the project.'),
+    projectId: z.string().min(1).describe('The ID of the project to move.'),
     workspaceId: z
         .string()
         .min(1)
         .optional()
-        .describe(
-            'The ID of the workspace to move the project into. Needed for move-to-workspace.',
-        ),
+        .describe('The target workspace ID. Required when action is move-to-workspace.'),
     folderId: z
         .string()
         .min(1)
         .optional()
-        .describe(
-            'The ID of a folder in that workspace to place the project in. Omit to place it at the top level.',
-        ),
+        .describe('Optional target folder ID within the workspace.'),
     visibility: z
         .enum(['restricted', 'team', 'public'])
         .optional()
@@ -46,8 +39,7 @@ const OutputSchema = {
 
 const projectMove = {
     name: ToolNames.PROJECT_MOVE,
-    description:
-        "Move a project from the user's personal projects into a workspace, or from a workspace back to personal. Moving to personal removes every other collaborator from the project, and is refused when the user's personal project limit is reached. Returns the moved project.",
+    description: 'Move a project between personal and workspace contexts.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Destructive: move-to-personal removes every collaborator from the project.

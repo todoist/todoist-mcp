@@ -13,21 +13,12 @@ import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const PersonalLabelUpdateSchema = z.object({
-    labelType: z.literal('personal').describe("A label of the user's own, changed by its ID."),
+    labelType: z.literal('personal').describe('Update a personal label, identified by its ID.'),
     id: z.string().min(1).describe('The ID of the personal label to update.'),
-    name: z.string().min(1).max(128).optional().describe("The label's new name."),
+    name: z.string().min(1).max(128).optional().describe('The new name of the label.'),
     color: ColorSchema,
-    order: z
-        .number()
-        .int()
-        .optional()
-        .describe("Where the label sits in the user's label list; lower comes first."),
-    isFavorite: z
-        .boolean()
-        .optional()
-        .describe(
-            'Add the label to favorites (true) or remove it (false). Omit to leave it as is.',
-        ),
+    order: z.number().int().optional().describe('The new position of the label in the label list.'),
+    isFavorite: z.boolean().optional().describe('Whether to mark the label as a favorite.'),
 })
 
 const SharedLabelUpdateSchema = z.object({
@@ -53,7 +44,7 @@ const ArgsSchema = {
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
         .describe(
-            `The labels to change (up to ${BatchLimits.ITEMS_PER_OPERATION} per call): a personal label by its ID, or a shared label by its current name and newName.`,
+            `The labels to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call). Use labelType="personal" with an ID to update a personal label, or labelType="shared" with name+newName to rename a shared label.`,
         ),
 }
 
@@ -91,7 +82,7 @@ const OutputSchema = {
 const updateLabels = {
     name: ToolNames.UPDATE_LABELS,
     description:
-        'Change existing labels. Personal labels (identified by ID) can have their name, color, order, and favorite flag changed; each overwrites the current value. Shared labels (identified by name) can only be renamed, which renames them on every task that carries them. Returns the updated personal labels, the renamed shared labels, and the reason for each label that could not be changed.',
+        'Update one or more existing labels. Personal labels (identified by ID) can have their name, color, order, and favorite flag updated. Shared labels (identified by name) can only be renamed.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

@@ -318,6 +318,11 @@ const TODOIST_ERROR_TAG_HINTS: Record<string, string> = {
         'Most often it is a deadline on a free plan: retry without `deadlineDate`. ' +
         'Activity history only goes back as far as the plan allows: retry with a more recent date range. ' +
         'Tell the user what was left out and that it needs a plan upgrade.',
+    // Seen on every kind of request from an account whose email address is unverified.
+    AUTH_EMAIL_NOT_VERIFIED:
+        'The Todoist account has not verified its email address, and Todoist refuses requests until it does. ' +
+        'It is not a token or permission problem: reconnecting will not help, and neither will retrying. ' +
+        'Ask the user to verify the email address on their Todoist account, using the verification email Todoist sent them, then try again.',
     // Seen for an unparseable due string on a create, and for a reschedule sent
     // "today" or a malformed time where an ISO date belongs.
     INVALID_DATE:
@@ -608,6 +613,27 @@ export class ProjectAccessError extends Error {
 }
 
 /**
+ * The activity log refused a date older than the user's plan keeps. The message is the
+ * recovery advice, shown as written; `reason` is what the logs count it by. The API's
+ * refusal is kept as the cause, and its tag and code are copied up, since a logged
+ * cause's response sits deeper than the log line prints.
+ */
+export class ActivityHistoryLimitError extends Error {
+    readonly reason: 'date_from_too_old' | 'date_to_too_old'
+    readonly tag?: string
+    readonly code?: string | number
+
+    constructor(message: string, reason: ActivityHistoryLimitError['reason'], cause: unknown) {
+        super(message, { cause })
+        this.name = 'ActivityHistoryLimitError'
+        this.reason = reason
+        const info = extractApiErrorInfo(cause)
+        this.tag = info?.tag
+        this.code = info?.code
+    }
+}
+
+/**
  * A reference to a person that fits more than one of them. The message names
  * who it could mean and how to pick one, so it is shown as written rather than
  * truncated: cut short, it could end partway through a user ID that the model
@@ -641,6 +667,21 @@ export class UnconfirmedCreateError extends Error {
         this.name = 'UnconfirmedCreateError'
         this.hint = `The ${noun} may have been saved anyway. Check with ${findWith} before adding it again.`
     }
+}
+
+/**
+ * The refusal the activity log gives a request for activity older than the plan keeps.
+ * Its status, tag and code are those of any plan refusal, so only the API's explanation
+ * tells it apart; should that wording change, the error keeps the general PREMIUM_ONLY advice.
+ */
+export function isActivityHistoryLimitError(error: unknown): boolean {
+    const info = extractApiErrorInfo(error)
+    return (
+        info?.statusCode === 403 &&
+        info.tag === 'PREMIUM_ONLY' &&
+        Number(info.code) === 32 &&
+        (info.message ?? '').startsWith("Activity older than the plan's history limit")
+    )
 }
 
 /**
@@ -789,7 +830,8 @@ export function formatToolExecutionError(error: unknown): string {
     if (
         error instanceof DueStringParseError ||
         error instanceof ProjectAccessError ||
-        error instanceof AmbiguousUserError
+        error instanceof AmbiguousUserError ||
+        error instanceof ActivityHistoryLimitError
     ) {
         return error.message
     }

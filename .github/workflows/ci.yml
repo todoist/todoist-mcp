@@ -74,13 +74,41 @@ jobs:
     # node-version matrix, so branch protection can require one context that
     # doesn't change when the matrix does.
     test:
-        needs: test-matrix
+        needs: [test-matrix, release-pair]
         if: always()
         runs-on: ubuntu-latest
         steps:
-            - name: Verify the test matrix succeeded
+            - name: Verify the test matrix and the release pair succeeded
               run: |
-                  if [ "${{ needs.test-matrix.result }}" != "success" ]; then
+                  if [ "${{ needs.test-matrix.result }}" != "success" ] || [ "${{ needs.release-pair.result }}" != "success" ]; then
                       echo "test-matrix result: ${{ needs.test-matrix.result }}"
+                      echo "release-pair result: ${{ needs.release-pair.result }}"
                       exit 1
                   fi
+
+    # Clients keep a release's tool list for up to an hour, so while a release rolls
+    # out or back, its results meet the other release's output schemas. This runs the
+    # published release and this change side by side and checks both directions.
+    # It needs npm, so `npm run verify` lists it as a blind spot instead of running it.
+    release-pair:
+        timeout-minutes: 15
+        runs-on: ubicloud
+        # It imports a package from npm, so it gets no token beyond reading this repository.
+        permissions:
+            contents: read
+        steps:
+            - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
+
+            - name: Setup Node.js
+              uses: actions/setup-node@v6
+              with:
+                  node-version-file: .nvmrc
+                  cache: 'npm'
+
+            - name: Install dependencies
+              run: npm ci
+
+            - name: Check results against the published release
+              run: npm run test:release-pair

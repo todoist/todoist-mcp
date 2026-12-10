@@ -4,7 +4,7 @@ const PRIORITY_VALUES = ['p1', 'p2', 'p3', 'p4'] as const
 export type Priority = (typeof PRIORITY_VALUES)[number]
 
 export const PRIORITY_INPUT_DESCRIPTION =
-    'How urgent the task is: "p1" is the most urgent and "p4", the default for a new task, the least. Integers like 1, 2, 3, or 4 are not accepted.'
+    'Task priority as a string: "p1" (highest), "p2" (high), "p3" (medium), or "p4" (lowest/default). Integers like 1, 2, 3, or 4 are not accepted.'
 
 export const PrioritySchema = z.enum(PRIORITY_VALUES).describe(PRIORITY_INPUT_DESCRIPTION)
 

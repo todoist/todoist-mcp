@@ -14,11 +14,8 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const SectionUpdateSchema = z
     .object({
-        id: z
-            .string()
-            .min(1)
-            .describe('The ID of the section, as returned when finding or adding sections.'),
-        name: z.string().min(1).optional().describe("The section's new name."),
+        id: z.string().min(1).describe('The ID of the section to update.'),
+        name: z.string().min(1).optional().describe('The new name of the section.'),
         description: z
             .preprocess(
                 // An empty string clears it. `null` is still accepted from callers
@@ -29,7 +26,7 @@ const SectionUpdateSchema = z
                 z
                     .string()
                     .describe(
-                        "The section's new description, in Markdown. An empty string clears it.",
+                        'The description of the section (Markdown). Pass an empty string to clear it.',
                     ),
             )
             .optional(),
@@ -69,8 +66,7 @@ const OutputSchema = {
 
 const updateSections = {
     name: ToolNames.UPDATE_SECTIONS,
-    description:
-        'Rename, re-describe, archive or unarchive existing sections; each field sent overwrites the current value. Archiving hides a section with its tasks until unarchived. Returns the updated sections and the reason for each failure.',
+    description: 'Update, archive or unarchive multiple existing sections.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

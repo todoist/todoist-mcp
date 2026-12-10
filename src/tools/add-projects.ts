@@ -39,7 +39,7 @@ const ProjectSchema = z.object({
         .min(1)
         .optional()
         .describe(
-            "The project's name. It can be omitted only with templateId, which then names the project after the template.",
+            "The name of the project. Required, except with templateId, where it defaults to the template's name.",
         ),
     templateId: z
         .string()
@@ -51,19 +51,15 @@ const ProjectSchema = z.object({
     parentId: z
         .string()
         .optional()
-        .describe(
-            'The ID of an existing project to nest this one under as a sub-project. Omit for a top-level project.',
-        ),
+        .describe('The ID of the parent project. If provided, creates this as a sub-project.'),
     isFavorite: z
         .boolean()
         .optional()
-        .describe(
-            "Whether to add the project to the user's favorites. Not a favorite when omitted.",
-        ),
+        .describe('Whether the project is a favorite. Defaults to false.'),
     viewStyle: z
         .enum(PROJECT_VIEW_STYLES)
         .optional()
-        .describe("How Todoist displays the project's tasks. A list when omitted."),
+        .describe('The project view style. Defaults to "list".'),
     description: z
         .string()
         .optional()
@@ -79,7 +75,8 @@ const ProjectSchema = z.object({
         .min(1)
         .optional()
         .describe(
-            'The name or ID of the workspace to create the project in. Omit for a personal project.',
+            'The workspace to create the project in. Accepts a workspace name or workspace ID. ' +
+                'If not provided, creates a personal project.',
         ),
     folderId: z
         .string()
@@ -113,7 +110,9 @@ const ArgsSchema = {
         .array(ProjectSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(`The projects to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
+        .describe(
+            `The array of projects to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`,
+        ),
 }
 
 const OutputSchema = {
@@ -129,8 +128,7 @@ const OutputSchema = {
 
 const addProjects = {
     name: ToolNames.ADD_PROJECTS,
-    description:
-        'Create projects, personal or in a workspace, either empty or filled from a template with its sections, tasks and comments. Returns each created project with its ID, and the reason for each project that could not be created.',
+    description: 'Add one or more new projects, empty or from a template.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

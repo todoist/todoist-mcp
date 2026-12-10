@@ -81,7 +81,7 @@ describeToolAnnotations({
             idempotentHint: true,
         },
         [ToolNames.PROJECT_MANAGEMENT]: {
-            title: 'Todoist: Archive, Unarchive or Join Project',
+            title: 'Todoist: Project Management',
             readOnlyHint: false,
             destructiveHint: false,
             idempotentHint: true,
@@ -192,7 +192,7 @@ describeToolAnnotations({
             idempotentHint: true,
         },
         [ToolNames.FIND_PROJECT_COLLABORATORS]: {
-            title: 'Todoist: Find Collaborators by Name or Email',
+            title: 'Todoist: Find Project Collaborators',
             readOnlyHint: true,
             destructiveHint: false,
             idempotentHint: true,

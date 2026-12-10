@@ -320,6 +320,35 @@ describe('formatToolExecutionError', () => {
         })
     })
 
+    describe('unverified email (AUTH_EMAIL_NOT_VERIFIED)', () => {
+        // The shape the SDK throws for a REST call from an account that has not verified its email.
+        const unverifiedEmail = Object.assign(new Error('HTTP 403: Forbidden'), {
+            httpStatusCode: 403,
+            responseData: {
+                error: 'Email address has not been verified.',
+                error_code: 415,
+                error_tag: 'AUTH_EMAIL_NOT_VERIFIED',
+                http_code: 403,
+            },
+        })
+
+        it('asks the user to verify their email instead of the generic 403 access hint', () => {
+            const output = formatToolExecutionError(unverifiedEmail)
+
+            expect(output).toContain(
+                'Todoist API request failed (HTTP 403, code 415, tag AUTH_EMAIL_NOT_VERIFIED).',
+            )
+            expect(output).toContain(
+                'Try next: The Todoist account has not verified its email address',
+            )
+            expect(output).toContain('reconnecting will not help, and neither will retrying')
+            expect(output).toContain(
+                'Ask the user to verify the email address on their Todoist account',
+            )
+            expect(output).not.toContain('use a token or account with the required access')
+        })
+    })
+
     describe('unparseable dates (INVALID_DATE)', () => {
         const invalidDate = Object.assign(new Error('Date is invalid'), {
             httpStatusCode: 400,
@@ -378,6 +407,14 @@ describe('formatToolExecutionError', () => {
                 error: 'Premium only feature',
                 expected:
                     "Premium only feature (HTTP 403, code 32, tag PREMIUM_ONLY). The user's Todoist plan does not include a feature this item used. It is not an authentication or permission problem, and retrying the same item will not help. On a task it is most often a deadline on a free plan: retry without `deadlineDate`. Tell the user what was left out and that it needs a plan upgrade.",
+            },
+            {
+                tag: 'AUTH_EMAIL_NOT_VERIFIED',
+                status: 403,
+                code: 415,
+                error: 'Email address has not been verified.',
+                expected:
+                    'Email address has not been verified. (HTTP 403, code 415, tag AUTH_EMAIL_NOT_VERIFIED). The Todoist account has not verified its email address, and Todoist refuses requests until it does. It is not a token or permission problem: reconnecting will not help, and neither will retrying. Ask the user to verify the email address on their Todoist account, using the verification email Todoist sent them, then try again.',
             },
             {
                 tag: 'INVALID_DATE',

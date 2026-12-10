@@ -12,15 +12,8 @@ import { ToolNames } from '../utils/tool-names.js'
 const ArgsSchema = {
     action: z
         .enum(['archive', 'unarchive', 'join'])
-        .describe(
-            'archive hides the project and its tasks until unarchived; join adds the user to a workspace project.',
-        ),
-    projectId: z
-        .string()
-        .min(1)
-        .describe(
-            'The ID of the project, as returned when finding projects (including unjoined workspace projects).',
-        ),
+        .describe('The action to perform on the project.'),
+    projectId: z.string().min(1).describe('The ID of the project.'),
 }
 
 const OutputSchema = {
@@ -31,15 +24,10 @@ const OutputSchema = {
 const projectManagement = {
     name: ToolNames.PROJECT_MANAGEMENT,
     description:
-        "Archive or unarchive a project by its ID, or join a workspace project the user hasn't joined when they ask to. Unarchiving a personal project counts it against the plan's project limit again, and is refused when the limit is reached. A workspace project must be archived before it can be deleted. Returns the project as it is afterwards.",
+        "Archive or unarchive a project by its ID, or join a workspace project the user hasn't joined when they ask to.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
-    annotations: {
-        title: 'Todoist: Archive, Unarchive or Join Project',
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: true,
-    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
         const project = await performAction(args, client)
 

@@ -257,10 +257,11 @@ describe(`${FIND_COMMENTS} tool`, () => {
     })
 
     describe('validation', () => {
-        it('should throw error when no search parameter provided', async () => {
+        it('should say how to get an ID when no search parameter is provided, since comments cannot be listed across the account', async () => {
             await expect(findComments.execute({}, mockTodoistApi)).rejects.toThrow(
-                'Must provide exactly one of: taskId, projectId, or commentId.',
+                'Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. For a task or project you know by name, get its ID with find-tasks or find-projects first.',
             )
+            expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
         })
 
         it('should throw error when multiple search parameters provided', async () => {

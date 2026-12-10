@@ -11,24 +11,20 @@ import { ToolNames } from '../utils/tool-names.js'
 import { FilterOutputSchema } from './find-filters.js'
 
 const FilterSchema = z.object({
-    name: z.string().min(1).describe("The filter's name, shown in the user's list of filters."),
+    name: z.string().min(1).describe('The name of the filter.'),
     query: z
         .string()
         .min(1)
         .describe(
-            'Which tasks the filter shows, in Todoist filter syntax, e.g. "today & p1", "#Work & overdue", "(p1 | p2) & !assigned". ' +
-                '| is OR, & is AND, ! is NOT, parentheses group, and a comma shows several queries side by side.',
+            'The filter query string. Examples: "today & p1", "#Work & overdue", "@email & today", "(p1 | p2) & !assigned". ' +
+                'Operators: | (OR), & (AND), ! (NOT), () grouping, , (multiple queries).',
         ),
-    description: optionalString(
-        'What the filter is for, in Markdown. The filter has no description when omitted.',
-    ),
+    description: optionalString('A markdown description explaining what the filter is for.'),
     color: ColorSchema,
     isFavorite: z
         .boolean()
         .optional()
-        .describe(
-            "Whether to add the filter to the user's favorites. Not a favorite when omitted.",
-        ),
+        .describe('Whether to mark the filter as a favorite. Defaults to false.'),
 })
 
 const ArgsSchema = {
@@ -36,7 +32,9 @@ const ArgsSchema = {
         .array(FilterSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(`The filters to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
+        .describe(
+            `The array of filters to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`,
+        ),
 }
 
 const OutputSchema = {
@@ -53,7 +51,7 @@ const OutputSchema = {
 const addFilters = {
     name: ToolNames.ADD_FILTERS,
     description:
-        'Create personal filters: saved views that list the tasks matching a query. Returns each created filter with its ID, and the reason for each filter that could not be created.',
+        'Add one or more new personal filters. Filters are saved custom views using query syntax to organize tasks.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

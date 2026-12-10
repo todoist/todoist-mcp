@@ -16,7 +16,7 @@ function normalizeColor(val: unknown): string | undefined {
 // Only the keys are advertised. A display name ("Berry Red") is still normalised to its key, and an
 // unrecognised color is still dropped, but the schema is an enum of keys, so a description offering
 // anything else would tell the model to send a value the schema rejects.
-const colorChoices = 'The color Todoist shows beside it in lists and menus.'
+const colorChoices = `Color for the entity. Valid colors: ${colorKeys.join(', ')}.`
 
 // For INPUT: normalizes key or display name → canonical key (or undefined if unrecognized)
 export const ColorSchema = z
