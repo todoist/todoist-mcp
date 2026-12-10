@@ -11,7 +11,7 @@
  *        BASELINE_VERSION=24.0.0 npm run test:release-pair   (default: the latest on npm)
  */
 import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -32,13 +32,16 @@ type CallResult = {
 const baselineSpec = `@todoist/mcp@${process.env.BASELINE_VERSION || 'latest'}`
 
 /**
- * Installs the published release in a directory of its own, with the dependencies a fresh install
- * resolves today, SDK included. The package ships no lockfile, so these can differ from the ones
- * the hosted server was built with.
+ * Installs the published release in a directory of its own. Its dependencies are exact, but its MCP
+ * SDK peers are ranges, and the server SDK turns the Zod schemas into the JSON Schema clients see. A
+ * newer SDK could make the old release advertise the new schemas and hide a break, so the peers are
+ * pinned to the versions in the release's own lockfile; the server pins its core exactly. Hosting
+ * builds from its own lockfile, which can differ.
  */
 async function installBaseline(): Promise<{
     dir: string
     version: string
+    peers: string[]
     getMcpServer: McpServerFactory
 }> {
     const dir = mkdtempSync(join(tmpdir(), 'release-pair-'))
@@ -51,6 +54,27 @@ async function installBaseline(): Promise<{
 }
 
 async function loadBaseline(dir: string) {
+    const { version, peerDependencies = {} } = JSON.parse(
+        execFileSync('npm', ['view', baselineSpec, 'version', 'peerDependencies', '--json'], {
+            encoding: 'utf8',
+        }),
+    ) as { version: string; peerDependencies?: Record<string, string> }
+    const lockUrl = `https://raw.githubusercontent.com/todoist/todoist-mcp/v${version}/package-lock.json`
+    const lock = await fetch(lockUrl)
+    if (!lock.ok) {
+        throw new Error(
+            `Could not read ${lockUrl} (HTTP ${lock.status}), so the MCP SDK peers of ${version} cannot be pinned.`,
+        )
+    }
+    const { packages } = (await lock.json()) as { packages: Record<string, { version?: string }> }
+    const peers = Object.keys(peerDependencies).map((name) => {
+        const locked = packages[`node_modules/${name}`]?.version
+        if (!locked)
+            throw new Error(
+                `The v${version} lockfile has no ${name}, so its version cannot be pinned.`,
+            )
+        return `${name}@${locked}`
+    })
     execFileSync(
         'npm',
         [
@@ -61,18 +85,16 @@ async function loadBaseline(dir: string) {
             '--no-audit',
             '--no-fund',
             '--ignore-scripts',
-            baselineSpec,
+            `@todoist/mcp@${version}`,
+            ...peers,
         ],
         { stdio: ['ignore', 'ignore', 'inherit'] },
     )
     const packageDir = join(dir, 'node_modules', '@todoist', 'mcp')
-    const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as {
-        version: string
-    }
     const { getMcpServer } = (await import(
         pathToFileURL(join(packageDir, 'dist', 'index.js')).href
     )) as { getMcpServer: McpServerFactory }
-    return { dir, version, getMcpServer }
+    return { dir, version, peers, getMcpServer }
 }
 
 /** A fake Todoist API on a local port. Requests it has no route for, or fails on, are collected as failures. */
@@ -146,7 +168,9 @@ async function main() {
             ['this checkout', 0],
             [baseline.version, 0],
         ])
-        console.log(`Checking this checkout against ${baselineSpec} (${baseline.version})`)
+        console.log(
+            `Checking this checkout against ${baselineSpec} (${baseline.version}, with ${baseline.peers.join(', ')})`,
+        )
 
         for (const removed of [...published.schemas.keys()].filter(
             (name) => !candidate.schemas.has(name),
