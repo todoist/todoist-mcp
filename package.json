@@ -41,6 +41,7 @@
         "test:watch": "vitest",
         "test:coverage": "vitest run --coverage",
         "test:agents": "vitest run --config vitest.agents.config.ts",
+        "test:release-pair": "tsx scripts/release-pair.ts",
         "verify": "node .agents/scripts/verify.ts",
         "review:worktree": "node .agents/scripts/review-worktree.ts",
         "build": "npm run build:lib && npm run build:apps",

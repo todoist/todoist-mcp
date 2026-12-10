@@ -170,4 +170,5 @@ export const BLIND_SPOTS = [
     'the MCP Apps widgets (src/mcp-apps) rendered in a real client',
     'calls against the real Todoist API (use `npm run tool`, on a test account)',
     'how models use tool descriptions and instructions (use `npm run eval`)',
+    'results against the published release’s output schemas (CI’s release-pair job; `npm run test:release-pair`)',
 ]

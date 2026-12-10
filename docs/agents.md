@@ -58,7 +58,7 @@ One command, every check a pull request's CI runs: lint, format, both type check
 - **`MCP_TOKEN_BUDGET`** raises the token budget test's limit. CI never sets it, so verify ignores it and says so.
 - **Output:** one line per step. A failing step prints the last 30 lines of its log and the log's path under `.tmp/agents/logs/`.
 - **The record:** after a full pass it writes a content hash of every file local checks read (not docs, not CI-only files) to `.tmp/agents/verified.json`. A run that fails, or sees files change while it runs, deletes it. The push check reads it. When the tree verify passed is exactly the last commit, it also records that commit's changes since `main` by patch, in `.tmp/agents/verified-patches.json`, for the push check's rebase exemption. A run that checks anything first drops from that record the branch's changes, and what's staged or uncommitted, as after `git reset HEAD~1`; so does a run the preflight stops. If it can't rewrite the record it deletes it, and if it can't delete it either, verify fails.
-- **What it cannot see:** the MCP Apps widgets in a real client, the real Todoist API, and how models use tool descriptions. It prints these after every pass.
+- **What it cannot see:** the MCP Apps widgets in a real client, the real Todoist API, how models use tool descriptions, and whether this change and the published release accept each other's results, which CI's release-pair job checks (`npm run test:release-pair`). It prints these after every pass.
 
 If CI gains a step, `.agents/scripts/lib/steps.test.ts` fails until verify gains it too.
 
