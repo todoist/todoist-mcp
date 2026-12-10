@@ -52,7 +52,7 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    sections: z.array(SectionOutputSchema).describe('The updated sections.'),
+    sections: z.array(SectionOutputSchema.extend({ isArchived: z.boolean() })),
     updatedSectionIds: z.array(z.string()).describe('The IDs of the updated sections.'),
     failures: z
         .array(FailureSchema)
@@ -96,7 +96,10 @@ const updateSections = {
 
         return {
             structuredContent: {
-                sections: updatedSections.map(toSectionSummary),
+                sections: updatedSections.map((section) => ({
+                    ...toSectionSummary(section),
+                    isArchived: section.isArchived,
+                })),
                 updatedSectionIds: updatedSections.map((section) => section.id),
                 failures,
                 appliedOperations: {

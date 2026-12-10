@@ -1,10 +1,10 @@
 import type { ACTIVITY_EVENT_TYPES, ActivityEvent, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
+import { createMockUser } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { findActivity } from './find-activity.js'
 
-// getUser and getProjectCollaborators are mocked only to prove they are not called.
 const mockTodoistApi = {
     getActivityLogs: vi.fn(),
     getUser: vi.fn(),
@@ -34,6 +34,7 @@ function createMockActivityEvent(overrides: Partial<ActivityEvent> = {}): Activi
 describe(`${FIND_ACTIVITY} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockTodoistApi.getUser.mockResolvedValue(createMockUser())
     })
 
     describe('basic functionality', () => {
@@ -77,9 +78,9 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                     }),
                 ],
                 hasMore: false,
+                timeZone: 'UTC',
             })
-            // Neither the user's time zone nor initiator names are looked up.
-            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
             expect(mockTodoistApi.getProjectCollaborators).not.toHaveBeenCalled()
         })
 
@@ -96,6 +97,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 hasMore: false,
                 notes: ['Activity logs only show recent events.'],
             })
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
         })
 
         it("should return the task's content an event carries", async () => {
@@ -143,6 +145,75 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             expect(result.structuredContent.hasMore).toBe(true)
             expect(result.structuredContent.notes).toBeUndefined()
         })
+    })
+
+    describe('event times', () => {
+        it('returns the local time zone for winter and summer events on the previous local day', async () => {
+            mockTodoistApi.getUser.mockResolvedValue(
+                createMockUser({
+                    tzInfo: {
+                        timezone: 'America/Chicago',
+                        gmtString: '-06:00',
+                        hours: -6,
+                        minutes: 0,
+                        isDst: 0,
+                    },
+                }),
+            )
+            mockTodoistApi.getActivityLogs.mockResolvedValue({
+                results: ['2026-11-24T02:30:00Z', '2026-07-05T01:30:00Z'].map((date) =>
+                    createMockActivityEvent({ eventDate: new Date(date) }),
+                ),
+                nextCursor: null,
+            })
+
+            const { structuredContent } = await findActivity.execute({ limit: 20 }, mockTodoistApi)
+
+            expect(structuredContent.timeZone).toBe('America/Chicago')
+            const localDate = new Intl.DateTimeFormat('sv-SE', {
+                timeZone: structuredContent.timeZone,
+                dateStyle: 'short',
+                timeStyle: 'short',
+            })
+            expect(
+                structuredContent.events.map(({ eventDate }) =>
+                    localDate.format(new Date(eventDate)),
+                ),
+            ).toEqual(['2026-11-23 20:30', '2026-07-04 20:30'])
+        })
+
+        it.each(['unavailable', 'unknown zone'])(
+            'retains events in UTC when the user time zone is %s',
+            async (cause) => {
+                if (cause === 'unavailable') {
+                    mockTodoistApi.getUser.mockRejectedValue(new Error('User lookup failed'))
+                } else {
+                    mockTodoistApi.getUser.mockResolvedValue(
+                        createMockUser({
+                            tzInfo: {
+                                timezone: 'Unknown/Zone',
+                                gmtString: '+05:00',
+                                hours: 5,
+                                minutes: 0,
+                                isDst: 0,
+                            },
+                        }),
+                    )
+                }
+                mockTodoistApi.getActivityLogs.mockResolvedValue({
+                    results: [createMockActivityEvent()],
+                    nextCursor: null,
+                })
+
+                const { structuredContent } = await findActivity.execute(
+                    { limit: 20 },
+                    mockTodoistApi,
+                )
+
+                expect(structuredContent.timeZone).toBe('UTC')
+                expect(structuredContent.events[0]?.eventDate).toBe('2024-10-23T10:30:00.000Z')
+            },
+        )
     })
 
     describe('filtering', () => {

@@ -197,7 +197,11 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
                 name: 'Sprint 12 (done)',
             })
             expect(result.structuredContent.sections).toEqual([
-                expect.objectContaining({ id: 'sec-1', name: 'Sprint 12 (done)' }),
+                expect.objectContaining({
+                    id: 'sec-1',
+                    name: 'Sprint 12 (done)',
+                    isArchived: true,
+                }),
             ])
         })
 
@@ -219,7 +223,7 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
 
             expect(calls).toEqual(['unarchive:sec-q3', 'update:sec-q3'])
             expect(result.structuredContent.sections).toEqual([
-                expect.objectContaining({ id: 'sec-q3', name: 'Q3 review' }),
+                expect.objectContaining({ id: 'sec-q3', name: 'Q3 review', isArchived: false }),
             ])
         })
 
@@ -267,7 +271,7 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
 
             expect(result.structuredContent.updatedSectionIds).toEqual(['sec-1'])
             expect(result.structuredContent.sections).toEqual([
-                expect.objectContaining({ id: 'sec-1', name: 'Sprint 12' }),
+                expect.objectContaining({ id: 'sec-1', name: 'Sprint 12', isArchived: false }),
             ])
             expect(result.structuredContent.failures).toEqual([
                 expect.objectContaining({
@@ -296,7 +300,7 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
 
             expect(result.structuredContent.updatedSectionIds).toEqual(['sec-q3'])
             expect(result.structuredContent.sections).toEqual([
-                expect.objectContaining({ id: 'sec-q3', name: 'Q3' }),
+                expect.objectContaining({ id: 'sec-q3', name: 'Q3', isArchived: false }),
             ])
             expect(result.structuredContent.failures).toEqual([
                 {

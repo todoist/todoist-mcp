@@ -32,7 +32,7 @@ const ListedTaskSchema = TaskSchema.extend({
     descriptionPreview: z
         .string()
         .optional()
-        .describe('In place of a long description: its start, link URLs removed.'),
+        .describe('Description excerpt without link destinations.'),
 })
 
 /**

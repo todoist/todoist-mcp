@@ -107,6 +107,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 createMockTask({
                     id: 'task123',
                     content: 'Plain task',
+                    addedAt: new Date('2024-12-01T10:30:00Z'),
                     description: '',
                     labels: [],
                     checked: false,
@@ -123,9 +124,12 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(result.structuredContent?.object).toEqual({
                 id: 'task123',
                 content: 'Plain task',
+                addedAt: '2024-12-01T10:30:00.000Z',
                 priority: 'p4',
                 projectId: 'project123',
             })
+            const detail = z.object(fetchObject.outputSchema).parse(result.structuredContent)
+            expect(detail.object).toHaveProperty('addedAt', '2024-12-01T10:30:00.000Z')
         })
 
         it('should keep fields that carry a value', async () => {

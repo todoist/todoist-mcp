@@ -216,7 +216,11 @@ const findCompletedTasks = {
         // on every result rather than only when the list is empty.
         const listed = toListedTasks(mappedTasks)
         const notes = [
-            recurringCompletionsNote(effectiveArgs, userGmtOffset, userTimezone),
+            recurringCompletionsNote(
+                { ...effectiveArgs, projectId: resolvedProjectId },
+                userGmtOffset,
+                userTimezone,
+            ),
             ...(listed.notes ?? []),
         ]
 
@@ -249,14 +253,31 @@ function recurringCompletionsNote(
     userTimezone: string | null | undefined,
 ): string {
     const leftOut = 'Completions of recurring tasks that are still active are not in this list.'
+    const scope = [
+        args.projectId && `, projectId ${JSON.stringify(args.projectId)}`,
+        args.parentId && `, taskId ${JSON.stringify(args.parentId)}`,
+    ]
+        .filter(Boolean)
+        .join('')
+    const unsupported = [
+        args.workspaceId && 'workspace',
+        args.sectionId && 'section',
+        args.labels?.length && 'labels',
+        args.responsibleUser && 'assignee',
+    ].filter(Boolean)
+    const limitations = unsupported.length
+        ? ` ${FIND_ACTIVITY} cannot filter by ${unsupported.join(', ')}, so the results can include other tasks.`
+        : ''
+    const actor = args.responsibleUser ? ' Its initiatorId selects who completed the task.' : ''
+
     if (args.getBy === 'due') {
-        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed" reports them, but only by completion time: it cannot match a due-date range.`
+        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}`
     }
     const startOfDay = (date: string) =>
         getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset })
     const dateFrom = startOfDay(args.since)
     const dateTo = startOfDay(shiftDateStringByDays(args.until, 1))
-    return `${leftOut} To include them, call ${FIND_ACTIVITY} with objectType "task", eventType "completed", dateFrom "${dateFrom}" and dateTo "${dateTo}".`
+    return `${leftOut} To include them, call ${FIND_ACTIVITY} with objectType "task", eventType "completed"${scope}, dateFrom "${dateFrom}" and dateTo "${dateTo}".${limitations}${actor}`
 }
 
 export { findCompletedTasks }

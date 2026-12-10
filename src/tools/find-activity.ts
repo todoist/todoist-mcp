@@ -1,9 +1,10 @@
-import { ACTIVITY_EVENT_TYPES, ACTIVITY_OBJECT_TYPES } from '@todoist/sdk'
+import { ACTIVITY_EVENT_TYPES, ACTIVITY_OBJECT_TYPES, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
+import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -57,7 +58,8 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    events: z.array(ActivityEventSchema).describe('The activity events.'),
+    events: z.array(ActivityEventSchema),
+    timeZone: z.string().optional().describe('Local zone for eventDate, with UTC as fallback.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
     notes: NotesSchema,
@@ -115,6 +117,7 @@ const findActivity = {
         return {
             structuredContent: {
                 events,
+                timeZone: events.length ? await getActivityTimeZone(client) : undefined,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 // An empty page can mean the events are older than the plan keeps.
@@ -123,5 +126,17 @@ const findActivity = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
+
+async function getActivityTimeZone(client: TodoistApi): Promise<string> {
+    try {
+        const user = await executeWithRetry(() => client.getUser())
+        // Validate the zone before clients use it to interpret timestamps across DST.
+        return new Intl.DateTimeFormat('en', {
+            timeZone: user.tzInfo?.timezone || 'UTC',
+        }).resolvedOptions().timeZone
+    } catch {
+        return 'UTC'
+    }
+}
 
 export { findActivity }

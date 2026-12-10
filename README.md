@@ -51,6 +51,10 @@ const result = streamText({
 })
 ```
 
+When calling an exported tool directly, read `result.structuredContent` from `const result = await tool.execute(args, client)`. If you previously read `result.textContent`, use `JSON.stringify(result.structuredContent)` for text. Direct calls to `viewAttachment.execute()` return `textContent` and, when available, attachment blocks in `contentItems`.
+
+Over MCP, tools with structured results also send the same JSON in `content[0].text`. For `view-attachment`, read the attachment blocks from `content`.
+
 ## Using as an MCP server
 
 ### Setup Guide
