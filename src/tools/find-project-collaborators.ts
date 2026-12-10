@@ -140,12 +140,16 @@ async function executeWorkspaceSearch({
     // accounts (no shared projects) still work. Mirrors resolveUser().
     const allCollaborators = await prependCurrentUser(client, sharedCollaborators)
 
+    // The user is always listed, so an empty list means the lookups failed, not that nobody matched.
     if (allCollaborators.length === 0) {
         return {
             structuredContent: {
                 collaborators: [],
                 projectInfo: undefined,
                 totalAvailable: 0,
+                notes: [
+                    "No users could be read, not even the current user. Don't conclude that the person shares no projects.",
+                ],
             },
         }
     }

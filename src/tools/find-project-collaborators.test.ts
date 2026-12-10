@@ -213,17 +213,34 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.collaborators).toEqual([ernesto])
         })
 
-        it('returns helpful empty result when workspace has no shared projects and getUser fails', async () => {
+        it('says the users could not be read when even the current user lookup fails', async () => {
             vi.mocked(userResolver.getAllCollaborators).mockResolvedValue([])
+            vi.mocked(mockTodoistApi.getUser).mockRejectedValue(new Error('Network error'))
 
             const result = await findProjectCollaborators.execute(
                 { searchTerm: 'anyone' },
                 mockTodoistApi,
             )
 
+            expect(result.structuredContent).toEqual({
+                collaborators: [],
+                totalAvailable: 0,
+                notes: [
+                    "No users could be read, not even the current user. Don't conclude that the person shares no projects.",
+                ],
+            })
+        })
+
+        it('adds no note when users were read but none matched', async () => {
+            vi.mocked(userResolver.getAllCollaborators).mockResolvedValue([carrie, ernesto])
+
+            const result = await findProjectCollaborators.execute(
+                { searchTerm: 'nobody-matches' },
+                mockTodoistApi,
+            )
+
             expect(result.structuredContent.collaborators).toEqual([])
-            expect(result.structuredContent.collaborators).toHaveLength(0)
-            expect(result.structuredContent.totalAvailable).toBe(0)
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('prepends the authenticated user so personal accounts can look up themselves', async () => {

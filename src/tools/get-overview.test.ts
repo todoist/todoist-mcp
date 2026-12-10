@@ -274,7 +274,19 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 }),
             )
             expect(structuredContent.sections).toHaveLength(2)
-            expect(structuredContent.tasks).toHaveLength(3)
+            // The removed text drew these relationships; the fields are now all that carry them.
+            expect(structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: TEST_IDS.TASK_1,
+                    responsibleUid: TEST_IDS.USER_ID,
+                }),
+                expect.objectContaining({ id: TEST_IDS.TASK_2, sectionId: TEST_IDS.SECTION_1 }),
+                expect.objectContaining({
+                    id: TEST_IDS.TASK_3,
+                    sectionId: TEST_IDS.SECTION_1,
+                    parentId: TEST_IDS.TASK_2,
+                }),
+            ])
         })
 
         it('should resolve inbox to the inbox project ID', async () => {

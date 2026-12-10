@@ -135,10 +135,7 @@ const fetch = {
             }
         }
 
-        return {
-            textContent: JSON.stringify(result),
-            structuredContent: result,
-        }
+        return { structuredContent: result }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

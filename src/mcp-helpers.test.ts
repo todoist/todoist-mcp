@@ -1,7 +1,7 @@
 import { inspect } from 'node:util'
 import type { ContentBlock, StandardSchemaWithJSON } from '@modelcontextprotocol/server'
 import type { TodoistApi } from '@todoist/sdk'
-import { afterEach, describe, expect, it, type Mocked, vi } from 'vitest'
+import { afterEach, describe, expect, it, type Mocked, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { registerTools, stripEmailsFromObject, stripEmailsFromText } from './mcp-helpers.js'
 import { addTasks } from './tools/add-tasks.js'
@@ -707,23 +707,27 @@ describe('registerTools content ordering', () => {
         expect(summary.text).toBe('Attachment: attachment.png')
     })
 
-    it.each(['production', 'test'])(
-        'sends a structured-only result as one JSON text block (NODE_ENV=%s)',
-        async (nodeEnv) => {
-            // Cursor drops a result whose content is empty, and the MCP spec asks for the JSON in
-            // a text block alongside structuredContent, so no setting may leave content empty.
-            vi.stubEnv('NODE_ENV', nodeEnv)
+    it.each([
+        { NODE_ENV: 'production', USE_STRUCTURED_CONTENT: 'true' },
+        { NODE_ENV: 'production', USE_STRUCTURED_CONTENT: undefined },
+        { NODE_ENV: 'test', USE_STRUCTURED_CONTENT: undefined },
+    ])('sends a structured-only result as one JSON text block (%o)', async (env) => {
+        // Cursor drops a result whose content is empty, and the MCP spec asks for the JSON in
+        // a text block alongside structuredContent, so no setting may leave content empty.
+        // USE_STRUCTURED_CONTENT=true once did, and deployments may still set it.
+        onTestFinished(() => {
+            vi.unstubAllEnvs()
+        })
+        vi.stubEnv('NODE_ENV', env.NODE_ENV)
+        vi.stubEnv('USE_STRUCTURED_CONTENT', env.USE_STRUCTURED_CONTENT)
 
-            const structuredContent = { tasks: [{ id: '1', title: 'Buy milk' }], totalCount: 1 }
-            const output = await invokeCallback({
-                structuredContent,
-                outputSchema: taskListOutputSchema,
-            })
+        const structuredContent = { tasks: [{ id: '1', title: 'Buy milk' }], totalCount: 1 }
+        const output = await invokeCallback({
+            structuredContent,
+            outputSchema: taskListOutputSchema,
+        })
 
-            expect(output.structuredContent).toEqual(structuredContent)
-            expect(output.content).toEqual([
-                { type: 'text', text: JSON.stringify(structuredContent) },
-            ])
-        },
-    )
+        expect(output.structuredContent).toEqual(structuredContent)
+        expect(output.content).toEqual([{ type: 'text', text: JSON.stringify(structuredContent) }])
+    })
 })
