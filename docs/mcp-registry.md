@@ -8,7 +8,13 @@ The endpoint uses OAuth. Clients discover authentication from the server; the ma
 
 1. Check the [current entry](https://registry.modelcontextprotocol.io/v0.1/servers?search=net.todoist). Published versions are immutable: choose an unused version higher than the current latest. The version here tracks this hosted listing, independently of the npm package.
 2. Review `server.json` against the [registry schema](https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json).
-3. Install the official [`mcp-publisher`](https://modelcontextprotocol.io/registry/quickstart) and authenticate using the existing `todoist.net` domain credentials. Follow the [DNS or HTTP authentication guide](https://modelcontextprotocol.io/registry/authentication); GitHub authentication cannot publish the `net.todoist` namespace.
+3. Install the official [`mcp-publisher`](https://modelcontextprotocol.io/registry/quickstart) and authenticate using the existing `todoist.net` domain credentials. Follow the [DNS or HTTP authentication guide](https://modelcontextprotocol.io/registry/authentication); GitHub authentication cannot publish the `net.todoist` namespace. The key is ECDSA P-384, so the login needs `--algorithm ecdsap384`. With the private key saved as `~/mcpregistrykey.pem`:
+
+    ```sh
+    MCP_PRIVATE_KEY="$(openssl ec -in ~/mcpregistrykey.pem -noout -text | sed -n '/priv:/,/pub:/p' | sed '1d;$d' | tr -d ' :\n')" \
+      mcp-publisher login dns --algorithm ecdsap384 --domain todoist.net
+    ```
+
 4. From the repository root, publish the reviewed manifest:
 
     ```sh

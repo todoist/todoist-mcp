@@ -1,4 +1,4 @@
-import { getStartOfDay } from './date.js'
+import { formatLocalIsoDateTime, getStartOfDay } from './date.js'
 
 describe('getStartOfDay', () => {
     it.each([
@@ -72,5 +72,50 @@ describe('getStartOfDay', () => {
         expect(getStartOfDay({ date: '2026-07-04', timeZone, fallbackOffset: '+02:00' })).toBe(
             '2026-07-04T00:00:00+02:00',
         )
+    })
+})
+
+describe('formatLocalIsoDateTime', () => {
+    it.each([
+        // 01:30 happens twice in Los Angeles when DST ends: once at -07:00, then at -08:00.
+        {
+            instant: '2026-11-01T08:30:00Z',
+            zone: 'America/Los_Angeles',
+            expected: '2026-11-01T01:30:00-07:00',
+        },
+        {
+            instant: '2026-11-01T09:30:00Z',
+            zone: 'America/Los_Angeles',
+            expected: '2026-11-01T01:30:00-08:00',
+        },
+        // Just after 02:00 local skips to 03:00 when DST starts.
+        {
+            instant: '2026-03-08T10:00:00Z',
+            zone: 'America/Los_Angeles',
+            expected: '2026-03-08T03:00:00-07:00',
+        },
+        {
+            instant: '2026-12-10T05:57:07Z',
+            zone: 'America/St_Johns',
+            expected: '2026-12-10T02:27:07-03:30',
+        },
+        {
+            instant: '2026-12-10T05:57:07Z',
+            zone: 'Asia/Kathmandu',
+            expected: '2026-12-10T11:42:07+05:45',
+        },
+        {
+            instant: '2026-12-31T23:30:00Z',
+            zone: 'Asia/Tokyo',
+            expected: '2027-01-01T08:30:00+09:00',
+        },
+        { instant: '2026-12-10T05:57:07.999Z', zone: 'UTC', expected: '2026-12-10T05:57:07+00:00' },
+        {
+            instant: '2026-12-10T05:57:07Z',
+            zone: 'Not/AZone',
+            expected: '2026-12-10T05:57:07+00:00',
+        },
+    ])('gives $expected for $instant in $zone', ({ instant, zone, expected }) => {
+        expect(formatLocalIsoDateTime(new Date(instant), zone)).toBe(expected)
     })
 })

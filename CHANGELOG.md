@@ -1,3 +1,13 @@
+## [23.0.0](https://github.com/todoist/todoist-mcp/compare/v22.1.0...v23.0.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* user-info's currentLocalTime is now ISO 8601 with the UTC offset, such as "2026-12-09T21:57:07-08:00", instead of "MM/DD/YYYY, HH:MM:SS". Code that parses the old string must read ISO 8601 instead. The field is still a string.
+
+### Bug Fixes
+
+* give user-info's current local time in ISO 8601 with its offset ([#848](https://github.com/todoist/todoist-mcp/issues/848)) ([10f91bd](https://github.com/todoist/todoist-mcp/commit/10f91bda854d943dcb154503f76a8842c961149e))
+
 ## [22.1.0](https://github.com/todoist/todoist-mcp/compare/v22.0.5...v22.1.0) (2026-12-09)
 
 ### Features
