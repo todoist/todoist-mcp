@@ -1,4 +1,4 @@
-import { removeNullFields } from '@todoist/mcp-core'
+import { getToolOutput, removeNullFields } from '@todoist/mcp-core'
 import type { PersonalProject, Section, Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
@@ -350,7 +350,15 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 expect.objectContaining({ id: '1', descriptionPreview: `${'a'.repeat(199)}…` }),
                 expect.objectContaining({ id: '2', description: 'Short note' }),
             ])
+            expect((result.structuredContent.tasks as object[])[0]).not.toHaveProperty(
+                'description',
+            )
             expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
+            // The server sends only the fields the output schema declares.
+            expect(
+                getToolOutput(result, { outputSchema: z.object(getOverview.outputSchema) })
+                    .structuredContent,
+            ).toEqual(result.structuredContent)
         })
     })
 

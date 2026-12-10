@@ -1,3 +1,4 @@
+import { getToolOutput } from '@todoist/mcp-core'
 import type { CurrentUser, Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
@@ -1167,6 +1168,11 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             expect(result.structuredContent.tasks[0]).not.toHaveProperty('description')
             expect(result.structuredContent.notes).toHaveLength(2)
             expect(result.structuredContent.notes).toContainEqual(LISTED_DESCRIPTION_NOTE)
+            // The server sends only the fields the output schema declares.
+            expect(
+                getToolOutput(result, { outputSchema: z.object(findCompletedTasks.outputSchema) })
+                    .structuredContent,
+            ).toEqual(result.structuredContent)
         })
     })
 })

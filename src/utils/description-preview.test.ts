@@ -45,6 +45,29 @@ describe('previewDescription', () => {
             expect(previewDescription(description, LIMIT)).toBe(`${'a '.repeat(90)}see…`)
         })
 
+        it('should drop a URL the cut lands in the scheme of', () => {
+            const description = `${'a'.repeat(LIMIT - 4)} https://example.com/a/long/path`
+
+            expect(previewDescription(description, LIMIT)).toBe(`${'a'.repeat(LIMIT - 4)}…`)
+        })
+
+        it('should keep prose written without spaces around a URL the cut drops', () => {
+            const prose = '詳細は'.repeat(30)
+            const description = `${prose}：https://example.com/${'a'.repeat(LIMIT)}を参照`
+
+            expect(previewDescription(description, LIMIT)).toBe(`${prose}：…`)
+        })
+
+        it('should show "…" for a description that is one long URL', () => {
+            expect(previewDescription(`https://example.com/${'a'.repeat(LIMIT)}`, LIMIT)).toBe('…')
+        })
+
+        it('should still show that something was there when only link destinations made it long', () => {
+            expect(previewDescription(`![](https://example.com/${'a'.repeat(LIMIT)})`, LIMIT)).toBe(
+                '…',
+            )
+        })
+
         it('should collapse line breaks and runs of spaces', () => {
             expect(previewDescription(`one\n\ntwo   three${pad('x')}`, LIMIT)).toMatch(
                 /^one two three x+…$/,
@@ -79,6 +102,27 @@ describe('previewDescription', () => {
             )
         })
 
+        it('should strip a linked image', () => {
+            expect(
+                previewDescription(
+                    `[![logo](https://example.com/a.png)](https://example.com)${pad('x')}`,
+                    LIMIT,
+                ),
+            ).toMatch(/^logo x+…$/)
+        })
+
+        it('should not read a stripped link and the text after it as another link', () => {
+            expect(
+                previewDescription(`[[AB-123]](https://example.com)(urgent)${pad('x')}`, LIMIT),
+            ).toMatch(/^\[AB-123\]\(urgent\) x+…$/)
+        })
+
+        it('should leave a link whose bracket is escaped', () => {
+            expect(previewDescription(`\\[sample](input)${pad('x')}`, LIMIT)).toMatch(
+                /^\\\[sample\]\(input\) x+…$/,
+            )
+        })
+
         it('should return the text without "…" when dropping destinations makes it fit', () => {
             const description = Array.from(
                 { length: 15 },
@@ -99,11 +143,19 @@ describe('previewDescription', () => {
             ['a glob', 'src/**/*.ts'],
             ['a bare URL', 'https://example.com/_a_/b'],
             ['an escaped asterisk', '\\*literal\\*'],
-            ['a line opening with an inline code span', '```foo``` is deprecated.'],
         ])('should keep %s as written', (_, text) => {
             expect(previewDescription(`${text}${pad('x')}`, LIMIT)?.startsWith(`${text} x`)).toBe(
                 true,
             )
+        })
+
+        it('should read a line opening with an inline code span as prose, not a fence', () => {
+            expect(
+                previewDescription(
+                    `\`\`\`foo\`\`\` is gone, see [docs](https://example.com)${pad('x')}`,
+                    LIMIT,
+                ),
+            ).toMatch(/^```foo``` is gone, see docs x+…$/)
         })
 
         it('should keep link syntax inside a code span', () => {
@@ -118,6 +170,29 @@ describe('previewDescription', () => {
             expect(previewDescription(description, LIMIT)).toMatch(
                 /^``` foo\[i\]\(x\) ``` see docs x+…$/,
             )
+        })
+
+        it('should pair code spans by their number of backticks', () => {
+            expect(
+                previewDescription(
+                    `Use \`\`foo\`\` and \`handlers[e](p)\`, see [docs](https://example.com) and \`\`bar\`\`${pad('x')}`,
+                    LIMIT,
+                ),
+            ).toMatch(/^Use ``foo`` and `handlers\[e\]\(p\)`, see docs and ``bar`` x+…$/)
+        })
+
+        it('should close a fence on a line ending in CRLF', () => {
+            const description = `\`\`\`\r\nfoo[i](x)\r\n\`\`\`\r\nsee [docs](https://example.com)${pad('x')}`
+
+            expect(previewDescription(description, LIMIT)).toMatch(
+                /^``` foo\[i\]\(x\) ``` see docs x+…$/,
+            )
+        })
+
+        it('should close a tilde fence only on tildes', () => {
+            const description = `~~~\n\`\`\`\n[a](b)\n~~~\n[c](d)${pad('x')}`
+
+            expect(previewDescription(description, LIMIT)).toMatch(/^~~~ ``` \[a\]\(b\) ~~~ c x+…$/)
         })
 
         it('should not close a four-backtick fence on three backticks', () => {
@@ -138,6 +213,14 @@ describe('previewDescription', () => {
         ['backticks', '`a'.repeat(50_000)],
         ['parentheses in a destination', `[a](${'(b'.repeat(50_000)}`],
         ['spaces before a title', `[a](b${' '.repeat(100_000)}`],
+        ['spaces after a link opener', `[a](${' '.repeat(100_000)}`],
+        ['tabs after an image opener', `![](${'\t'.repeat(100_000)}x`],
+        ['URL schemes', `${'a://'.repeat(25_000)}`],
+        ['combining marks on one letter', `a${'\u0301'.repeat(100_000)}${'b'.repeat(LIMIT)}`],
+        [
+            'backtick runs of different lengths',
+            Array.from({ length: 400 }, (_, i) => '`'.repeat(i + 1)).join('a'),
+        ],
     ])('should handle a long run of unmatched %s quickly', (_, description) => {
         const started = performance.now()
         previewDescription(description, LIMIT)

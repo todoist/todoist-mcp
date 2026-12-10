@@ -1,5 +1,7 @@
+import { getToolOutput } from '@todoist/mcp-core'
 import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
+import { z } from 'zod'
 import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
 import {
     createMappedTask,
@@ -392,6 +394,11 @@ describe(`${FIND_TASKS} tool`, () => {
             expect(short?.description).toBe('Short **markdown** stays.')
             expect(short).not.toHaveProperty('descriptionPreview')
             expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
+            // The server sends only the fields the output schema declares.
+            expect(
+                getToolOutput(result, { outputSchema: z.object(findTasks.outputSchema) })
+                    .structuredContent,
+            ).toEqual(result.structuredContent)
         })
 
         it('should leave a list with no long description without a note', async () => {

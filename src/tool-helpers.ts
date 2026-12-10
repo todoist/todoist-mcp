@@ -554,9 +554,9 @@ const LISTED_DESCRIPTION_NOTE = `Some descriptions are too long to list: those t
 function toListedTasks(tasks: MappedTask[]): { tasks: ListedTask[]; notes?: string[] } {
     let replaced = false
     const listed = tasks.map((task): ListedTask => {
-        const preview =
-            task.description &&
-            previewDescription(task.description, OutputLimits.LISTED_DESCRIPTION_CHARS)
+        const preview = task.description
+            ? previewDescription(task.description, OutputLimits.LISTED_DESCRIPTION_CHARS)
+            : undefined
         if (preview === undefined) {
             return task
         }
