@@ -9,11 +9,12 @@ import { PrioritySchema } from './priorities.js'
 const TaskSchema = z.object({
     id: z.string(),
     content: z.string().describe('Task title.'),
-    description: z.string(),
+    description: z.string().optional(),
     dueDate: z.string().optional().describe('ISO 8601.'),
     recurring: z
         .union([z.boolean(), z.string()])
-        .describe('False when not recurring, otherwise the recurrence string.'),
+        .optional()
+        .describe('False or absent when not recurring, otherwise the recurrence string.'),
     deadlineDate: z.string().optional().describe('ISO 8601.'),
     priority: PrioritySchema.describe('p1 is highest, p4 lowest.'),
     projectId: z.string(),
@@ -25,9 +26,20 @@ const TaskSchema = z.object({
     isUncompletable: z.boolean().optional().describe('An organizational header, not a real task.'),
     assignedByUid: z.string().optional(),
     isDeleted: z.boolean().optional().describe('True when deleted; absent otherwise.'),
-    checked: z.boolean().describe('Whether the task is completed.'),
+    checked: z.boolean().optional().describe('Whether the task is completed; absent means not.'),
     completedAt: z.string().optional().describe('ISO 8601.'),
     addedAt: z.string().optional().describe('ISO 8601.'),
+})
+
+/**
+ * A task in a list result. Long descriptions are not sent yet; the field is declared ahead of
+ * that change so clients holding this schema accept it.
+ */
+const ListedTaskSchema = TaskSchema.extend({
+    descriptionPreview: z
+        .string()
+        .optional()
+        .describe('In place of a long description: its start, link URLs removed.'),
 })
 
 /**
@@ -197,6 +209,8 @@ const FailureSchema = z.object({
     retryAfterSeconds: z.number().nonnegative().optional(),
 })
 
+const NotesSchema = z.array(z.string()).optional().describe('Warnings and caveats to act on.')
+
 /** Where a template comes from, for the tools that return templates. */
 const TemplateOriginFields = {
     source: z
@@ -213,6 +227,8 @@ export {
     FolderSchema,
     type FolderSummary,
     LabelSchema,
+    ListedTaskSchema,
+    NotesSchema,
     ProjectSchema,
     ReminderSchema,
     SectionSchema,

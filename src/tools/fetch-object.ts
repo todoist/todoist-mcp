@@ -12,6 +12,7 @@ import {
 import { ColorOutputSchema } from '../utils/colors.js'
 import {
     CommentSchema,
+    NotesSchema,
     ProjectSchema,
     SectionSchema,
     TaskSchema,
@@ -65,6 +66,7 @@ const OutputSchema = {
         .union([TaskSchema, ProjectSchema, CommentSchema, SectionSchema, TemplateSchema])
         .describe('The fetched object data.'),
     ...ChildrenOutputSchema,
+    notes: NotesSchema,
 }
 
 const fetchObject = {

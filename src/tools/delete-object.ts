@@ -4,6 +4,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { getProjectOrExplain } from '../tool-helpers.js'
 import { filterResolver } from '../utils/filter-resolver.js'
+import { NotesSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const entityTypes = [
@@ -32,6 +33,7 @@ const OutputSchema = {
         })
         .describe('Information about the deleted entity.'),
     success: z.boolean().describe('Whether the deletion was successful.'),
+    notes: NotesSchema,
 }
 
 type EntityType = (typeof entityTypes)[number]

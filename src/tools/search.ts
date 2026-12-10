@@ -25,7 +25,7 @@ const OutputSchema = {
             }),
         )
         .describe('The search results.'),
-    totalCount: z.number().describe('Total number of results found.'),
+    totalCount: z.number().optional().describe('Total number of results found.'),
 }
 
 /**

@@ -23,7 +23,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     comments: z.array(CommentOutputSchema).describe('The updated comments.'),
-    totalCount: z.number().describe('The total number of comments updated.'),
+    totalCount: z.number().optional().describe('The total number of comments updated.'),
     updatedCommentIds: z.array(z.string()).describe('The IDs of the updated comments.'),
     failures: z
         .array(FailureSchema)

@@ -8,7 +8,11 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import { getZoneOffsetMinutes, parseGmtOffsetToMinutes } from '../utils/date.js'
 import { parseItemDuration } from '../utils/duration-parser.js'
-import { FailureSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    NotesSchema,
+    TaskSchema as TaskOutputSchema,
+} from '../utils/output-schemas.js'
 import { appendFailureSummary, summarizeTaskOperation } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
@@ -39,9 +43,10 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The rescheduled tasks.'),
-    totalCount: z.number().describe('The total number of tasks rescheduled.'),
+    totalCount: z.number().optional().describe('The total number of tasks rescheduled.'),
     rescheduledTaskIds: z.array(z.string()).describe('The IDs of the rescheduled tasks.'),
     failures: z.array(FailureSchema).describe('Tasks that could not be rescheduled, with reasons.'),
+    notes: NotesSchema,
 }
 
 const rescheduleTasks = {
