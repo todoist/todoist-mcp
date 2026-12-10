@@ -58,6 +58,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The updated projects.'),
+    totalCount: z.number().optional().describe('The total number of projects updated.'),
     updatedProjectIds: z.array(z.string()).describe('The IDs of the updated projects.'),
     failures: z
         .array(FailureSchema)

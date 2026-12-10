@@ -29,6 +29,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The created labels.'),
+    totalCount: z.number().optional().describe('The total number of labels created.'),
     failures: z
         .array(FailureSchema)
         .describe('Labels that could not be created, with the reason for each.'),

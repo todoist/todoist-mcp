@@ -34,10 +34,12 @@ const OutputSchema = {
         })
         .optional()
         .describe('Information about the project (only present when projectId was provided).'),
+    totalCount: z.number().optional().describe('The total number of users found.'),
     totalAvailable: z
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,
 }
 

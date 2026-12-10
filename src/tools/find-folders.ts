@@ -26,6 +26,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     folders: z.array(FolderSchema).describe('In sidebar order within each workspace.'),
+    totalCount: z.number().optional(),
     notes: NotesSchema,
 }
 

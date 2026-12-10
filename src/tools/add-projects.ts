@@ -117,6 +117,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The created projects.'),
+    totalCount: z.number().optional().describe('The total number of projects created.'),
     failures: z
         .array(FailureSchema)
         .describe('Projects that could not be created, with the reason for each.'),

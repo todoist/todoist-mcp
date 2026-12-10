@@ -101,6 +101,60 @@ const NEXT_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
     ],
 ]
 
+/**
+ * The other way round: during a deploy's overlap, or after a rollback, a client that cached these
+ * schemas gets results from the release before (23.0.1). Those still carry `totalCount`,
+ * `appliedFilters`, a task's `addedAt`, and `false` for `checked` and `recurring`.
+ */
+const PREVIOUS_TASK = {
+    id: '4',
+    content: 'Review the budget',
+    description: '',
+    recurring: false,
+    priority: 'p4',
+    projectId: 'p',
+    labels: [],
+    checked: false,
+    addedAt: '2026-12-01T10:30:00.000Z',
+}
+
+const PREVIOUS_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
+    [
+        'find-tasks',
+        {
+            tasks: [PREVIOUS_TASK],
+            totalCount: 1,
+            hasMore: false,
+            appliedFilters: { projectId: 'p', limit: 10 },
+        },
+    ],
+    [
+        'find-completed-tasks',
+        {
+            tasks: [{ ...PREVIOUS_TASK, checked: true, completedAt: '2026-12-02T09:00:00.000Z' }],
+            totalCount: 1,
+            hasMore: false,
+            appliedFilters: { since: '2026-12-01', until: '2026-12-10' },
+        },
+    ],
+    ['fetch-object', { type: 'task', id: '4', object: PREVIOUS_TASK }],
+    [
+        'find-projects',
+        { projects: [], totalCount: 0, hasMore: false, appliedFilters: { searchText: 'Roadmap' } },
+    ],
+    [
+        'add-sections',
+        {
+            sections: [{ id: 's', name: 'Next', sectionOrder: 1, projectId: 'p' }],
+            totalCount: 1,
+            failures: [],
+            totalRequested: 1,
+            successCount: 1,
+            failureCount: 0,
+        },
+    ],
+]
+
 describe('output schemas', () => {
     let tools: Awaited<ReturnType<typeof listAdvertisedTools>>
 
@@ -115,4 +169,15 @@ describe('output schemas', () => {
         const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(result)
         expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
     })
+
+    it.each(PREVIOUS_RELEASE_RESULTS)(
+        'should accept the previous release’s %s result',
+        (name, result) => {
+            const schema = tools.find((tool) => tool.name === name)?.outputSchema
+
+            expect(schema).toBeDefined()
+            const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(result)
+            expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
+        },
+    )
 })
