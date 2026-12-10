@@ -49,7 +49,7 @@ The release workflow commits and pushes to `main` from GitHub Actions, and `npm 
 
 ## `npm run verify`
 
-One command, every check a pull request's CI runs: lint, format, both type checks, the package tests, the agent tooling tests, the build, schema validation and the executable smoke test. It takes about ten seconds, so it always checks the whole tree. Picking only the affected tests would save two seconds and add a way to miss something. The agent tooling tests are the one exception, below.
+One command, every check a pull request's CI runs except the release-pair job: lint, format, both type checks, the package tests, the agent tooling tests, the build, schema validation and the executable smoke test. It takes about ten seconds, so it always checks the whole tree. Picking only the affected tests would save two seconds and add a way to miss something. The agent tooling tests are the one exception, below.
 
 - **Before the checks** it stops if Node is older than `package.json` requires, or if `node_modules` does not match the lockfile. Both make checks fail for reasons unrelated to your change.
 - **Only docs changed** since the branch left `main`: it says there is nothing to check. Docs here means only what no local check reads, `CHANGELOG.md` and `LICENSE`: the format check (oxfmt) reads every other Markdown file, and the JSON and YAML under `.github/`, so a README edit needs verify like code. Adding or deleting a doc counts as code too, since the agent instructions may name it. `.agents/scripts/lib/tree.test.ts` checks that oxfmt leaves alone every file verify leaves out.

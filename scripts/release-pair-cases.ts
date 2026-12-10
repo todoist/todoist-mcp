@@ -18,6 +18,7 @@ import {
     toApiPayload,
 } from '../src/utils/test-helpers.js'
 
+const USER_ID = TEST_IDS.USER_ID
 const PROJECT_ID = '6cfCcrrCFg2xP94Q'
 const TASK_ID = '8485093748'
 const SHARED_PROJECT_ID = '6cfCcrrCFg2xP96S'
@@ -52,7 +53,7 @@ function toWire(payload: object): Record<string, unknown> {
     return convert(toApiPayload(payload)) as Record<string, unknown>
 }
 
-const user = toWire(createMockUser({ id: '713437', inboxProjectId: PROJECT_ID }))
+const user = toWire(createMockUser({ id: USER_ID, inboxProjectId: PROJECT_ID }))
 
 const tasks = [
     createMockTask({ id: TASK_ID, content: 'Plain task' }),
@@ -113,7 +114,7 @@ const comment = {
     item_id: TASK_ID,
     content: 'Looks good',
     posted_at: '2026-12-09T10:00:00Z',
-    posted_uid: '713437',
+    posted_uid: USER_ID,
     file_attachment: null,
     uids_to_notify: null,
     is_deleted: false,
@@ -129,12 +130,12 @@ const activityEvents = [
         event_date: '2026-12-09T10:00:00Z',
         parent_project_id: PROJECT_ID,
         parent_item_id: null,
-        initiator_id: '713437',
+        initiator_id: USER_ID,
         extra_data: { content: 'Plain task', client: 'web' },
     },
 ]
 
-const collaborators = [{ id: '713437', name: 'Test User', email: 'test@example.com' }]
+const collaborators = [{ id: USER_ID, name: 'Test User', email: 'test@example.com' }]
 
 const reminders = [
     {
@@ -148,7 +149,7 @@ const reminders = [
             lang: 'en',
             timezone: null,
         },
-        notify_uid: '713437',
+        notify_uid: USER_ID,
         is_deleted: false,
     },
     {
@@ -156,7 +157,7 @@ const reminders = [
         item_id: TASK_ID,
         type: 'relative',
         minute_offset: 30,
-        notify_uid: '713437',
+        notify_uid: USER_ID,
         is_deleted: false,
     },
 ]
@@ -170,7 +171,7 @@ const locationReminders = [
         loc_long: '-8.6291',
         loc_trigger: 'on_enter',
         radius: 100,
-        notify_uid: '713437',
+        notify_uid: USER_ID,
         is_deleted: false,
     },
 ]
@@ -208,8 +209,8 @@ const productivityStats = {
         last_weekly_streak: streak,
         max_daily_streak: streak,
         max_weekly_streak: streak,
-        user: '713437',
-        user_id: '713437',
+        user: USER_ID,
+        user_id: USER_ID,
         vacation_mode: 0,
         karma_disabled: 0,
         ignore_days: [],
@@ -633,7 +634,7 @@ export const CASES: ReleasePairCase[] = [
     },
     {
         tool: 'manage-assignments',
-        args: { operation: 'assign', taskIds: [ASSIGNED_TASK_ID], responsibleUser: '713437' },
+        args: { operation: 'assign', taskIds: [ASSIGNED_TASK_ID], responsibleUser: USER_ID },
         populated: 'results',
     },
     { tool: 'export-project', args: { projectId: PROJECT_ID, format: 'url' } },
