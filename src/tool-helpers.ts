@@ -615,7 +615,8 @@ function mapActivityEvent(event: ActivityEvent) {
 function mapActivityExtraData(extraData: ActivityEvent['extraData']) {
     if (!extraData) return undefined
     const mapped: Record<string, unknown> = { ...extraData }
-    for (const key of ['priority', 'last_priority']) {
+    // The SDK camel-cases every key, so the API's `last_priority` arrives as `lastPriority`.
+    for (const key of ['priority', 'lastPriority']) {
         const value = mapped[key]
         const priority = typeof value === 'number' ? convertNumberToPriority(value) : undefined
         if (priority) mapped[key] = priority

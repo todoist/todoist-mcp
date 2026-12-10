@@ -138,7 +138,7 @@ const ActivityEventSchema = z.object({
     extraData: z
         .record(z.string(), z.unknown())
         .optional()
-        .describe('Varies by event. A task priority is p1 to p4.'),
+        .describe('Varies by event. Task priorities are p1 (highest) to p4 (lowest).'),
 })
 
 /**
