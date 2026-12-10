@@ -607,8 +607,20 @@ function mapActivityEvent(event: ActivityEvent) {
         parentProjectId: event.parentProjectId ?? undefined,
         parentItemId: event.parentItemId ?? undefined,
         initiatorId: event.initiatorId ?? undefined,
-        extraData: event.extraData ?? undefined,
+        extraData: mapActivityExtraData(event.extraData),
     }
+}
+
+/** Extra data as the API sends it, with a task priority given as p1 to p4 like everywhere else. */
+function mapActivityExtraData(extraData: ActivityEvent['extraData']) {
+    if (!extraData) return undefined
+    const mapped: Record<string, unknown> = { ...extraData }
+    for (const key of ['priority', 'last_priority']) {
+        const value = mapped[key]
+        const priority = typeof value === 'number' ? convertNumberToPriority(value) : undefined
+        if (priority) mapped[key] = priority
+    }
+    return mapped
 }
 
 const ErrorSchema = z.object({
