@@ -433,10 +433,14 @@ describe(`${FIND_ACTIVITY} tool`, () => {
 
     describe("past the plan's activity history", () => {
         // What the API answers a free plan for a date older than the 7 days it keeps.
-        function historyLimitError(
-            error = "Activity older than the plan's history limit is a premium only feature",
-        ) {
-            return createApiError({ status: 403, error, tag: 'PREMIUM_ONLY', code: 32 })
+        function historyLimitError(overrides: Partial<Parameters<typeof createApiError>[0]> = {}) {
+            return createApiError({
+                status: 403,
+                error: "Activity older than the plan's history limit is a premium only feature",
+                tag: 'PREMIUM_ONLY',
+                code: 32,
+                ...overrides,
+            })
         }
 
         async function callError(args: Parameters<typeof findActivity.execute>[0]) {
@@ -477,6 +481,8 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 ).rejects.toMatchObject({
                     name: 'ActivityHistoryLimitError',
                     reason,
+                    tag: 'PREMIUM_ONLY',
+                    code: 32,
                     cause: refusal,
                 })
             },
@@ -491,18 +497,13 @@ describe(`${FIND_ACTIVITY} tool`, () => {
         })
 
         it.each([
-            ['no activity log at all', historyLimitError('Activity log is a premium only feature')],
-            ['a near match', historyLimitError('Activity history limited to premium users')],
-            [
-                'the same words under another tag',
-                createApiError({
-                    status: 400,
-                    error: "Activity older than the plan's history limit is a premium only feature",
-                    tag: 'INVALID_ARGUMENT_VALUE',
-                    code: 20,
-                }),
-            ],
-        ])('should leave %s to the shared explanation', async (_label, refusal) => {
+            ['no activity log at all', { error: 'Activity log is a premium only feature' }],
+            ['a near match', { error: 'Activity history limited to premium users' }],
+            ['another status', { status: 400 }],
+            ['another tag', { tag: 'INVALID_ARGUMENT_VALUE' }],
+            ['another code', { code: 20 }],
+        ])('should leave %s to the shared explanation', async (_label, overrides) => {
+            const refusal = historyLimitError(overrides)
             mockTodoistApi.getActivityLogs.mockRejectedValue(refusal)
 
             await expect(

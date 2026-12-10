@@ -609,16 +609,22 @@ export class ProjectAccessError extends Error {
 
 /**
  * The activity log refused a date older than the user's plan keeps. The message is the
- * recovery advice, shown as written; `reason` and the API's refusal, kept as the cause,
- * are what the logs count it by.
+ * recovery advice, shown as written; `reason` is what the logs count it by. The API's
+ * refusal is kept as the cause, and its tag and code are copied up, since a logged
+ * cause's response sits deeper than the log line prints.
  */
 export class ActivityHistoryLimitError extends Error {
     readonly reason: 'date_from_too_old' | 'date_to_too_old'
+    readonly tag?: string
+    readonly code?: string | number
 
     constructor(message: string, reason: ActivityHistoryLimitError['reason'], cause: unknown) {
         super(message, { cause })
         this.name = 'ActivityHistoryLimitError'
         this.reason = reason
+        const info = extractApiErrorInfo(cause)
+        this.tag = info?.tag
+        this.code = info?.code
     }
 }
 
