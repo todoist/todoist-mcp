@@ -145,7 +145,7 @@ const PREVIOUS_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
     [
         'add-sections',
         {
-            sections: [{ id: 's', name: 'Next', sectionOrder: 1, projectId: 'p' }],
+            sections: [{ id: 's', name: 'Next', sectionOrder: 1 }],
             totalCount: 1,
             failures: [],
             totalRequested: 1,
@@ -154,6 +154,37 @@ const PREVIOUS_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
         },
     ],
 ]
+
+/** Every top-level field 23.0.1 sent that this release leaves out: each stays declared, optional. */
+const PREVIOUS_RELEASE_FIELDS: Record<string, string[]> = {
+    'add-comments': ['totalCount'],
+    'add-filters': ['totalCount'],
+    'add-labels': ['totalCount'],
+    'add-projects': ['totalCount'],
+    'add-reminders': ['totalCount'],
+    'add-sections': ['totalCount'],
+    'add-tasks': ['totalCount'],
+    'find-activity': ['totalCount', 'appliedFilters'],
+    'find-comments': ['totalCount'],
+    'find-completed-tasks': ['totalCount'],
+    'find-filters': ['totalCount'],
+    'find-folders': ['totalCount'],
+    'find-labels': ['totalCount', 'appliedFilters'],
+    'find-project-collaborators': ['totalCount', 'appliedFilters'],
+    'find-projects': ['totalCount', 'appliedFilters'],
+    'find-reminders': ['totalCount'],
+    'find-sections': ['totalCount', 'appliedFilters'],
+    'find-tasks': ['totalCount', 'appliedFilters'],
+    'find-tasks-by-date': ['totalCount'],
+    'reschedule-tasks': ['totalCount'],
+    search: ['totalCount'],
+    'update-comments': ['totalCount'],
+    'update-filters': ['totalCount'],
+    'update-projects': ['totalCount'],
+    'update-reminders': ['totalCount'],
+    'update-sections': ['totalCount'],
+    'update-tasks': ['totalCount'],
+}
 
 describe('output schemas', () => {
     let tools: Awaited<ReturnType<typeof listAdvertisedTools>>
@@ -178,6 +209,20 @@ describe('output schemas', () => {
             expect(schema).toBeDefined()
             const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(result)
             expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
+        },
+    )
+
+    it.each(Object.entries(PREVIOUS_RELEASE_FIELDS))(
+        'should still declare %s’s previous-release fields as optional',
+        (name, fields) => {
+            const schema = tools.find((tool) => tool.name === name)?.outputSchema as
+                | { properties?: Record<string, unknown>; required?: string[] }
+                | undefined
+
+            for (const field of fields) {
+                expect(schema?.properties).toHaveProperty(field)
+                expect(schema?.required ?? []).not.toContain(field)
+            }
         },
     )
 })
