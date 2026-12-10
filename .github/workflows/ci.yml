@@ -93,8 +93,13 @@ jobs:
     release-pair:
         timeout-minutes: 15
         runs-on: ubicloud
+        # It imports a package from npm, so it gets no token beyond reading this repository.
+        permissions:
+            contents: read
         steps:
             - uses: actions/checkout@v5
+              with:
+                  persist-credentials: false
 
             - name: Setup Node.js
               uses: actions/setup-node@v6

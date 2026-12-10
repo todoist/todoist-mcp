@@ -31,13 +31,26 @@ type CallResult = {
 
 const baselineSpec = `@todoist/mcp@${process.env.BASELINE_VERSION || 'latest'}`
 
-/** Installs the published release with its own locked dependencies, SDK included. */
-function installBaseline(): {
+/**
+ * Installs the published release in a directory of its own, with the dependencies a fresh install
+ * resolves today, SDK included. The package ships no lockfile, so these can differ from the ones
+ * the hosted server was built with.
+ */
+async function installBaseline(): Promise<{
     dir: string
     version: string
-    getMcpServer: Promise<McpServerFactory>
-} {
+    getMcpServer: McpServerFactory
+}> {
     const dir = mkdtempSync(join(tmpdir(), 'release-pair-'))
+    try {
+        return await loadBaseline(dir)
+    } catch (error) {
+        rmSync(dir, { recursive: true, force: true })
+        throw error
+    }
+}
+
+async function loadBaseline(dir: string) {
     execFileSync(
         'npm',
         [
@@ -56,9 +69,9 @@ function installBaseline(): {
     const { version } = JSON.parse(readFileSync(join(packageDir, 'package.json'), 'utf8')) as {
         version: string
     }
-    const getMcpServer = import(pathToFileURL(join(packageDir, 'dist', 'index.js')).href).then(
-        (module: { getMcpServer: McpServerFactory }) => module.getMcpServer,
-    )
+    const { getMcpServer } = (await import(
+        pathToFileURL(join(packageDir, 'dist', 'index.js')).href
+    )) as { getMcpServer: McpServerFactory }
     return { dir, version, getMcpServer }
 }
 
@@ -81,7 +94,7 @@ async function startFakeApi() {
             return
         }
         if (answer === undefined) {
-            unexpected.add(`${request.method} ${url.pathname}${describeSync(url, body)}`)
+            unexpected.add(`${request.method} ${url.pathname}`)
             response.writeHead(404, { 'content-type': 'application/json' })
             response.end(JSON.stringify({ error: 'Not faked', error_tag: 'NOT_FAKED' }))
             return
@@ -94,22 +107,6 @@ async function startFakeApi() {
     return { baseUrl: `http://127.0.0.1:${port}`, unexpected, close: () => server.close() }
 }
 
-function describeSync(url: URL, body: string): string {
-    if (!url.pathname.endsWith('/sync')) return ''
-    try {
-        const parsed = JSON.parse(body) as {
-            commands?: Array<{ type: string }>
-            resource_types?: unknown
-        }
-        const commands = parsed.commands?.map((command) => command.type).join(',')
-        return commands
-            ? ` commands=${commands}`
-            : ` resources=${JSON.stringify(parsed.resource_types)}`
-    } catch {
-        return ` body=${body.slice(0, 80)}`
-    }
-}
-
 async function connect(getMcpServer: McpServerFactory, baseUrl: string) {
     const server = getMcpServer({ token: 'release-pair', baseUrl })
     const client = new Client({ name: 'release-pair', version: '1' })
@@ -119,21 +116,36 @@ async function connect(getMcpServer: McpServerFactory, baseUrl: string) {
     const { tools } = await client.listTools()
     const schemas = new Map(tools.map((tool) => [tool.name, tool.outputSchema]))
     // Results cross the wire as JSON, which drops undefined properties.
-    const call = async (name: string, args: Record<string, unknown>) =>
-        JSON.parse(JSON.stringify(await client.callTool({ name, arguments: args }))) as CallResult
+    const call = async (name: string, args: Record<string, unknown>): Promise<CallResult> => {
+        try {
+            return JSON.parse(JSON.stringify(await client.callTool({ name, arguments: args })))
+        } catch (error) {
+            return { isError: true, content: [{ text: `the call threw: ${error}` }] }
+        }
+    }
     return { schemas, call, close: () => client.close() }
 }
 
 async function main() {
-    const baseline = installBaseline()
+    // Both releases reach the fake on loopback, never through a proxy the environment names.
+    process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1'].filter(Boolean).join(',')
+    const baseline = await installBaseline()
     const api = await startFakeApi()
     const failures: string[] = []
     try {
         const [candidate, published] = await Promise.all([
             connect(getCandidateServer, api.baseUrl),
-            connect(await baseline.getMcpServer, api.baseUrl),
+            connect(baseline.getMcpServer, api.baseUrl),
         ])
-        const validator = new AjvJsonSchemaValidator()
+        // One validator per release: Ajv caches compiled schemas by $id, which both may share.
+        const validators = {
+            candidate: new AjvJsonSchemaValidator(),
+            published: new AjvJsonSchemaValidator(),
+        }
+        const compared = new Map([
+            ['this checkout', 0],
+            [baseline.version, 0],
+        ])
         console.log(`Checking this checkout against ${baselineSpec} (${baseline.version})`)
 
         for (const removed of [...published.schemas.keys()].filter(
@@ -146,10 +158,15 @@ async function main() {
 
         for (const { tool, args, populated } of CASES) {
             const label = `${tool} ${JSON.stringify(args)}`
+            const paths = [populated ?? []].flat()
             const results = {
-                candidate: await candidate.call(tool, args),
+                candidate: candidate.schemas.has(tool)
+                    ? await candidate.call(tool, args)
+                    : undefined,
                 published: undefined as CallResult | undefined,
             }
+            if (!candidate.schemas.has(tool))
+                failures.push(`${label}: this checkout has no tool ${tool}`)
             if (published.schemas.has(tool)) results.published = await published.call(tool, args)
 
             for (const [side, result] of Object.entries(results)) {
@@ -159,16 +176,19 @@ async function main() {
                         `${label}: ${side} failed: ${result.content?.[0]?.text?.slice(0, 200)}`,
                     )
                 } else if (
-                    populated !== 'failures' &&
+                    !paths.includes('failures') &&
                     isPopulated(result.structuredContent, 'failures')
                 ) {
                     failures.push(
                         `${label}: ${side} reported failures the case did not expect: ${JSON.stringify(result.structuredContent).slice(0, 300)}`,
                     )
-                } else if (populated && !isPopulated(result.structuredContent, populated)) {
-                    failures.push(
-                        `${label}: ${side} returned no ${populated}, so the case checks nothing: ${JSON.stringify(result.structuredContent).slice(0, 300)}`,
-                    )
+                } else {
+                    for (const path of paths.filter(
+                        (path) => !isPopulated(result.structuredContent, path),
+                    ))
+                        failures.push(
+                            `${label}: ${side} returned no ${path}, so the case checks nothing: ${JSON.stringify(result.structuredContent).slice(0, 300)}`,
+                        )
                 }
             }
 
@@ -178,16 +198,19 @@ async function main() {
                     results.candidate,
                     `${baseline.version}'s schema`,
                     published.schemas.get(tool),
+                    validators.published,
                 ],
                 [
                     baseline.version,
                     results.published,
                     "this checkout's schema",
                     candidate.schemas.get(tool),
+                    validators.candidate,
                 ],
             ] as const
-            for (const [from, result, against, schema] of pairs) {
+            for (const [from, result, against, schema, validator] of pairs) {
                 if (!result || result.isError || !schema) continue
+                compared.set(from, (compared.get(from) ?? 0) + 1)
                 const check = validator.getValidator(schema)(result.structuredContent)
                 if (!check.valid)
                     failures.push(
@@ -197,16 +220,30 @@ async function main() {
         }
 
         for (const request of api.unexpected) failures.push(`fake API has no route for ${request}`)
+        // Configured cases prove nothing on their own: a release that lists no tools compares none.
+        for (const [from, count] of [...compared]) {
+            if (count === 0)
+                failures.push(
+                    `no result from ${from} was checked against the other release's schemas`,
+                )
+        }
 
         const called = new Set(CASES.map((c) => c.tool))
         for (const name of candidate.schemas.keys()) {
-            if (!called.has(name) && !(name in NOT_CALLED))
+            if (!called.has(name) && !Object.hasOwn(NOT_CALLED, name)) {
                 failures.push(
                     `${name}: no case calls it; add one, or list it in NOT_CALLED with the reason`,
                 )
+            } else if (!called.has(name) && !NOT_CALLED[name]?.trim()) {
+                failures.push(`${name}: listed in NOT_CALLED without a reason`)
+            }
         }
         console.log(
-            `${CASES.length} calls on ${called.size} tools. Not called: ${Object.entries(NOT_CALLED)
+            `${CASES.length} calls on ${called.size} tools; ${[...compared]
+                .map(([from, count]) => `${count} results from ${from}`)
+                .join(' and ')} checked against the other's schemas. Not called: ${Object.entries(
+                NOT_CALLED,
+            )
                 .map(([name, why]) => `${name} (${why})`)
                 .join('; ')}`,
         )
@@ -229,7 +266,10 @@ function isPopulated(content: unknown, path: string): boolean {
     const value = path
         .split('.')
         .reduce<unknown>((at, key) => (at as Record<string, unknown> | undefined)?.[key], content)
-    return Array.isArray(value) ? value.length > 0 : value !== undefined
+    if (Array.isArray(value)) return value.length > 0
+    if (typeof value === 'string') return value.length > 0
+    if (value && typeof value === 'object') return Object.keys(value).length > 0
+    return value !== undefined && value !== null
 }
 
 await main()

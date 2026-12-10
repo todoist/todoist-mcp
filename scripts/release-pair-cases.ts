@@ -30,10 +30,29 @@ const RECURRING_TASK_ID = '8485093749'
 const STATUS_ACTIVE_UNTIL = new Date(Math.ceil(Date.now() / 1000) * 1000 + 86_400_000)
     .toISOString()
     .replace('.000Z', 'Z')
+/** A UTC date `offset` days from now, so dates the tools check against today never go stale. */
+const day = (offset: number) =>
+    new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10)
 // A task the fake refuses to create, so batch failures are checked too.
 const REFUSED_CONTENT = 'Refused by the fake API'
 
-const user = toApiPayload(createMockUser({ id: '713437', inboxProjectId: PROJECT_ID }))
+/** The API's wire format: snake_case keys at every depth, as the SDKs expect to convert. */
+function toWire(payload: object): Record<string, unknown> {
+    const convert = (value: unknown): unknown =>
+        Array.isArray(value)
+            ? value.map(convert)
+            : value && typeof value === 'object' && !(value instanceof Date)
+              ? Object.fromEntries(
+                    Object.entries(value).map(([key, inner]) => [
+                        key.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`),
+                        convert(inner),
+                    ]),
+                )
+              : value
+    return convert(toApiPayload(payload)) as Record<string, unknown>
+}
+
+const user = toWire(createMockUser({ id: '713437', inboxProjectId: PROJECT_ID }))
 
 const tasks = [
     createMockTask({ id: TASK_ID, content: 'Plain task' }),
@@ -45,7 +64,7 @@ const tasks = [
         due: {
             isRecurring: true,
             string: 'every day',
-            date: '2026-12-10',
+            date: day(0),
             datetime: null,
             timezone: null,
             lang: 'en',
@@ -56,11 +75,11 @@ const tasks = [
         content: 'Fix the login bug',
         description: `Steps to reproduce: ${'open the app, sign in, and watch it fail. '.repeat(12)}`,
         priority: 'p1',
-        deadline: { date: '2026-12-20', lang: 'en' },
+        deadline: { date: day(10), lang: 'en' },
         duration: { amount: 90, unit: 'minute' },
         labels: ['work'],
     }),
-].map(toApiPayload)
+].map(toWire)
 
 const completedTasks = [
     createMockTask({
@@ -69,7 +88,7 @@ const completedTasks = [
         checked: true,
         completedAt: new Date('2026-12-08T10:00:00Z'),
     }),
-].map(toApiPayload)
+].map(toWire)
 
 const projects = [
     createMockProject({ id: PROJECT_ID, name: 'Inbox', inboxProject: true }),
@@ -79,15 +98,15 @@ const projects = [
         workspaceId: WORKSPACE_ID,
     }),
     createMockProject({ id: SHARED_PROJECT_ID, name: 'Family', isShared: true }),
-].map(toApiPayload)
-const workspaces = [createMockWorkspace()].map(toApiPayload)
+].map(toWire)
+const workspaces = [createMockWorkspace()].map(toWire)
 
 const sections = [
     createMockSection({ id: '6Jf8VQXxpwv56VQ7', projectId: PROJECT_ID, name: 'Next' }),
-].map(toApiPayload)
-const labels = [createMockLabel({ id: '2156154810', name: 'work' })].map(toApiPayload)
-const filters = [createMockFilter({ id: '4638878', name: 'Urgent', query: 'p1' })].map(toApiPayload)
-const folders = [createMockFolder({ id: 'f1', name: 'Clients' })].map(toApiPayload)
+].map(toWire)
+const labels = [createMockLabel({ id: '2156154810', name: 'work' })].map(toWire)
+const filters = [createMockFilter({ id: '4638878', name: 'Urgent', query: 'p1' })].map(toWire)
+const folders = [createMockFolder({ id: 'f1', name: 'Clients' })].map(toWire)
 
 const comment = {
     id: '2992679862',
@@ -123,7 +142,7 @@ const reminders = [
         item_id: TASK_ID,
         type: 'absolute',
         due: {
-            date: '2026-12-10T09:00:00',
+            date: `${day(0)}T09:00:00`,
             is_recurring: false,
             string: 'Dec 10 9:00',
             lang: 'en',
@@ -157,14 +176,14 @@ const locationReminders = [
 ]
 
 const ASSIGNED_TASK_ID = '8485093752'
-const sharedTask = toApiPayload(
+const sharedTask = toWire(
     createMockTask({
         id: ASSIGNED_TASK_ID,
         content: 'Book the venue',
         projectId: SHARED_PROJECT_ID,
     }),
 )
-const templates = [createMockTemplate({ id: TEMPLATE_ID })].map(toApiPayload)
+const templates = [createMockTemplate({ id: TEMPLATE_ID })].map(toWire)
 
 const streak = { count: 1, start: '2026-12-09', end: '2026-12-09' }
 const productivityStats = {
@@ -316,33 +335,31 @@ export function apiRoutes({
     body: string
 }): unknown {
     const path = url.pathname.replace(/^\/api\/v1(\.\d+)?\//, '')
-    const json = (): Record<string, unknown> => {
-        try {
-            return body ? JSON.parse(body) : {}
-        } catch {
-            return {}
-        }
-    }
+    const json = (): Record<string, unknown> => (body ? JSON.parse(body) : {})
     const route = `${method} ${path}`
 
     if (route === 'GET user') return user
     const firstPage = (results: unknown[]) =>
         page(results, url.searchParams.has('cursor') ? null : 'next-page')
     const ids = url.searchParams.get('ids')
-    if (route === 'GET tasks' && ids) return page(ids.split(',').map((id) => ({ ...tasks[0], id })))
+    const findTask = (id: string) => ({
+        ...([...tasks, sharedTask].find((task) => task.id === id) ?? tasks[0]),
+        id,
+    })
+    if (route === 'GET tasks' && ids) return page(ids.split(',').map(findTask))
     if (route === 'GET tasks' || route === 'GET tasks/filter') return firstPage(tasks)
     if (/^GET tasks\/completed\/by_(completion|due)_date$/.test(route))
         return { items: completedTasks, next_cursor: null }
     if (route === 'GET tasks/completed/stats') return productivityStats
     if (route === `GET tasks/${ASSIGNED_TASK_ID}`) return sharedTask
-    if (/^DELETE \w+\/[\w-]+$/.test(route)) return null
+    if (/^DELETE tasks\/\w+$/.test(route)) return null
     if (/^GET tasks\/[\w-]+$/.test(route))
         return {
             ...(tasks.find((task) => path.endsWith(`/${task.id}`)) ?? tasks[0]),
             id: path.split('/')[1],
         }
     if (route === 'POST tasks') return { ...tasks[0], ...json() }
-    if (/^POST tasks\/\w+$/.test(route)) return { ...tasks[0], ...json() }
+    if (/^POST tasks\/\w+$/.test(route)) return { ...findTask(path.split('/')[1] ?? ''), ...json() }
     if (route === 'GET projects' || route === 'GET projects/archived') return page(projects)
     if (/^GET projects\/\w+\/collaborators$/.test(route)) return page(collaborators)
     if (route === 'GET projects/search') return page(projects)
@@ -358,12 +375,16 @@ export function apiRoutes({
     if (/^GET workspaces\/[\w-]+\/insights$/.test(route)) return workspaceInsights
     if (/^GET projects\/\w+$/.test(route))
         return projects.find((project) => path.endsWith(`/${project.id}`)) ?? projects[0]
-    if (route === 'POST projects' || /^POST projects\/\w+$/.test(route))
-        return { ...projects[0], ...json() }
+    if (route === 'POST projects') return { ...projects[2], id: '6cfCcrrCFg2xP98U', ...json() }
+    if (/^POST projects\/\w+$/.test(route))
+        return {
+            ...(projects.find((project) => path.endsWith(`/${project.id}`)) ?? projects[0]),
+            ...json(),
+        }
     if (route === 'GET sections') return page(sections)
     if (route === 'POST sections' || /^POST sections\/\w+$/.test(route))
         return { ...sections[0], ...json() }
-    if (route === 'GET labels') return page(labels)
+    if (route === 'GET labels') return firstPage(labels)
     if (route === 'GET labels/shared') return page(['work'])
     if (route === 'POST labels' || /^POST labels\/\w+$/.test(route))
         return { ...labels[0], ...json() }
@@ -384,7 +405,7 @@ export function apiRoutes({
             status: 'ok',
             projects: [],
             sections: [],
-            tasks: [toApiPayload(createMockTask({ id: '8485093753', content: 'Pack the bags' }))],
+            tasks: [toWire(createMockTask({ id: '8485093753', content: 'Pack the bags' }))],
             comments: [],
         }
     if (route === 'GET templates/url')
@@ -398,8 +419,20 @@ export function apiRoutes({
     return undefined
 }
 
+const SYNC_COMMANDS = new Set([
+    'filter_add',
+    'filter_update',
+    'item_add',
+    'item_close',
+    'item_uncomplete',
+    'item_update',
+    'section_update',
+    'user_update',
+])
+
 function syncAnswer(request: Record<string, unknown>) {
     const commands = (request.commands ?? []) as Array<{
+        type: string
         uuid: string
         temp_id?: string
         args?: { content?: string }
@@ -408,16 +441,20 @@ function syncAnswer(request: Record<string, unknown>) {
         command.args?.content === REFUSED_CONTENT
     const resources: Record<string, unknown> = {
         filters,
-        reminders,
-        folders,
         sections,
-        projects,
         user_plan_limits: { current: { max_projects: 300 }, next: null },
         user: syncUser,
     }
     const asked = [request.resource_types ?? []]
         .flat()
         .flatMap((r) => (typeof r === 'string' && r.startsWith('[') ? JSON.parse(r) : [r]))
+    // A command or resource the fake does not model would otherwise come back "ok" or empty.
+    const unmodeled = [
+        ...commands.map((command) => command.type).filter((type) => !SYNC_COMMANDS.has(type)),
+        ...asked.filter((name) => !(name in resources)),
+    ]
+    if (unmodeled.length)
+        throw new Error(`Sync with ${unmodeled.join(', ')}, which the fake does not model`)
     return {
         ...Object.fromEntries(
             asked.filter((name) => name in resources).map((name) => [name, resources[name]]),
@@ -449,8 +486,8 @@ function syncAnswer(request: Record<string, unknown>) {
 export type ReleasePairCase = {
     tool: string
     args: Record<string, unknown>
-    /** A path in the result that must be non-empty, so the case checks real data. */
-    populated?: string
+    /** Paths in the result that must be non-empty, so the case checks real data. */
+    populated?: string | string[]
 }
 
 export const CASES: ReleasePairCase[] = [
@@ -459,12 +496,13 @@ export const CASES: ReleasePairCase[] = [
     { tool: 'find-tasks-by-date', args: { startDate: 'today', daysCount: 7 }, populated: 'tasks' },
     {
         tool: 'find-completed-tasks',
-        args: { since: '2026-12-01', until: '2026-12-10' },
+        args: { since: day(-9), until: day(0) },
         populated: 'tasks',
     },
     { tool: 'find-projects', args: {}, populated: 'projects' },
     { tool: 'find-sections', args: { projectId: PROJECT_ID }, populated: 'sections' },
     { tool: 'find-labels', args: {}, populated: 'labels' },
+    { tool: 'find-labels', args: { cursor: 'next-page' }, populated: 'labels' },
     { tool: 'find-filters', args: {}, populated: 'filters' },
     { tool: 'find-folders', args: {}, populated: 'folders' },
     { tool: 'find-comments', args: { taskId: TASK_ID }, populated: 'comments' },
@@ -488,7 +526,7 @@ export const CASES: ReleasePairCase[] = [
     {
         tool: 'add-tasks',
         args: { tasks: [{ content: 'Buy bread' }, { content: REFUSED_CONTENT }] },
-        populated: 'failures',
+        populated: ['tasks', 'failures'],
     },
     {
         tool: 'update-tasks',
@@ -497,7 +535,7 @@ export const CASES: ReleasePairCase[] = [
     },
     {
         tool: 'reschedule-tasks',
-        args: { tasks: [{ id: RECURRING_TASK_ID, date: '2026-12-20' }] },
+        args: { tasks: [{ id: RECURRING_TASK_ID, date: day(10) }] },
         populated: 'tasks',
     },
     { tool: 'add-projects', args: { projects: [{ name: 'Garden' }] }, populated: 'projects' },
@@ -540,14 +578,12 @@ export const CASES: ReleasePairCase[] = [
     {
         tool: 'add-reminders',
         args: {
-            reminders: [
-                { taskId: TASK_ID, type: 'absolute', due: { date: '2026-12-11T09:00:00' } },
-            ],
+            reminders: [{ taskId: TASK_ID, type: 'absolute', due: { date: `${day(1)}T09:00:00` } }],
         },
         populated: 'reminders',
     },
-    { tool: 'complete-tasks', args: { ids: [TASK_ID] } },
-    { tool: 'uncomplete-tasks', args: { ids: [TASK_ID] } },
+    { tool: 'complete-tasks', args: { ids: [TASK_ID] }, populated: 'completed' },
+    { tool: 'uncomplete-tasks', args: { ids: [TASK_ID] }, populated: 'uncompleted' },
     { tool: 'project-management', args: { action: 'archive', projectId: SHARED_PROJECT_ID } },
     {
         tool: 'project-move',
@@ -576,7 +612,11 @@ export const CASES: ReleasePairCase[] = [
     { tool: 'get-project-health', args: { projectId: WORKSPACE_PROJECT_ID } },
     { tool: 'get-project-activity-stats', args: { projectId: WORKSPACE_PROJECT_ID } },
     { tool: 'analyze-project-health', args: { projectId: WORKSPACE_PROJECT_ID } },
-    { tool: 'get-workspace-insights', args: { workspaceIdOrName: WORKSPACE_ID } },
+    {
+        tool: 'get-workspace-insights',
+        args: { workspaceIdOrName: WORKSPACE_ID },
+        populated: 'projectInsights',
+    },
     { tool: 'get-overview', args: {} },
     { tool: 'get-overview', args: { projectId: PROJECT_ID } },
     { tool: 'delete-object', args: { type: 'task', id: TASK_ID } },
@@ -594,23 +634,25 @@ export const CASES: ReleasePairCase[] = [
     {
         tool: 'manage-assignments',
         args: { operation: 'assign', taskIds: [ASSIGNED_TASK_ID], responsibleUser: '713437' },
+        populated: 'results',
     },
     { tool: 'export-project', args: { projectId: PROJECT_ID, format: 'url' } },
     {
         tool: 'import-into-project',
         args: { projectId: PROJECT_ID, csvFileContent: 'TYPE,CONTENT\ntask,Pack the bags\n' },
+        populated: 'tasks',
     },
     { tool: 'add-template', args: { projectId: PROJECT_ID } },
-    { tool: 'find-templates', args: {} },
+    { tool: 'find-templates', args: {}, populated: 'templates' },
     { tool: 'update-template', args: { templateId: TEMPLATE_ID, name: 'Weekly review' } },
-    { tool: 'list-workspaces', args: {} },
-    { tool: 'search', args: { query: 'milk' } },
+    { tool: 'list-workspaces', args: {}, populated: 'workspaces' },
+    { tool: 'search', args: { query: 'milk' }, populated: 'results' },
     { tool: 'fetch', args: { id: `task:${TASK_ID}` } },
     {
         tool: 'update-reminders',
         args: {
             reminders: [
-                { id: '6X7Vf9FRbXQ5Q5Xh', type: 'absolute', due: { date: '2026-12-11T10:00:00' } },
+                { id: '6X7Vf9FRbXQ5Q5Xh', type: 'absolute', due: { date: `${day(1)}T10:00:00` } },
             ],
         },
         populated: 'reminders',
