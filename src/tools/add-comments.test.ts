@@ -321,7 +321,7 @@ describe(`${ADD_COMMENTS} tool`, () => {
             ])
             mockAddedComment(['111', '222', '333'])
 
-            await addComments.execute(
+            const result = await addComments.execute(
                 {
                     comments: [
                         {
@@ -344,6 +344,11 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 taskId: 'task456',
                 uidsToNotify: ['111', '222', '333'],
             })
+            expect(result.structuredContent.comments[0]?.notifiedUserIds).toEqual([
+                '111',
+                '222',
+                '333',
+            ])
             // Explicit recipients mean the thread never needs reading.
             expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
         })

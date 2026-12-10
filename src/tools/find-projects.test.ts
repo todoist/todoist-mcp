@@ -27,7 +27,7 @@ const mockTodoistApi = {
 const { FIND_PROJECTS } = ToolNames
 
 const UNJOINED_NOTE =
-    'Their tasks, comments and activity can\'t be read until the user joins. Ask the user before joining one with project-management (action: "join").'
+    'The tasks, comments and activity of projects in unjoinedProjects can\'t be read until the user joins. Ask the user before joining one with project-management (action: "join").'
 const UNJOINED_LOOKUP_FAILED_NOTE =
     "Workspace projects the user hasn't joined could not be searched. Set includeUnjoined to also search workspace projects the user hasn't joined, and see why."
 
@@ -108,12 +108,12 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 cursor: 'current-page-cursor',
             })
 
-            // Verify structured content
-            const structuredContent = result.structuredContent
-            expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.hasMore).toBe(true)
-            expect(structuredContent.nextCursor).toBe('next-page-cursor')
+            // Exact, so neither totalCount nor appliedFilters creeps back
+            expect(result.structuredContent).toEqual({
+                projects: [expect.objectContaining({ id: mockProject.id })],
+                hasMore: true,
+                nextCursor: 'next-page-cursor',
+            })
         })
 
         it("should return each project's icon, leaving it out for the default icon", async () => {
@@ -645,6 +645,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
 
             expect(result.structuredContent.unjoinedProjects).toHaveLength(12)
             expect(result.structuredContent.unjoinedHasMore).toBe(false)
+            expect(result.structuredContent.unjoinedTotal).toBeUndefined()
         })
 
         it('should return at most limit unjoined workspace projects', async () => {
@@ -664,6 +665,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 'unjoined-4',
             ])
             expect(result.structuredContent.unjoinedHasMore).toBe(true)
+            expect(result.structuredContent.unjoinedTotal).toBe(12)
         })
 
         it('should filter unjoined workspace projects by searchText', async () => {

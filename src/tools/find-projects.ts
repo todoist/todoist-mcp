@@ -16,7 +16,7 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const { PROJECT_MANAGEMENT } = ToolNames
 
-const UNJOINED_NOTE = `Their tasks, comments and activity can't be read until the user joins. Ask the user before joining one with ${PROJECT_MANAGEMENT} (action: "join").`
+const UNJOINED_NOTE = `The tasks, comments and activity of projects in unjoinedProjects can't be read until the user joins. Ask the user before joining one with ${PROJECT_MANAGEMENT} (action: "join").`
 const UNJOINED_LOOKUP_FAILED_NOTE =
     "Workspace projects the user hasn't joined could not be searched. Set includeUnjoined to also search workspace projects the user hasn't joined, and see why."
 
@@ -25,7 +25,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe(
-            'Search for a project by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk. If omitted, all projects are returned.',
+            'Search for a project by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk. If omitted, projects are listed a page at a time.',
         ),
     limit: z
         .number()
@@ -78,6 +78,7 @@ const OutputSchema = {
         .boolean()
         .optional()
         .describe('More matched than limit; narrow with searchText.'),
+    unjoinedTotal: z.number().optional().describe('How many matched, when more than listed.'),
     notes: NotesSchema,
 }
 
@@ -152,6 +153,11 @@ const findProjects = {
                 hasMore: Boolean(nextCursor),
                 unjoinedProjects: unjoined?.listed.map(toUnjoinedProject),
                 unjoinedHasMore: unjoined ? unjoined.total > unjoined.listed.length : undefined,
+                // No cursor reaches the rest, so the count is the only way to report it.
+                unjoinedTotal:
+                    unjoined && unjoined.total > unjoined.listed.length
+                        ? unjoined.total
+                        : undefined,
                 notes: notes.length > 0 ? notes : undefined,
             },
         }

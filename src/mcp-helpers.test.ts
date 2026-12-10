@@ -232,9 +232,10 @@ describe('registerTools strip_emails', () => {
     // The schema `find-project-collaborators` advertises, which requires `email`.
     const collaboratorOutputSchema = { collaborators: z.array(CollaboratorSchema) }
     const collaboratorResult = {
-        textContent: '• Ada (ada@example.com) - ID: 1',
         structuredContent: { collaborators: [{ id: '1', name: 'Ada', email: 'ada@example.com' }] },
     }
+    const stripped = { collaborators: [{ id: '1', name: 'Ada' }] }
+    const asContent = (structured: object) => [{ type: 'text', text: JSON.stringify(structured) }]
 
     async function callWith(toolName: string, features: RegisterToolsArgs['features']) {
         const { mock, server, client } = captureRegisterToolMock()
@@ -257,18 +258,22 @@ describe('registerTools strip_emails', () => {
         return callback({}, {})
     }
 
-    // The stripped result lacks the `email` the schema requires, so it no longer matches the schema
-    // and goes out as it is rather than cut down to the declared fields.
     it('strips emails from a collaborator tool when the feature is on', async () => {
         expect(await callWith('find-project-collaborators', [{ name: 'strip_emails' }])).toEqual({
-            content: [{ type: 'text', text: '• Ada - ID: 1' }],
-            structuredContent: { collaborators: [{ id: '1', name: 'Ada' }] },
+            content: asContent(stripped),
+            structuredContent: stripped,
         })
+    })
+
+    // The SDK validates a result against the tool's output schema and fails the whole call when
+    // it does not match, so a stripped collaborator must still be a valid one.
+    it('leaves a result that still matches the collaborator schema', () => {
+        expect(z.object(collaboratorOutputSchema).safeParse(stripped).success).toBe(true)
     })
 
     it('leaves tools outside the email list alone when the feature is on', async () => {
         expect(await callWith('find-tasks', [{ name: 'strip_emails' }])).toEqual({
-            content: [{ type: 'text', text: '• Ada (ada@example.com) - ID: 1' }],
+            content: asContent(collaboratorResult.structuredContent),
             structuredContent: collaboratorResult.structuredContent,
         })
     })
@@ -293,18 +298,18 @@ describe('registerTools strip_emails', () => {
         )
 
         expect(await tasks?.({}, {})).toEqual({
-            content: [{ type: 'text', text: '• Ada (ada@example.com) - ID: 1' }],
+            content: asContent(collaboratorResult.structuredContent),
             structuredContent: collaboratorResult.structuredContent,
         })
         expect(await collaborators?.({}, {})).toEqual({
-            content: [{ type: 'text', text: '• Ada - ID: 1' }],
-            structuredContent: { collaborators: [{ id: '1', name: 'Ada' }] },
+            content: asContent(stripped),
+            structuredContent: stripped,
         })
     })
 
     it('leaves collaborator tools alone when the feature is off', async () => {
         expect(await callWith('find-project-collaborators', [])).toEqual({
-            content: [{ type: 'text', text: '• Ada (ada@example.com) - ID: 1' }],
+            content: asContent(collaboratorResult.structuredContent),
             structuredContent: collaboratorResult.structuredContent,
         })
     })
@@ -620,8 +625,7 @@ describe('registerTools content ordering', () => {
         contentItems,
     }: InvokeArgs) {
         // resetModules() before the import so the freshly-stubbed env vars
-        // are read at module evaluation (the USE_STRUCTURED_CONTENT and
-        // NODE_ENV checks both run at import time).
+        // are read at module evaluation.
         vi.resetModules()
         const { registerTools: registerToolsFresh } = await import('./mcp-helpers.js')
         const { mock, server, client } = captureRegisterToolMock()
@@ -649,10 +653,8 @@ describe('registerTools content ordering', () => {
         return callback({}, {})
     }
 
-    it('puts stringified JSON first and human summary last in legacy content mode', async () => {
-        // Simulate production default: USE_STRUCTURED_CONTENT unset, NODE_ENV != 'test'.
+    it('puts stringified JSON first and human summary last ', async () => {
         vi.stubEnv('NODE_ENV', 'production')
-        vi.stubEnv('USE_STRUCTURED_CONTENT', '')
 
         const structuredContent = { tasks: [{ id: '1', title: 'Buy milk' }], totalCount: 1 }
         const output = await invokeCallback({
@@ -676,10 +678,8 @@ describe('registerTools content ordering', () => {
         expect(last.text).toBe('Tasks matching filter: 1.')
     })
 
-    it('keeps contentItems ahead of the JSON dup and summary in legacy content mode', async () => {
-        // Same production-default env: USE_STRUCTURED_CONTENT off, not in test mode.
+    it('keeps contentItems ahead of the JSON dup and summary ', async () => {
         vi.stubEnv('NODE_ENV', 'production')
-        vi.stubEnv('USE_STRUCTURED_CONTENT', '')
 
         const structuredContent = { fileName: 'attachment.png' }
         const image: ContentBlock = {
@@ -707,24 +707,23 @@ describe('registerTools content ordering', () => {
         expect(summary.text).toBe('Attachment: attachment.png')
     })
 
-    it('omits the JSON dup block when USE_STRUCTURED_CONTENT mode is on', async () => {
-        // Stub NODE_ENV explicitly so the assertion exercises the env-flag
-        // branch (USE_STRUCTURED_CONTENT='true') rather than relying on the
-        // vitest default of NODE_ENV='test', which also enables the branch.
-        vi.stubEnv('NODE_ENV', 'production')
-        vi.stubEnv('USE_STRUCTURED_CONTENT', 'true')
+    it.each(['production', 'test'])(
+        'sends a structured-only result as one JSON text block (NODE_ENV=%s)',
+        async (nodeEnv) => {
+            // Cursor drops a result whose content is empty, and the MCP spec asks for the JSON in
+            // a text block alongside structuredContent, so no setting may leave content empty.
+            vi.stubEnv('NODE_ENV', nodeEnv)
 
-        const structuredContent = { tasks: [], totalCount: 0 }
-        const output = await invokeCallback({
-            textContent: 'No tasks.',
-            structuredContent,
-            outputSchema: taskListOutputSchema,
-        })
+            const structuredContent = { tasks: [{ id: '1', title: 'Buy milk' }], totalCount: 1 }
+            const output = await invokeCallback({
+                structuredContent,
+                outputSchema: taskListOutputSchema,
+            })
 
-        expect(output.structuredContent).toEqual(structuredContent)
-        const content = output.content ?? []
-        expect(content).toHaveLength(1)
-        const only = content[0] as { type: string; text: string }
-        expect(only.text).toBe('No tasks.')
-    })
+            expect(output.structuredContent).toEqual(structuredContent)
+            expect(output.content).toEqual([
+                { type: 'text', text: JSON.stringify(structuredContent) },
+            ])
+        },
+    )
 })

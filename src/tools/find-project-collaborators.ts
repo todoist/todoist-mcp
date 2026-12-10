@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
-import { CollaboratorSchema } from '../utils/output-schemas.js'
+import { CollaboratorSchema, NotesSchema } from '../utils/output-schemas.js'
 import { toComparablePersonName } from '../utils/person-names.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { type ProjectCollaborator, userResolver } from '../utils/user-resolver.js'
@@ -38,6 +38,7 @@ const OutputSchema = {
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
+    notes: NotesSchema,
 }
 
 const findProjectCollaborators = {
@@ -92,6 +93,7 @@ const findProjectCollaborators = {
         // Get collaborators for the project
         const allCollaborators = await userResolver.getProjectCollaborators(client, projectId)
 
+        // The lookup returns nothing when it fails, and a shared project always has members.
         if (allCollaborators.length === 0) {
             return {
                 structuredContent: {
@@ -101,6 +103,9 @@ const findProjectCollaborators = {
                         name: projectName,
                         isShared: true,
                     },
+                    notes: [
+                        "The collaborators of this shared project could not be read. Don't conclude that nobody shares it.",
+                    ],
                 },
             }
         }

@@ -98,6 +98,24 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             })
         })
 
+        it("should return the task's content an event carries", async () => {
+            mockTodoistApi.getActivityLogs.mockResolvedValue({
+                results: [
+                    createMockActivityEvent({
+                        eventType: 'completed',
+                        extraData: { content: 'Buy groceries' },
+                    }),
+                ],
+                nextCursor: null,
+            })
+
+            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
+
+            expect(result.structuredContent.events[0]?.extraData).toEqual({
+                content: 'Buy groceries',
+            })
+        })
+
         it('should handle pagination with cursor', async () => {
             const mockEvents: ActivityEvent[] = Array.from({ length: 20 }, (_, i) =>
                 createMockActivityEvent({

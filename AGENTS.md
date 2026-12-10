@@ -140,8 +140,7 @@ Describe an output field only where the schema cannot express the thing itself:
 
 - units or formats — `'ISO 8601.'`, `'Bytes.'`, `'e.g. "2h30m".'`
 - conventions that are not derivable — `priority: 'p1 is highest, p4 lowest.'`
-- unions — `recurring: 'False when not recurring, otherwise the recurrence string.'`
-- conditional presence — `workspaceId: 'Undefined for personal projects.'`
+- conditional presence — `workspaceId: 'Undefined for personal projects.'`, `recurring: 'The recurrence rule; absent when not recurring.'`
 - non-obvious meaning — `isUncompletable: 'An organizational header, not a real task.'`
 
 Leave it off when the description would restate the field name (`id`, `projectId`, `name`), or list values an `enum` already carries. Note this is the _output_ side only: input field descriptions are how a model learns to call the tool correctly and should stay as full as they need to be.

@@ -447,7 +447,13 @@ describe(`${ADD_TEMPLATE} tool`, () => {
 
     describe('saving without a project', () => {
         it('saves content written from scratch as a personal template, in charcoal', async () => {
-            await addTemplate.execute({ ...SAVE, content: EDITED }, mockTodoistApi)
+            const result = await addTemplate.execute({ ...SAVE, content: EDITED }, mockTodoistApi)
+
+            // Personal: no workspace and nothing to note
+            expect(result.structuredContent).toEqual({
+                templateId: 'UT_28Ex1',
+                name: 'Launch plan',
+            })
 
             const [args] = mockTodoistApi.addTemplate.mock.calls[0] ?? []
             expect(args).not.toHaveProperty('file')
@@ -465,10 +471,15 @@ describe(`${ADD_TEMPLATE} tool`, () => {
         })
 
         it('uploads the CSV as a file', async () => {
-            await addTemplate.execute(
+            const result = await addTemplate.execute(
                 { ...SAVE, csvFileContent: 'TYPE,CONTENT\ntask,Plan', color: 'blue' },
                 mockTodoistApi,
             )
+
+            expect(result.structuredContent).toEqual({
+                templateId: 'UT_28Ex1',
+                name: 'Launch plan',
+            })
 
             const [args] = mockTodoistApi.addTemplate.mock.calls[0] ?? []
             expect(args?.fileName).toBe('template.csv')
