@@ -27,7 +27,7 @@ const mockTodoistApi = {
 const { FIND_PROJECTS } = ToolNames
 
 const UNJOINED_NOTE =
-    'Their tasks, comments and activity can\'t be read until the user joins. Ask the user before joining one with project-management (action: "join").'
+    'The tasks, comments and activity of projects in unjoinedProjects can\'t be read until the user joins. Ask the user before joining one with project-management (action: "join").'
 const UNJOINED_LOOKUP_FAILED_NOTE =
     "Workspace projects the user hasn't joined could not be searched. Set includeUnjoined to also search workspace projects the user hasn't joined, and see why."
 
@@ -645,6 +645,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
 
             expect(result.structuredContent.unjoinedProjects).toHaveLength(12)
             expect(result.structuredContent.unjoinedHasMore).toBe(false)
+            expect(result.structuredContent.unjoinedTotal).toBeUndefined()
         })
 
         it('should return at most limit unjoined workspace projects', async () => {
@@ -664,6 +665,7 @@ describe(`${FIND_PROJECTS} tool`, () => {
                 'unjoined-4',
             ])
             expect(result.structuredContent.unjoinedHasMore).toBe(true)
+            expect(result.structuredContent.unjoinedTotal).toBe(12)
         })
 
         it('should filter unjoined workspace projects by searchText', async () => {

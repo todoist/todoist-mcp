@@ -70,6 +70,26 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.totalAvailable).toBe(2)
         })
 
+        // A shared project always has at least its owner and one other member, so an empty
+        // list means the lookup failed, not that nobody shares it.
+        it('says when the collaborators of a shared project could not be read', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(sharedProject)
+            vi.mocked(userResolver.getProjectCollaborators).mockResolvedValue([])
+
+            const result = await findProjectCollaborators.execute(
+                { projectId: sharedProject.id },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toEqual({
+                collaborators: [],
+                projectInfo: { id: sharedProject.id, name: sharedProject.name, isShared: true },
+                notes: [
+                    "The collaborators of this shared project could not be read. Don't conclude that nobody shares it.",
+                ],
+            })
+        })
+
         it('keeps full collaborator names in structured output', async () => {
             const away = { ...carrie, name: 'Carrie Anderson (OOO Friday)' }
             mockTodoistApi.getProject.mockResolvedValue(sharedProject)

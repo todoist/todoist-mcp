@@ -549,7 +549,10 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(result.structuredContent.collaborators).toHaveLength(2)
+            expect(result.structuredContent.collaborators).toEqual([
+                { id: 'user-123', name: 'John Doe', email: 'john@example.com' },
+                { id: 'user-456', name: 'Jane Smith', email: 'jane@example.com' },
+            ])
         })
 
         it('should filter collaborators by search term', async () => {

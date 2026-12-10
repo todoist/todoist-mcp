@@ -17,7 +17,7 @@ const ArgsSchema = {
         .min(1)
         .optional()
         .describe(
-            'Optional project ID. Use "inbox" for the Inbox. If provided, returns that project\'s tasks grouped by section. If omitted, returns the project and section structure for the whole account with no tasks.',
+            'Optional project ID. Use "inbox" for the Inbox. If provided, returns that project\'s sections and tasks, each task naming its section by sectionId. If omitted, returns the project and section structure for the whole account with no tasks.',
         ),
 }
 
@@ -336,7 +336,7 @@ async function generateProjectOverview(
 const getOverview = {
     name: ToolNames.GET_OVERVIEW,
     description:
-        'Get an overview. Called without a projectId, returns the account\'s project and section structure only — no tasks — for navigation. Pass a projectId (or "inbox" for the Inbox) to get that project\'s tasks grouped by section.',
+        'Get an overview. Called without a projectId, returns the account\'s project and section structure only — no tasks — for navigation. Pass a projectId (or "inbox" for the Inbox) to get that project\'s sections and tasks, each task naming its section by sectionId.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
