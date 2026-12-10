@@ -5,7 +5,7 @@ This repository is set up so coding agents prove their work before they call it 
 ## Layers
 
 1. **Git hooks** run for everyone, people and agents alike, on every commit and push.
-2. **`npm run verify`** runs every CI check locally and records a pass.
+2. **`npm run verify`** runs every CI check locally except the release-pair job, and records a pass.
 3. **`AGENTS.md`** tells agents what done means. Claude Code reads it through `CLAUDE.md`; Codex and Cursor read it directly.
 4. **Skills** in `.agents/skills/` give step-by-step procedures for recurring work. They load only when a task needs them.
 5. **Review**: fresh reviewers and Doistbot check a finished change against the checks in `.agents/checks/`.

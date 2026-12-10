@@ -343,24 +343,29 @@ export function apiRoutes({
     const firstPage = (results: unknown[]) =>
         page(results, url.searchParams.has('cursor') ? null : 'next-page')
     const ids = url.searchParams.get('ids')
-    const findTask = (id: string) => ({
-        ...([...tasks, sharedTask].find((task) => task.id === id) ?? tasks[0]),
-        id,
-    })
+    // Only a fixture's ID, or one the fake's Sync handed out, names an object, so a path such as
+    // tasks/quick reaches no route.
+    const known = (list: readonly object[], id = path.split('/')[1]) =>
+        list.find((item) => (item as { id?: unknown }).id === id)
+    const taskAt = (id = path.split('/')[1]) =>
+        known([...tasks, sharedTask], id) ??
+        (id && /^new-\d+$/.test(id) ? { ...tasks[0], id } : undefined)
+    const withBody = (found: object | undefined) => found && { ...found, ...json() }
+    const findTask = (id: string) => {
+        const task = taskAt(id)
+        if (!task) throw new Error(`no task ${id}`)
+        return task
+    }
     if (route === 'GET tasks' && ids) return page(ids.split(',').map(findTask))
     if (route === 'GET tasks' || route === 'GET tasks/filter') return firstPage(tasks)
     if (/^GET tasks\/completed\/by_(completion|due)_date$/.test(route))
         return { items: completedTasks, next_cursor: null }
     if (route === 'GET tasks/completed/stats') return productivityStats
     if (route === `GET tasks/${ASSIGNED_TASK_ID}`) return sharedTask
-    if (/^DELETE tasks\/\w+$/.test(route)) return null
-    if (/^GET tasks\/[\w-]+$/.test(route))
-        return {
-            ...(tasks.find((task) => path.endsWith(`/${task.id}`)) ?? tasks[0]),
-            id: path.split('/')[1],
-        }
+    if (/^DELETE tasks\/\w+$/.test(route) && taskAt()) return null
+    if (/^GET tasks\/[\w-]+$/.test(route)) return taskAt()
     if (route === 'POST tasks') return { ...tasks[0], ...json() }
-    if (/^POST tasks\/\w+$/.test(route)) return { ...findTask(path.split('/')[1] ?? ''), ...json() }
+    if (/^POST tasks\/[\w-]+$/.test(route)) return withBody(taskAt())
     if (route === 'GET projects' || route === 'GET projects/archived') return page(projects)
     if (/^GET projects\/\w+\/collaborators$/.test(route)) return page(collaborators)
     if (route === 'GET projects/search') return page(projects)
@@ -374,29 +379,24 @@ export function apiRoutes({
     if (/^POST projects\/\w+\/insights\/health\/analyze$/.test(route)) return health
     if (/^GET projects\/\w+\/insights\/activity_stats$/.test(route)) return activityStats
     if (/^GET workspaces\/[\w-]+\/insights$/.test(route)) return workspaceInsights
-    if (/^GET projects\/\w+$/.test(route))
-        return projects.find((project) => path.endsWith(`/${project.id}`)) ?? projects[0]
+    if (/^GET projects\/\w+$/.test(route)) return known(projects)
     if (route === 'POST projects') return { ...projects[2], id: '6cfCcrrCFg2xP98U', ...json() }
-    if (/^POST projects\/\w+$/.test(route))
-        return {
-            ...(projects.find((project) => path.endsWith(`/${project.id}`)) ?? projects[0]),
-            ...json(),
-        }
+    if (/^POST projects\/\w+$/.test(route)) return withBody(known(projects))
     if (route === 'GET sections') return page(sections)
-    if (route === 'POST sections' || /^POST sections\/\w+$/.test(route))
-        return { ...sections[0], ...json() }
+    if (route === 'POST sections') return { ...sections[0], ...json() }
+    if (/^POST sections\/\w+$/.test(route)) return withBody(known(sections))
     if (route === 'GET labels') return firstPage(labels)
     if (route === 'GET labels/shared') return page(['work'])
-    if (route === 'POST labels' || /^POST labels\/\w+$/.test(route))
-        return { ...labels[0], ...json() }
+    if (route === 'POST labels') return { ...labels[0], ...json() }
+    if (/^POST labels\/\w+$/.test(route)) return withBody(known(labels))
     if (route === 'GET comments') return page([comment])
-    if (/^GET comments\/\w+$/.test(route)) return comment
-    if (route === 'POST comments' || /^POST comments\/\w+$/.test(route))
-        return { ...comment, ...json() }
+    if (/^GET comments\/\w+$/.test(route)) return known([comment])
+    if (route === 'POST comments') return { ...comment, ...json() }
+    if (/^POST comments\/\w+$/.test(route)) return withBody(known([comment]))
     if (route === 'GET activities') return page(activityEvents)
     if (route === 'GET folders') return page(folders)
-    if (route === 'POST folders' || /^POST folders\/\w+$/.test(route))
-        return { ...folders[0], ...json() }
+    if (route === 'POST folders') return { ...folders[0], ...json() }
+    if (/^POST folders\/\w+$/.test(route)) return withBody(known(folders))
     if (route === 'GET templates') return page(templates)
     if (route === 'GET templates/preview' || /^GET templates\/\w+\/preview$/.test(route))
         return templateContent
@@ -415,7 +415,8 @@ export function apiRoutes({
     if (route === 'GET reminders') return page(reminders)
     if (route === 'GET location_reminders') return page(locationReminders)
     // A reminder's due comes back parsed, so the request's partial due is not echoed.
-    if (route === 'POST reminders' || /^POST reminders\/\w+$/.test(route)) return reminders[0]
+    if (route === 'POST reminders') return reminders[0]
+    if (/^POST reminders\/\w+$/.test(route)) return known(reminders)
     if (route === 'POST sync') return syncAnswer(json())
     return undefined
 }
@@ -452,14 +453,12 @@ function syncAnswer(request: Record<string, unknown>) {
     // A command or resource the fake does not model would otherwise come back "ok" or empty.
     const unmodeled = [
         ...commands.map((command) => command.type).filter((type) => !SYNC_COMMANDS.has(type)),
-        ...asked.filter((name) => !(name in resources)),
+        ...asked.filter((name) => !Object.hasOwn(resources, name)),
     ]
     if (unmodeled.length)
         throw new Error(`Sync with ${unmodeled.join(', ')}, which the fake does not model`)
     return {
-        ...Object.fromEntries(
-            asked.filter((name) => name in resources).map((name) => [name, resources[name]]),
-        ),
+        ...Object.fromEntries(asked.map((name) => [name, resources[name]])),
         sync_token: 'release-pair',
         full_sync: true,
         sync_status: Object.fromEntries(
@@ -489,6 +488,8 @@ export type ReleasePairCase = {
     args: Record<string, unknown>
     /** Paths in the result that must be non-empty, so the case checks real data. */
     populated?: string | string[]
+    /** What else the result must hold, as a reason when it does not. */
+    check?: (result: Record<string, unknown>) => string | undefined
 }
 
 export const CASES: ReleasePairCase[] = [
@@ -528,6 +529,12 @@ export const CASES: ReleasePairCase[] = [
         tool: 'add-tasks',
         args: { tasks: [{ content: 'Buy bread' }, { content: REFUSED_CONTENT }] },
         populated: ['tasks', 'failures'],
+        check: ({ tasks = [], failures = [] }) =>
+            (tasks as unknown[]).length === 1 &&
+            (failures as Array<{ item?: string }>).map((failure) => failure.item).join() ===
+                REFUSED_CONTENT
+                ? undefined
+                : 'expected the bread task and one failure for the refused one',
     },
     {
         tool: 'update-tasks',
@@ -618,8 +625,8 @@ export const CASES: ReleasePairCase[] = [
         args: { workspaceIdOrName: WORKSPACE_ID },
         populated: 'projectInsights',
     },
-    { tool: 'get-overview', args: {} },
-    { tool: 'get-overview', args: { projectId: PROJECT_ID } },
+    { tool: 'get-overview', args: {}, populated: 'projects' },
+    { tool: 'get-overview', args: { projectId: PROJECT_ID }, populated: ['tasks', 'sections'] },
     { tool: 'delete-object', args: { type: 'task', id: TASK_ID } },
     {
         tool: 'reorder-objects',
@@ -636,6 +643,10 @@ export const CASES: ReleasePairCase[] = [
         tool: 'manage-assignments',
         args: { operation: 'assign', taskIds: [ASSIGNED_TASK_ID], responsibleUser: USER_ID },
         populated: 'results',
+        check: ({ failed, successful }) =>
+            failed === 0 && successful === 1
+                ? undefined
+                : `${failed} failed, ${successful} assigned`,
     },
     { tool: 'export-project', args: { projectId: PROJECT_ID, format: 'url' } },
     {

@@ -183,17 +183,17 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - **Runner:** `vitest` with globals. `npm test` / `npm run test:watch` / `npm run test:coverage` run the package's tests (`vite.config.ts`), which `prepublishOnly` runs before every publish. The agent tooling's tests run apart, with `npm run test:agents` (`vitest.agents.config.ts`); see `docs/agents.md`.
 - **Location:** co-located at `src/tools/<tool>.test.ts`; utility tests alongside (`src/utils/retry.test.ts`, etc.).
 - **Mocks:** `vi.fn()` against `TodoistApi` methods. Use factories from `src/utils/test-helpers.ts` — do NOT hand-build mock entities.
-- **Coverage:** 1,500+ tests. All must pass; `npm run verify` runs them with every other CI check.
+- **Coverage:** 1,500+ tests. All must pass; `npm run verify` runs them with every other CI check except the release pair.
 
 ## Build & release
 
 - **Build:** Vite. `npm run build` = `build:lib` (lib bundle → `dist/`) + `build:apps` (React widgets → `dist/mcp-apps/`).
 - **Dev:** `npm run dev` (stdio + inspector, auto-rebuild) or `npm run dev:http`.
-- **Verify:** `npm run verify` — every check CI runs, with one shared build, in about ten seconds (`.agents/scripts/verify.ts`). Records a pass in `.tmp/agents/`, which the push check reads.
+- **Verify:** `npm run verify` — every check CI runs except the release pair, with one shared build, in about ten seconds (`.agents/scripts/verify.ts`). Records a pass in `.tmp/agents/`, which the push check reads.
 - **Type-check:** `npm run type-check` (`tsc --noEmit` for `src/`, then `.agents/scripts/tsconfig.json` for the agent tooling).
 - **Format/lint:** `npm run format:check` / `npm run format:fix` — uses **oxlint + oxfmt**, not eslint/prettier.
 - **Behaviour eval:** `npm run eval` — sends the real tool surface to a model and checks which tool it picks (`scripts/eval-instructions.ts`). Not part of `npm test`: it calls paid models and reports a pass rate rather than pass/fail. Run it either side of a change to tool descriptions or `instructions`; see AGENTS.md.
-- **Release pair:** `npm run test:release-pair` (CI's `release-pair` job) — installs the published `@todoist/mcp` with its own dependencies, runs it and this checkout as MCP servers against one fake Todoist API (`scripts/release-pair-cases.ts`), and checks each release's results against the other's output schemas, as a client holding a cached tool list does during a rollout or rollback. `BASELINE_VERSION` picks another published release.
+- **Release pair:** `npm run test:release-pair` (CI's `release-pair` job) — installs the published `@todoist/mcp` with the MCP SDK and Zod from its release's lockfile, runs it and this checkout as MCP servers against one fake Todoist API (`scripts/release-pair-cases.ts`), and checks each release's results against the other's output schemas, as a client holding a cached tool list does during a rollout or rollback. `BASELINE_VERSION` picks another published release.
 - **Schema lint:** `npm run lint:schemas` — validates every tool's Zod schema via `scripts/validate-schemas.ts`. Runs automatically on staged `src/tools/*.ts` files in the `pre-commit` hook.
 - **Release:** `semantic-release` on merge to `main` (GitHub Actions). Commits must follow Conventional Commits — enforced by `check-semantic-pull-request.yml`. The pipeline runs `scripts/bump-plugin-version.mjs` (via `@semantic-release/exec`) to keep both Claude plugin manifests and `gemini-extension.json` in lockstep with `package.json`; all four files are committed back together.
 - **Git hooks:** lefthook, configured in `lefthook.yml` and installed by `prepare`. `pre-commit` refuses commits on `main`, then lints and formats staged files and runs the type check; `commit-msg` repeats the branch rule for empty commits; `pre-push` refuses pushes to `main`, then runs `npm test`, the package's tests only; the agent tooling tests run in CI, and in `npm run verify` when something they read changed. See `docs/agents.md`.

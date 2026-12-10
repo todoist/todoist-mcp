@@ -32,11 +32,10 @@ type CallResult = {
 const baselineSpec = `@todoist/mcp@${process.env.BASELINE_VERSION || 'latest'}`
 
 /**
- * Installs the published release in a directory of its own. Its dependencies are exact, but its MCP
- * SDK peers are ranges, and the server SDK turns the Zod schemas into the JSON Schema clients see. A
- * newer SDK could make the old release advertise the new schemas and hide a break, so the peers are
- * pinned to the versions in the release's own lockfile; the server pins its core exactly. Hosting
- * builds from its own lockfile, which can differ.
+ * Installs the published release in a directory of its own. Its MCP SDK peers are ranges, and so is
+ * the Zod its schema converter resolves, and both shape the JSON Schema clients see. A newer one
+ * could make the old release advertise the new schemas and hide a break, so they are pinned to the
+ * versions in the release's own lockfile. Hosting builds from its own lockfile, which can differ.
  */
 async function installBaseline(): Promise<{
     dir: string
@@ -54,20 +53,26 @@ async function installBaseline(): Promise<{
 }
 
 async function loadBaseline(dir: string) {
-    const { version, peerDependencies = {} } = JSON.parse(
-        execFileSync('npm', ['view', baselineSpec, 'version', 'peerDependencies', '--json'], {
-            encoding: 'utf8',
-        }),
-    ) as { version: string; peerDependencies?: Record<string, string> }
+    const manifest: unknown = JSON.parse(
+        execFileSync('npm', ['view', baselineSpec, '--json'], { encoding: 'utf8' }),
+    )
+    if (Array.isArray(manifest) || typeof (manifest as { version?: unknown })?.version !== 'string')
+        throw new Error(
+            `${baselineSpec} is not one published release; set BASELINE_VERSION to one.`,
+        )
+    const { version, peerDependencies = {} } = manifest as {
+        version: string
+        peerDependencies?: Record<string, string>
+    }
     const lockUrl = `https://raw.githubusercontent.com/todoist/todoist-mcp/v${version}/package-lock.json`
-    const lock = await fetch(lockUrl)
+    const lock = await fetchWithRetry(lockUrl)
     if (!lock.ok) {
         throw new Error(
-            `Could not read ${lockUrl} (HTTP ${lock.status}), so the MCP SDK peers of ${version} cannot be pinned.`,
+            `Could not read ${lockUrl} (HTTP ${lock.status}), so the MCP SDK and Zod of ${version} cannot be pinned.`,
         )
     }
     const { packages } = (await lock.json()) as { packages: Record<string, { version?: string }> }
-    const peers = Object.keys(peerDependencies).map((name) => {
+    const peers = [...Object.keys(peerDependencies), 'zod'].map((name) => {
         const locked = packages[`node_modules/${name}`]?.version
         if (!locked)
             throw new Error(
@@ -97,6 +102,19 @@ async function loadBaseline(dir: string) {
     return { dir, version, peers, getMcpServer }
 }
 
+/** A required CI job should not fail on one slow or failed answer from GitHub. */
+async function fetchWithRetry(url: string, attempts = 3): Promise<Response> {
+    for (let attempt = 1; ; attempt++) {
+        try {
+            const response = await fetch(url, { signal: AbortSignal.timeout(30_000) })
+            if (response.status < 500 || attempt === attempts) return response
+        } catch (error) {
+            if (attempt === attempts) throw error
+        }
+        await new Promise((resolve) => setTimeout(resolve, attempt * 2_000))
+    }
+}
+
 /** A fake Todoist API on a local port. Requests it has no route for, or fails on, are collected as failures. */
 async function startFakeApi() {
     const unexpected = new Set<string>()
@@ -124,7 +142,10 @@ async function startFakeApi() {
         response.writeHead(200, { 'content-type': 'application/json' })
         response.end(JSON.stringify(answer))
     })
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+    await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(0, '127.0.0.1', resolve)
+    })
     const { port } = server.address() as { port: number }
     return { baseUrl: `http://127.0.0.1:${port}`, unexpected, close: () => server.close() }
 }
@@ -150,11 +171,14 @@ async function connect(getMcpServer: McpServerFactory, baseUrl: string) {
 
 async function main() {
     // Both releases reach the fake on loopback, never through a proxy the environment names.
-    process.env.NO_PROXY = [process.env.NO_PROXY, '127.0.0.1'].filter(Boolean).join(',')
+    // Node reads no_proxy before NO_PROXY.
+    const noProxy = process.env.no_proxy ?? process.env.NO_PROXY
+    process.env.no_proxy = process.env.NO_PROXY = [noProxy, '127.0.0.1'].filter(Boolean).join(',')
     const baseline = await installBaseline()
-    const api = await startFakeApi()
     const failures: string[] = []
+    let api: Awaited<ReturnType<typeof startFakeApi>> | undefined
     try {
+        api = await startFakeApi()
         const [candidate, published] = await Promise.all([
             connect(getCandidateServer, api.baseUrl),
             connect(baseline.getMcpServer, api.baseUrl),
@@ -180,7 +204,7 @@ async function main() {
             )
         }
 
-        for (const { tool, args, populated } of CASES) {
+        for (const { tool, args, populated, check } of CASES) {
             const label = `${tool} ${JSON.stringify(args)}`
             const paths = [populated ?? []].flat()
             const results = {
@@ -213,6 +237,8 @@ async function main() {
                         failures.push(
                             `${label}: ${side} returned no ${path}, so the case checks nothing: ${JSON.stringify(result.structuredContent).slice(0, 300)}`,
                         )
+                    const problem = check?.(result.structuredContent as Record<string, unknown>)
+                    if (problem) failures.push(`${label}: ${side}: ${problem}`)
                 }
             }
 
@@ -245,7 +271,7 @@ async function main() {
 
         for (const request of api.unexpected) failures.push(`fake API has no route for ${request}`)
         // Configured cases prove nothing on their own: a release that lists no tools compares none.
-        for (const [from, count] of [...compared]) {
+        for (const [from, count] of compared) {
             if (count === 0)
                 failures.push(
                     `no result from ${from} was checked against the other release's schemas`,
@@ -273,7 +299,7 @@ async function main() {
         )
         await Promise.all([candidate.close(), published.close()])
     } finally {
-        api.close()
+        api?.close()
         rmSync(baseline.dir, { recursive: true, force: true })
     }
 
