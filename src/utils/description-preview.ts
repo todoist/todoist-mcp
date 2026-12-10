@@ -11,7 +11,9 @@ const BACKTICK_RUN = /`+/g
 const LINK =
     /(?<!\\)!?\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\([ \t]*(?:<[^<>\n]+>|(?:[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/g
 const SCHEME_CHAR = /[A-Za-z0-9+.-]/
-const URL_CHAR = /[^\s<>"]/u
+// CJK sentences often put punctuation directly between a bare URL and the following prose.
+const URL_CHAR = /[^\s<>"。、，：；！？「」『』（）【】《》]/u
+const LIST_PREFIX = /^([ \t]*)(?:([-+*]|\d{1,9}[.)])([ \t]+|$))?/
 
 /**
  * A preview of a description longer than `threshold` graphemes, for a list of tasks: link and
@@ -73,24 +75,49 @@ function urlAcross(text: string, end: number): number | undefined {
     while (at !== -1) {
         let start = at
         while (start > 0 && SCHEME_CHAR.test(text[start - 1] ?? '')) start--
-        if (start >= end) return undefined
+        // A Markdown autolink has an explicit boundary; punctuation inside its path is literal.
+        const bracketed = text[start - 1] === '<'
+        const tokenStart = bracketed ? start - 1 : start
+        if (tokenStart >= end) return undefined
+        const urlChar = bracketed ? /[^\s<>]/u : URL_CHAR
         let urlEnd = at + 3
-        while (urlEnd < text.length && URL_CHAR.test(text[urlEnd] ?? '')) urlEnd++
-        if (start < at && end < urlEnd) return start
+        while (urlEnd < text.length && urlChar.test(text[urlEnd] ?? '')) urlEnd++
+        if (bracketed && text[urlEnd] === '>') urlEnd++
+        if (start < at && end < urlEnd) return tokenStart
         at = text.indexOf('://', urlEnd)
     }
     return undefined
+}
+
+/** Columns of indentation beyond the containing list item's content, or from the left margin. */
+function relativeIndent(line: string, listIndents: number[]): number {
+    const [, leading = '', marker, gap = ''] = LIST_PREFIX.exec(line) ?? []
+    const indent = endColumn(leading, 0)
+    while (listIndents.length && indent < (listIndents.at(-1) ?? 0)) listIndents.pop()
+    const relative = indent - (listIndents.at(-1) ?? 0)
+    if (marker && relative < 4) {
+        const markerEnd = indent + marker.length
+        const content = endColumn(gap, markerEnd)
+        // One to four columns of padding belong to the item; further indentation is content.
+        listIndents.push(content > markerEnd && content <= markerEnd + 4 ? content : markerEnd + 1)
+    }
+    return relative
+}
+
+function endColumn(whitespace: string, start: number): number {
+    let column = start
+    for (const char of whitespace) column += char === '\t' ? 4 - (column % 4) : 1
+    return column
 }
 
 function dropLinkDestinations(markdown: string): string {
     let fence: { marker: string; length: number } | undefined
     const parts: string[] = []
     const prose: string[] = []
+    const listIndents: number[] = []
     function flushProse() {
         if (prose.length === 0) return
-        const paragraph = prose.join('\n')
-        // An indented block may contain literal Markdown examples.
-        parts.push(/^(?: {4}| {0,3}\t)/m.test(paragraph) ? paragraph : stripLinks(paragraph))
+        parts.push(stripLinks(prose.join('\n')))
         prose.length = 0
     }
 
@@ -103,8 +130,15 @@ function dropLinkDestinations(markdown: string): string {
             parts.push(line)
             continue
         }
+        if (!line.trim()) {
+            flushProse()
+            parts.push(line)
+            continue
+        }
+        const indent = relativeIndent(line, listIndents)
         const open = OPEN_FENCE.exec(line)?.[1]
-        if (open || !line.trim()) {
+        // Indented code starts at a block boundary and ends as soon as the text dedents.
+        if (open || (prose.length === 0 && indent >= 4)) {
             flushProse()
             if (open) fence = { marker: open[0] ?? '`', length: open.length }
             parts.push(line)

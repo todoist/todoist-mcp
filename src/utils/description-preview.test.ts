@@ -64,6 +64,24 @@ describe('previewDescription', () => {
             expect(previewDescription(description, LIMIT)).toBe('See…')
         })
 
+        it.each([
+            ['Japanese full stop', 'https://example.com/doc。この資料を'],
+            ['Chinese comma', '请查看https://example.com/a，然后'],
+            ['Unicode path before punctuation', '詳細はhttps://例え.jp/資料を参照してください。'],
+        ])('should keep a short URL and following prose separated by a %s', (_, start) => {
+            const description = start + '文'.repeat(450)
+
+            expect(previewDescription(description, LIMIT, 400)).toBe(
+                description.slice(0, 199) + '…',
+            )
+        })
+
+        it('should drop a whole angle-bracketed Unicode URL even when its path has punctuation', () => {
+            const description = 'Read <https://例え.jp/資料、目録/' + '章'.repeat(450) + '>'
+
+            expect(previewDescription(description, LIMIT, 400)).toBe('Read…')
+        })
+
         it('should show "…" for a description that is one long URL', () => {
             expect(previewDescription(`https://example.com/${'a'.repeat(LIMIT)}`, LIMIT)).toBe('…')
         })
@@ -187,6 +205,31 @@ describe('previewDescription', () => {
                 expect(preview).not.toContain('https://example.com')
             },
         )
+
+        it.each([
+            [
+                'nested list',
+                '- Read [spec](https://example.com)\n    - then [sub](https://example.com)',
+                '- Read spec - then sub',
+            ],
+            [
+                'loose nested list',
+                '- Read [spec](https://example.com)\n\n    - then [sub](https://example.com)',
+                '- Read spec - then sub',
+            ],
+            [
+                'wrapped paragraph',
+                'Read [spec](https://example.com)\n    then [docs](https://example.com)',
+                'Read spec then docs',
+            ],
+            [
+                'paragraph immediately after an indented block',
+                '    handlers[event](payload)\nRead [docs](https://example.com)',
+                'handlers[event](payload) Read docs',
+            ],
+        ])('should strip prose links in a %s', (_, markdown, expected) => {
+            expect(previewDescription(markdown + pad('x'), LIMIT)).toContain(expected + ' x')
+        })
 
         it('should keep link syntax inside fenced code, and strip links after the fence', () => {
             const description = `\`\`\`\nfoo[i](x)\n\`\`\`\nsee [docs](https://example.com)${pad('x')}`
