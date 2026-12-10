@@ -3,7 +3,12 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { fetchAllPages } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { FolderSchema, type FolderSummary, toFolderSummary } from '../utils/output-schemas.js'
+import {
+    FolderSchema,
+    type FolderSummary,
+    NotesSchema,
+    toFolderSummary,
+} from '../utils/output-schemas.js'
 import { summarizeList } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -24,7 +29,8 @@ const ArgsSchema = {
 
 const OutputSchema = {
     folders: z.array(FolderSchema).describe('In sidebar order within each workspace.'),
-    totalCount: z.number(),
+    totalCount: z.number().optional(),
+    notes: NotesSchema,
 }
 
 type WorkspaceFolders = ResolvedWorkspace & { folders: FolderSummary[] }

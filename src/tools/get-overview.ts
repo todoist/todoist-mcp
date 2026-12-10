@@ -8,7 +8,12 @@ import {
     resolveInboxProjectId,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { SectionSchema, type SectionSummary, toSectionSummary } from '../utils/output-schemas.js'
+import {
+    NotesSchema,
+    SectionSchema,
+    type SectionSummary,
+    toSectionSummary,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getAssigneeShortNames } from '../utils/user-resolver.js'
 
@@ -113,6 +118,7 @@ const OutputSchema = {
         })
         .optional()
         .describe('Statistics object (project overview only).'),
+    notes: NotesSchema,
 }
 
 // Types and helpers from account-overview

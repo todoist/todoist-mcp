@@ -4,7 +4,11 @@ import type { TodoistTool } from '../todoist-tool.js'
 import type { CreatedItem } from '../tool-execution-error.js'
 import { countRemindersByType, mapReminder } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
-import { FailureSchema, ReminderSchema as ReminderOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    NotesSchema,
+    ReminderSchema as ReminderOutputSchema,
+} from '../utils/output-schemas.js'
 import {
     describeRecipientMismatches,
     resolveReminderRecipients,
@@ -86,7 +90,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     reminders: z.array(ReminderOutputSchema).describe('The created reminders.'),
-    totalCount: z.number().describe('Total number of reminders created.'),
+    totalCount: z.number().optional().describe('Total number of reminders created.'),
     addedReminderIds: z.array(z.string()).describe('IDs of the created reminders.'),
     failures: z
         .array(FailureSchema)
@@ -94,6 +98,7 @@ const OutputSchema = {
     totalRequested: z.number(),
     successCount: z.number(),
     failureCount: z.number(),
+    notes: NotesSchema,
 }
 
 const addReminders = {

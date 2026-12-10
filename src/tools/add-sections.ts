@@ -38,8 +38,10 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    sections: z.array(SectionOutputSchema).describe('The created sections.'),
-    totalCount: z.number().describe('The total number of sections created.'),
+    sections: z
+        .array(SectionOutputSchema.extend({ projectId: z.string().optional() }))
+        .describe('The created sections.'),
+    totalCount: z.number().optional().describe('The total number of sections created.'),
     failures: z
         .array(FailureSchema)
         .describe('Sections that could not be created, with the reason for each.'),
