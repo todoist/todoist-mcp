@@ -58,11 +58,26 @@ describe('previewDescription', () => {
             expect(previewDescription(description, LIMIT)).toBe(`${prose}：…`)
         })
 
-        it('should drop a Unicode URL cut inside its path', () => {
-            const description = `See https://例え.jp/${'日本語'.repeat(150)}`
+        it.each(['https://example.com', 'https://example.com/a'])(
+            'should keep unpunctuated Japanese prose attached to %s without showing a partial URL',
+            (url) => {
+                const prose = 'を参照' + '資料'.repeat(225)
+                const description = '詳細は' + url + prose
 
-            expect(previewDescription(description, LIMIT)).toBe('See…')
-        })
+                expect(previewDescription(description, LIMIT, 400)).toBe(
+                    '詳細は…' + description.slice(3 + url.length, 199) + '…',
+                )
+            },
+        )
+
+        it.each(['https://例え.jp/', 'https://example.com/', 'https://example.com/a資料/'])(
+            'should drop a Unicode URL cut inside its path after %s',
+            (start) => {
+                const description = 'See ' + start + '日本語'.repeat(150)
+
+                expect(previewDescription(description, LIMIT)).toBe('See…')
+            },
+        )
 
         it.each([
             ['Japanese full stop', 'https://example.com/doc。この資料を'],

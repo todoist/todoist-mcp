@@ -13,6 +13,10 @@ const LINK =
 const SCHEME_CHAR = /[A-Za-z0-9+.-]/
 // CJK sentences often put punctuation directly between a bare URL and the following prose.
 const URL_CHAR = /[^\s<>"。、，：；！？「」『』（）【】《》]/u
+// An ASCII host or slug immediately followed by CJK text can be a URL next to unspaced prose.
+// A slash before the CJK text, or URL syntax within it, identifies a Unicode URL instead.
+const ASCII_URL_BEFORE_CJK =
+    /^([A-Za-z0-9._~:/-]*[A-Za-z0-9])[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}][^/?#%&]*$/u
 const LIST_PREFIX = /^([ \t]*)(?:([-+*]|\d{1,9}[.)])([ \t]+|$))?/
 
 /**
@@ -38,7 +42,7 @@ function previewDescription(
         return '…'
     }
     const end = cutOffset(text, limit)
-    return end === undefined ? text : `${text.slice(0, urlAcross(text, end) ?? end).trimEnd()}…`
+    return end === undefined ? text : `${cutWithoutPartialUrl(text, end).trimEnd()}…`
 }
 
 /** Where the first `limit - 1` graphemes end, when the text has more than `limit`. */
@@ -66,11 +70,10 @@ function exceedsGraphemes(text: string, limit: number): boolean {
 }
 
 /**
- * Where a URL that a cut at `end` would halve begins, so the cut can drop all of it rather than
- * leave a URL that reads as a real one. The scheme is ASCII, so adjacent prose before it is kept.
- * The host, path and query may contain Unicode.
+ * Cut at the grapheme boundary, dropping any URL that would be split. For ambiguous unspaced
+ * CJK prose, elide the ASCII URL and keep the possible prose through the same boundary.
  */
-function urlAcross(text: string, end: number): number | undefined {
+function cutWithoutPartialUrl(text: string, end: number): string {
     let at = text.indexOf('://', text.lastIndexOf(' ', end - 1) + 1)
     while (at !== -1) {
         let start = at
@@ -78,15 +81,25 @@ function urlAcross(text: string, end: number): number | undefined {
         // A Markdown autolink has an explicit boundary; punctuation inside its path is literal.
         const bracketed = text[start - 1] === '<'
         const tokenStart = bracketed ? start - 1 : start
-        if (tokenStart >= end) return undefined
+        if (tokenStart >= end) break
         const urlChar = bracketed ? /[^\s<>]/u : URL_CHAR
         let urlEnd = at + 3
         while (urlEnd < text.length && urlChar.test(text[urlEnd] ?? '')) urlEnd++
         if (bracketed && text[urlEnd] === '>') urlEnd++
-        if (start < at && end < urlEnd) return tokenStart
+        if (start < at && end < urlEnd) {
+            const prefix = text.slice(0, tokenStart)
+            if (!bracketed) {
+                const hostStart = at + 3
+                const ascii = ASCII_URL_BEFORE_CJK.exec(text.slice(hostStart, urlEnd))?.[1]
+                if (ascii && hostStart + ascii.length < end) {
+                    return prefix + '…' + text.slice(hostStart + ascii.length, end)
+                }
+            }
+            return prefix
+        }
         at = text.indexOf('://', urlEnd)
     }
-    return undefined
+    return text.slice(0, end)
 }
 
 /** Columns of indentation beyond the containing list item's content, or from the left margin. */
