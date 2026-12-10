@@ -1,3 +1,4 @@
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { describeOutputSchemaNullability } from '@todoist/mcp-core/testing'
 import { describe, expect, it } from 'vitest'
 import { z } from 'zod'
@@ -16,36 +17,61 @@ import { registeredTools } from '../tool-registry.js'
 describeOutputSchemaNullability(registeredTools)
 
 type JsonSchema = {
+    $schema?: string
+    $defs?: Record<string, JsonSchema>
     type?: unknown
     properties?: Record<string, JsonSchema>
     required?: string[]
-    items?: JsonSchema
+    items?: JsonSchema | boolean
+    prefixItems?: JsonSchema[]
     additionalProperties?: JsonSchema | boolean
     anyOf?: JsonSchema[]
     oneOf?: JsonSchema[]
+    allOf?: JsonSchema[]
 }
 
-function canBeEmptyObject(schema: JsonSchema): boolean {
-    return schema.type === 'object' && !schema.required?.length
-}
+const validator = new AjvJsonSchemaValidator()
 
 /** Every required property, at any depth, whose schema accepts `{}`. */
-function findRequiredEmptyObjectPaths(schema: JsonSchema | undefined, path = ''): string[] {
-    if (!schema || typeof schema !== 'object') return []
+function findRequiredEmptyObjectPaths(root: JsonSchema): string[] {
+    type ValidatorSchema = Parameters<typeof validator.getValidator>[0]
+    const acceptsEmptyObject = (schema: JsonSchema) =>
+        validator.getValidator({
+            ...schema,
+            $schema: root.$schema,
+            $defs: root.$defs,
+        } as ValidatorSchema)({}).valid
     const paths: string[] = []
-    for (const [key, value] of Object.entries(schema.properties ?? {})) {
-        const at = path ? `${path}.${key}` : key
-        if (schema.required?.includes(key) && canBeEmptyObject(value)) paths.push(at)
-        paths.push(...findRequiredEmptyObjectPaths(value, at))
+    const visit = (schema: JsonSchema | boolean | undefined, path: string) => {
+        if (!schema || typeof schema !== 'object') return
+        for (const [key, value] of Object.entries(schema.properties ?? {})) {
+            const at = path ? `${path}.${key}` : key
+            if (schema.required?.includes(key) && acceptsEmptyObject(value)) paths.push(at)
+            visit(value, at)
+        }
+        visit(schema.items, `${path}[]`)
+        schema.prefixItems?.forEach((item, index) => visit(item, `${path}[${index}]`))
+        visit(schema.additionalProperties, `${path}{}`)
+        for (const branch of [
+            ...(schema.anyOf ?? []),
+            ...(schema.oneOf ?? []),
+            ...(schema.allOf ?? []),
+        ]) {
+            visit(branch, path)
+        }
     }
-    paths.push(...findRequiredEmptyObjectPaths(schema.items, `${path}[]`))
-    if (typeof schema.additionalProperties === 'object') {
-        paths.push(...findRequiredEmptyObjectPaths(schema.additionalProperties, `${path}{}`))
-    }
-    for (const branch of [...(schema.anyOf ?? []), ...(schema.oneOf ?? [])]) {
-        paths.push(...findRequiredEmptyObjectPaths(branch, path))
+    visit(root, '')
+    // Recursive schemas live in `$defs`, reached by `$ref`; visit each once instead of following refs.
+    for (const [name, definition] of Object.entries(root.$defs ?? {})) {
+        visit(definition, `$defs.${name}`)
     }
     return paths
+}
+
+function emptyObjectPaths(shape: z.ZodRawShape): string[] {
+    return findRequiredEmptyObjectPaths(
+        z.toJSONSchema(z.object(shape), { io: 'output' }) as JsonSchema,
+    )
 }
 
 /**
@@ -57,8 +83,41 @@ describe('tool output schemas', () => {
     it.each(registeredTools.filter((tool) => tool.outputSchema).map((tool) => [tool.name, tool]))(
         '%s requires no field that can be an empty object',
         (_name, tool) => {
-            const jsonSchema = z.toJSONSchema(z.object(tool.outputSchema ?? {}), { io: 'output' })
-            expect(findRequiredEmptyObjectPaths(jsonSchema as JsonSchema)).toEqual([])
+            expect(emptyObjectPaths(tool.outputSchema ?? {})).toEqual([])
         },
     )
+})
+
+describe('the empty-object check', () => {
+    const Node: z.ZodType = z.object({
+        name: z.string(),
+        meta: z.record(z.string(), z.string()),
+        get children() {
+            return z.array(Node)
+        },
+    })
+
+    it.each<[string, z.ZodRawShape, string[]]>([
+        ['a record', { filters: z.record(z.string(), z.string()) }, ['filters']],
+        [
+            'an all-optional object',
+            { filters: z.object({ a: z.string().optional() }) },
+            ['filters'],
+        ],
+        [
+            'a union with a record',
+            { meta: z.union([z.string(), z.record(z.string(), z.string())]) },
+            ['meta'],
+        ],
+        ['an untyped field', { data: z.unknown() }, ['data']],
+        ['a field in a recursive schema', { root: Node }, ['$defs.__schema0.meta']],
+        [
+            'a required key, a string or a list',
+            { a: z.object({ id: z.string() }), b: z.string(), c: z.array(z.string()) },
+            [],
+        ],
+        ['an optional record', { filters: z.record(z.string(), z.string()).optional() }, []],
+    ])('should find %s', (_shape, shape, expected) => {
+        expect(emptyObjectPaths(shape)).toEqual(expected)
+    })
 })

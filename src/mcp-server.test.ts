@@ -279,6 +279,7 @@ describe('tool results over MCP', () => {
     // strip_emails drops every `email` key from a collaborator tool's result. The SDK checks the
     // result against the advertised output schema and fails the whole call if it doesn't match.
     it('should return collaborators without their emails when the client hides emails', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getUser').mockResolvedValue(createMockUser({ id: 'me' }))
         vi.spyOn(TodoistApi.prototype, 'getProject').mockResolvedValue(
             createMockProject({ id: 'shared', name: 'Shared', isShared: true }),
         )
