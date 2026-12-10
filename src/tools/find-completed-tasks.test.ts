@@ -466,6 +466,41 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             ])
         })
 
+        it.each(['completion', 'due'] as const)(
+            'preserves supported scopes and explains broader activity results for %s queries',
+            async (getBy) => {
+                mockBothModes([])
+                mockTodoistApi.getUser.mockResolvedValue(
+                    createMockUser({ inboxProjectId: 'inbox-42' }),
+                )
+
+                const result = await findCompletedTasks.execute(
+                    {
+                        getBy,
+                        limit: 50,
+                        since: '2025-10-18',
+                        until: '2025-10-28',
+                        projectId: 'inbox',
+                        parentId: 'parent-5',
+                        workspaceId: 'team-2',
+                        sectionId: 'section-2',
+                        labels: ['work'],
+                        responsibleUser: 'test@example.com',
+                    },
+                    mockTodoistApi,
+                )
+
+                const note = result.structuredContent.notes[0]
+                expect(note).toContain('projectId "inbox-42"')
+                expect(note).toContain('taskId "parent-5"')
+                expect(note).toMatch(
+                    /cannot filter by[^.]*workspace[^.]*section[^.]*labels[^.]*assignee/i,
+                )
+                expect(note).toMatch(/initiatorId[^.]*who completed/i)
+                if (getBy === 'due') expect(note).not.toContain('dateFrom')
+            },
+        )
+
         it('should say in its description that neither getBy mode returns them', () => {
             expect(findCompletedTasks.description).toContain(
                 'Neither getBy mode returns completions of a recurring task that is still active',

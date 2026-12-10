@@ -202,7 +202,7 @@ type ProjectOverviewStructured = Record<string, unknown> & {
         name: string
     }
     sections: SectionSummary[]
-    tasks: Array<ReturnType<typeof mapTask> & { children: never[] }>
+    tasks: MappedTask[]
     stats: {
         totalTasks: number
         totalSections: number
@@ -299,18 +299,10 @@ async function generateProjectOverview(
         afterProject(getAllTasksForProject(client, projectId)),
     ])
 
-    // Group tasks by sectionId
-    const tasksBySection: Record<string, MappedTask[]> = {}
-    for (const section of sections) {
-        tasksBySection[section.id] = []
-    }
-    const tasksWithoutSection: MappedTask[] = []
-    for (const task of allTasks) {
-        const sectionTasks = task.sectionId
-            ? (tasksBySection[task.sectionId] ?? tasksWithoutSection)
-            : tasksWithoutSection
-        sectionTasks.push(task)
-    }
+    const sectionIds = new Set(sections.map((section) => section.id))
+    const tasksWithoutSection = allTasks.filter(
+        (task) => !task.sectionId || !sectionIds.has(task.sectionId),
+    ).length
 
     const structuredContent = {
         type: 'project_overview' as const,
@@ -319,14 +311,11 @@ async function generateProjectOverview(
             name: project.name,
         },
         sections: sections.map(toSectionSummary),
-        tasks: allTasks.map((task) => ({
-            ...task,
-            children: [], // Tasks already include hierarchical info via parentId
-        })),
+        tasks: allTasks,
         stats: {
             totalTasks: allTasks.length,
             totalSections: sections.length,
-            tasksWithoutSection: tasksWithoutSection.length,
+            tasksWithoutSection,
         },
     }
 
