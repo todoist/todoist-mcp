@@ -23,6 +23,23 @@ const { FIND_ACTIVITY } = ToolNames
 const DEFAULT_DATE_WINDOW_DAYS = 7
 
 /**
+ * The longest range, in days with both since and until included, that the API accepts for
+ * each getBy mode. It refuses until minus since above 3 × 31 days by completion and 6 weeks
+ * plus 2 days by due; these stay under that even when a daylight-saving change adds an hour.
+ */
+const MAX_RANGE_DAYS = { completion: 92, due: 42 } as const
+
+function assertRangeWithinLimit(getBy: keyof typeof MAX_RANGE_DAYS, since: string, until: string) {
+    const maxDays = MAX_RANGE_DAYS[getBy]
+    const days = (Date.parse(until) - Date.parse(since)) / 86_400_000 + 1
+    if (days <= maxDays) return
+    const recentSince = shiftDateStringByDays(until, 1 - maxDays)
+    throw new Error(
+        `since "${since}" to until "${until}" covers ${days} days, but a getBy "${getBy}" range covers at most ${maxDays}. Split it into ranges of up to ${maxDays} days, such as since "${recentSince}" and until "${until}" for the most recent part.`,
+    )
+}
+
+/**
  * Resolve the effective local-date window for completed-task queries.
  *
  * Why this exists:
@@ -60,7 +77,7 @@ const ArgsSchema = {
         .enum(['completion', 'due'])
         .default('completion')
         .describe(
-            'The method to use to get the tasks: "completion" to get tasks by completion date (ie, when the task was actually completed), "due" to get tasks by due date (ie, when the task was due to be completed by).',
+            `The method to use to get the tasks: "completion" to get tasks by completion date (ie, when the task was actually completed), "due" to get tasks by due date (ie, when the task was due to be completed by). The range from since to until covers at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} days for "due".`,
         ),
     since: z.iso
         .date()
@@ -145,6 +162,9 @@ const findCompletedTasks = {
             )
         }
 
+        // Without both dates the window defaults to 7 days, which always fits.
+        if (since && until) assertRangeWithinLimit(getBy, since, until)
+
         // Resolve assignee name to user ID if provided
         const resolved = await resolveResponsibleUser(client, responsibleUser)
         const assigneeEmail = resolved?.email
@@ -177,13 +197,14 @@ const findCompletedTasks = {
 
         // Each end takes the offset in force on its own date: the current offset is wrong
         // for a date on the other side of a daylight-saving change. The range runs from
-        // the start of `since` to the last second before the day after `until` starts.
+        // the start of `since` to the last millisecond before the day after `until` starts:
+        // the API includes `until` itself and keeps completion times to the microsecond.
         const userTimezone = user.tzInfo?.timezone
         const startOfDay = (date: string) =>
             new Date(getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset }))
         const sinceDateTime = startOfDay(effectiveDateRange.since).toISOString()
         const untilDateTime = new Date(
-            startOfDay(shiftDateStringByDays(effectiveDateRange.until, 1)).getTime() - 1000,
+            startOfDay(shiftDateStringByDays(effectiveDateRange.until, 1)).getTime() - 1,
         ).toISOString()
         const effectiveArgs = {
             ...args,
