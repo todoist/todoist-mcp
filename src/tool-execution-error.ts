@@ -318,6 +318,11 @@ const TODOIST_ERROR_TAG_HINTS: Record<string, string> = {
         'Most often it is a deadline on a free plan: retry without `deadlineDate`. ' +
         'Activity history only goes back as far as the plan allows: retry with a more recent date range. ' +
         'Tell the user what was left out and that it needs a plan upgrade.',
+    // Seen on every kind of request from an account whose email address is unverified.
+    AUTH_EMAIL_NOT_VERIFIED:
+        'The Todoist account has not verified its email address, and Todoist refuses requests until it does. ' +
+        'It is not a token or permission problem: reconnecting will not help, and neither will retrying. ' +
+        'Ask the user to verify the email address on their Todoist account, using the verification email Todoist sent them, then try again.',
     // Seen for an unparseable due string on a create, and for a reschedule sent
     // "today" or a malformed time where an ISO date belongs.
     INVALID_DATE:

@@ -320,6 +320,39 @@ describe('formatToolExecutionError', () => {
         })
     })
 
+    describe('unverified email (AUTH_EMAIL_NOT_VERIFIED)', () => {
+        // The shape the SDK throws for a REST call from an account that has not verified its email.
+        const unverifiedEmail = Object.assign(new Error('HTTP 403: Forbidden'), {
+            httpStatusCode: 403,
+            responseData: {
+                error: 'Email address has not been verified.',
+                error_code: 415,
+                error_tag: 'AUTH_EMAIL_NOT_VERIFIED',
+                http_code: 403,
+            },
+        })
+
+        it('asks the user to verify their email instead of the generic 403 access hint', () => {
+            const output = formatToolExecutionError(unverifiedEmail)
+
+            expect(output).toContain(
+                'Todoist API request failed (HTTP 403, code 415, tag AUTH_EMAIL_NOT_VERIFIED).',
+            )
+            expect(output).toContain(
+                'Try next: The Todoist account has not verified its email address',
+            )
+            expect(output).toContain('reconnecting will not help')
+            expect(output).not.toContain('use a token or account with the required access')
+        })
+
+        it('gives the same advice when it is one item of a batch', () => {
+            const output = formatBatchItemError(unverifiedEmail)
+
+            expect(output).toContain('has not verified its email address')
+            expect(output).not.toContain('use a token or account with the required access')
+        })
+    })
+
     describe('unparseable dates (INVALID_DATE)', () => {
         const invalidDate = Object.assign(new Error('Date is invalid'), {
             httpStatusCode: 400,
