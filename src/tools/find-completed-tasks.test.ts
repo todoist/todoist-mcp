@@ -2,6 +2,7 @@ import { getToolOutput } from '@todoist/mcp-core'
 import type { CurrentUser, Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
+import { formatToolExecutionError } from '../tool-execution-error.js'
 import {
     createMockTask,
     createMockUser,
@@ -91,7 +92,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: '2025-08-10T00:00:00.000Z',
-                until: '2025-08-15T23:59:59.999Z',
+                until: '2025-08-15T23:59:59.999999Z',
                 limit: 50,
             })
 
@@ -128,7 +129,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: '2025-08-01T00:00:00.000Z',
-                until: '2025-08-31T23:59:59.999Z',
+                until: '2025-08-31T23:59:59.999999Z',
                 projectId: 'specific-project-id',
                 limit: 100,
                 cursor: 'current-cursor',
@@ -194,7 +195,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
                 expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                     since: '2026-02-25T00:00:00.000Z',
-                    until: '2026-03-03T23:59:59.999Z',
+                    until: '2026-03-03T23:59:59.999999Z',
                     limit: 50,
                 })
 
@@ -242,7 +243,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
                 expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                     since: '2025-10-05T22:00:00.000Z',
-                    until: '2025-10-12T21:59:59.999Z',
+                    until: '2025-10-12T21:59:59.999999Z',
                     limit: 50,
                 })
             } finally {
@@ -337,7 +338,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByDueDate).toHaveBeenCalledWith({
                 since: '2025-08-10T00:00:00.000Z',
-                until: '2025-08-20T23:59:59.999Z',
+                until: '2025-08-20T23:59:59.999999Z',
                 limit: 50,
             })
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).not.toHaveBeenCalled()
@@ -577,7 +578,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
                 expect(mockMethod).toHaveBeenCalledWith({
                     since: `${params.since}T00:00:00.000Z`,
-                    until: `${params.until}T23:59:59.999Z`,
+                    until: `${params.until}T23:59:59.999999Z`,
                     limit: params.limit,
                     filterQuery: expectedFilter,
                     filterLang: 'en',
@@ -606,7 +607,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: `${params.since}T00:00:00.000Z`,
-                until: `${params.until}T23:59:59.999Z`,
+                until: `${params.until}T23:59:59.999999Z`,
                 limit: params.limit,
             })
         })
@@ -637,7 +638,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByDueDate).toHaveBeenCalledWith({
                 since: `${params.since}T00:00:00.000Z`,
-                until: `${params.until}T23:59:59.999Z`,
+                until: `${params.until}T23:59:59.999999Z`,
                 limit: params.limit,
                 projectId: params.projectId,
                 sectionId: params.sectionId,
@@ -672,7 +673,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: '2025-08-01T00:00:00.000Z',
-                until: '2025-08-31T23:59:59.999Z',
+                until: '2025-08-31T23:59:59.999999Z',
                 limit: 50,
                 filterQuery: '(@work  |  @personal)',
                 filterLang: 'en',
@@ -726,7 +727,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             // 2025-10-11 23:59:59 +02:00 = 2025-10-11 21:59:59 UTC
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: '2025-10-10T22:00:00.000Z',
-                until: '2025-10-11T21:59:59.999Z',
+                until: '2025-10-11T21:59:59.999999Z',
                 limit: 50,
             })
 
@@ -746,7 +747,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 since: '2026-04-24',
                 until: '2026-04-24',
                 expectedSince: '2026-04-23T22:00:00.000Z',
-                expectedUntil: '2026-04-24T20:59:59.999Z',
+                expectedUntil: '2026-04-24T20:59:59.999999Z',
                 expectedHint:
                     'dateFrom "2026-04-24T00:00:00+02:00" and dateTo "2026-04-25T00:00:00+03:00"',
             },
@@ -757,7 +758,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 since: '2026-10-29',
                 until: '2026-10-29',
                 expectedSince: '2026-10-28T21:00:00.000Z',
-                expectedUntil: '2026-10-29T21:59:59.999Z',
+                expectedUntil: '2026-10-29T21:59:59.999999Z',
                 expectedHint:
                     'dateFrom "2026-10-29T00:00:00+03:00" and dateTo "2026-10-30T00:00:00+02:00"',
             },
@@ -768,7 +769,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 since: '2026-10-25',
                 until: '2026-10-25',
                 expectedSince: '2026-10-25T00:00:00.000Z',
-                expectedUntil: '2026-10-26T00:59:59.999Z',
+                expectedUntil: '2026-10-26T00:59:59.999999Z',
                 expectedHint:
                     'dateFrom "2026-10-25T00:00:00+00:00" and dateTo "2026-10-26T00:00:00-01:00"',
             },
@@ -840,7 +841,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             // 2026-07-04 00:00:00 -05:00 to 2026-07-04 23:59:59 -05:00
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: '2026-07-04T05:00:00.000Z',
-                until: '2026-07-05T04:59:59.999Z',
+                until: '2026-07-05T04:59:59.999999Z',
                 limit: 50,
             })
             expect(result.structuredContent.notes).toEqual([
@@ -883,7 +884,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith({
                 since: '2026-10-30T05:00:00.000Z',
-                until: '2026-11-03T05:59:59.999Z',
+                until: '2026-11-03T05:59:59.999999Z',
                 limit: 50,
             })
         })
@@ -897,24 +898,26 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 'completion',
                 '2026-01-01',
                 '2026-04-03',
-                'since "2026-01-01" to until "2026-04-03" covers 93 days, but a getBy "completion" range covers at most 92. Split it into ranges of up to 92 days, such as since "2026-01-02" and until "2026-04-03" for the most recent part.',
+                'since "2026-01-01" to until "2026-04-03" is 93 days; getBy "completion" allows 92. Split it, such as since "2026-01-02" and until "2026-04-03" for the most recent 92 days.',
             ],
             [
                 'due',
                 '2026-03-01',
                 '2026-04-12',
-                'since "2026-03-01" to until "2026-04-12" covers 43 days, but a getBy "due" range covers at most 42. Split it into ranges of up to 42 days, such as since "2026-03-02" and until "2026-04-12" for the most recent part.',
+                'since "2026-03-01" to until "2026-04-12" is 43 days; getBy "due" allows 42. Split it, such as since "2026-03-02" and until "2026-04-12" for the most recent 42 days.',
             ],
         ] as const)(
             'should refuse a getBy "%s" range past the API limit before calling the API, naming a range that fits',
             async (getBy, since, until, message) => {
-                await expect(
-                    findCompletedTasks.execute(
+                const error = await findCompletedTasks
+                    .execute(
                         { getBy, since, until, limit: 50, labels: [], labelsOperator: 'or' },
                         mockTodoistApi,
-                    ),
-                ).rejects.toThrow(message)
+                    )
+                    .catch((thrown: unknown) => thrown)
 
+                // What the MCP client receives, which caps a plain error's length.
+                expect(formatToolExecutionError(error)).toBe(message)
                 expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
                 expect(mockTodoistApi.getCompletedTasksByCompletionDate).not.toHaveBeenCalled()
                 expect(mockTodoistApi.getCompletedTasksByDueDate).not.toHaveBeenCalled()
@@ -948,14 +951,27 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
                 expect(mockTodoistApi[endpoint]).toHaveBeenCalledWith({
                     since: `${since}T00:00:00.000Z`,
-                    until: `${until}T23:59:59.999Z`,
+                    until: `${until}T23:59:59.999999Z`,
                     limit: 50,
                 })
                 expect(mockTodoistApi[otherEndpoint]).not.toHaveBeenCalled()
             },
         )
 
-        it('should end the range at the last millisecond of until, so a task completed in its final second is included', async () => {
+        it('should treat a direct call without getBy as "completion", the schema default', async () => {
+            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
+            const withoutGetBy = { since: '2026-01-01', until: '2026-04-02', limit: 50 }
+
+            await findCompletedTasks.execute(
+                withoutGetBy as Parameters<typeof findCompletedTasks.execute>[0],
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledOnce()
+            expect(mockTodoistApi.getCompletedTasksByDueDate).not.toHaveBeenCalled()
+        })
+
+        it('should end the range at the last microsecond of until, so a task completed in its final second is included', async () => {
             // The API includes until itself and keeps completion times to the microsecond.
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
 
@@ -972,13 +988,13 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             )
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
-                expect.objectContaining({ until: '2026-12-09T23:59:59.999Z' }),
+                expect.objectContaining({ until: '2026-12-09T23:59:59.999999Z' }),
             )
         })
 
         it('should state both limits in its parameters', () => {
             expect(findCompletedTasks.parameters.getBy.description).toContain(
-                'at most 92 days for "completion" and 42 days for "due"',
+                'spans at most 92 days for "completion" and 42 for "due", both included',
             )
         })
     })
@@ -1096,7 +1112,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 expect.objectContaining({
                     projectId: TEST_IDS.PROJECT_INBOX,
                     since: '2025-08-15T00:00:00.000Z',
-                    until: '2025-08-15T23:59:59.999Z',
+                    until: '2025-08-15T23:59:59.999999Z',
                     limit: 50,
                 }),
             )
@@ -1158,7 +1174,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 expect.objectContaining({
                     projectId: '6cfCcrrCFg2xP94Q',
                     since: '2025-08-15T00:00:00.000Z',
-                    until: '2025-08-15T23:59:59.999Z',
+                    until: '2025-08-15T23:59:59.999999Z',
                     limit: 50,
                 }),
             )

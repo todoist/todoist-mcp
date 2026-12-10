@@ -35,7 +35,7 @@ function assertRangeWithinLimit(getBy: keyof typeof MAX_RANGE_DAYS, since: strin
     if (days <= maxDays) return
     const recentSince = shiftDateStringByDays(until, 1 - maxDays)
     throw new Error(
-        `since "${since}" to until "${until}" covers ${days} days, but a getBy "${getBy}" range covers at most ${maxDays}. Split it into ranges of up to ${maxDays} days, such as since "${recentSince}" and until "${until}" for the most recent part.`,
+        `since "${since}" to until "${until}" is ${days} days; getBy "${getBy}" allows ${maxDays}. Split it, such as since "${recentSince}" and until "${until}" for the most recent ${maxDays} days.`,
     )
 }
 
@@ -77,7 +77,7 @@ const ArgsSchema = {
         .enum(['completion', 'due'])
         .default('completion')
         .describe(
-            `The method to use to get the tasks: "completion" to get tasks by completion date (ie, when the task was actually completed), "due" to get tasks by due date (ie, when the task was due to be completed by). The range from since to until covers at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} days for "due".`,
+            `"completion" finds tasks by when they were completed, "due" by when they were due. since to until spans at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} for "due", both included.`,
         ),
     since: z.iso
         .date()
@@ -162,8 +162,10 @@ const findCompletedTasks = {
             )
         }
 
+        // A direct call to execute skips the schema, and with it the default.
+        const mode = getBy === 'due' ? 'due' : 'completion'
         // Without both dates the window defaults to 7 days, which always fits.
-        if (since && until) assertRangeWithinLimit(getBy, since, until)
+        if (since && until) assertRangeWithinLimit(mode, since, until)
 
         // Resolve assignee name to user ID if provided
         const resolved = await resolveResponsibleUser(client, responsibleUser)
@@ -197,15 +199,18 @@ const findCompletedTasks = {
 
         // Each end takes the offset in force on its own date: the current offset is wrong
         // for a date on the other side of a daylight-saving change. The range runs from
-        // the start of `since` to the last millisecond before the day after `until` starts:
-        // the API includes `until` itself and keeps completion times to the microsecond.
+        // the start of `since` to the last microsecond before the day after `until` starts:
+        // the API includes `until` itself and compares completion times to the microsecond,
+        // which toISOString cannot express.
         const userTimezone = user.tzInfo?.timezone
         const startOfDay = (date: string) =>
             new Date(getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset }))
         const sinceDateTime = startOfDay(effectiveDateRange.since).toISOString()
         const untilDateTime = new Date(
             startOfDay(shiftDateStringByDays(effectiveDateRange.until, 1)).getTime() - 1,
-        ).toISOString()
+        )
+            .toISOString()
+            .replace(/Z$/, '999Z')
         const effectiveArgs = {
             ...args,
             since: effectiveDateRange.since,
@@ -213,7 +218,7 @@ const findCompletedTasks = {
         }
 
         const { items, nextCursor } =
-            getBy === 'completion'
+            mode === 'completion'
                 ? await client.getCompletedTasksByCompletionDate({
                       ...rest,
                       ...(normalizedCursor ? { cursor: normalizedCursor } : {}),
