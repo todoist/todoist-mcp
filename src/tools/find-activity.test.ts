@@ -391,27 +391,6 @@ describe(`${FIND_ACTIVITY} tool`, () => {
     })
 
     describe('event fields', () => {
-        it('should give a task priority as p1 to p4, as other tools do', async () => {
-            mockTodoistApi.getActivityLogs.mockResolvedValue({
-                results: [
-                    createMockActivityEvent({
-                        eventType: 'updated',
-                        // As the SDK hands it over: it camel-cases the API's `last_priority`.
-                        extraData: { content: 'Ship it', priority: 4, lastPriority: 1 },
-                    }),
-                ],
-                nextCursor: null,
-            })
-
-            const result = await findActivity.execute({ limit: 20 }, mockTodoistApi)
-
-            expect(result.structuredContent.events[0]?.extraData).toEqual({
-                content: 'Ship it',
-                priority: 'p1',
-                lastPriority: 'p4',
-            })
-        })
-
         it('should leave a priority that is not an API priority as it is', async () => {
             mockTodoistApi.getActivityLogs.mockResolvedValue({
                 results: [

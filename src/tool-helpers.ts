@@ -614,7 +614,7 @@ function mapActivityEvent(event: ActivityEvent) {
 /** Extra data as the API sends it, with a task priority given as p1 to p4 like everywhere else. */
 function mapActivityExtraData(extraData: ActivityEvent['extraData']) {
     if (!extraData) return undefined
-    const mapped: Record<string, unknown> = { ...extraData }
+    const mapped: NonNullable<ActivityEvent['extraData']> = { ...extraData }
     // The SDK camel-cases every key, so the API's `last_priority` arrives as `lastPriority`.
     for (const key of ['priority', 'lastPriority']) {
         const value = mapped[key]
