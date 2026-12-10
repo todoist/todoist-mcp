@@ -12,6 +12,7 @@ import {
     searchAllSections,
     toWildcardQuery,
 } from './tool-helpers.js'
+import { TaskSchema } from './utils/output-schemas.js'
 import {
     createMockApiResponse,
     createMockProject,
@@ -87,6 +88,14 @@ describe('shared utilities', () => {
             // Regression guard for todoist/Issues#20642: a deleted task is not a
             // completed one, so `checked` alone cannot be read as "active".
             expect(result.checked).toBeUndefined()
+        })
+
+        it('should advertise checked as present only on a completed task', () => {
+            const checked = TaskSchema.shape.checked
+
+            expect(checked.safeParse(undefined).success).toBe(true)
+            expect(checked.safeParse(true).success).toBe(true)
+            expect(checked.safeParse(false).success).toBe(false)
         })
 
         it('should handle recurring tasks', () => {

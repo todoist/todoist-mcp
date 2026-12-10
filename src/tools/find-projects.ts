@@ -28,7 +28,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe(
-            'Search for a project by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk. If omitted, projects are listed a page at a time.',
+            'Search for a project by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk.',
         ),
     limit: z
         .number()
