@@ -23,9 +23,9 @@ const { FIND_ACTIVITY } = ToolNames
 const DEFAULT_DATE_WINDOW_DAYS = 7
 
 /**
- * The longest range, in days with both since and until included, that the API accepts for
- * each getBy mode. It refuses until minus since above 3 × 31 days by completion and 6 weeks
- * plus 2 days by due; these stay under that even when a daylight-saving change adds an hour.
+ * The longest range this tool sends, in days with both since and until included, for each
+ * getBy mode. The API refuses until minus since above 3 × 31 days by completion and 6 weeks
+ * plus 2 days by due; these stay inside that even when a daylight-saving change adds an hour.
  */
 const MAX_RANGE_DAYS = { completion: 92, due: 42 } as const
 
