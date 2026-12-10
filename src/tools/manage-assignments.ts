@@ -10,13 +10,10 @@ import { BatchLimits } from '../utils/constants.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { userResolver } from '../utils/user-resolver.js'
 
-const { FIND_TASKS, FIND_PROJECT_COLLABORATORS, UPDATE_TASKS } = ToolNames
-
 // Maximum tasks per operation to prevent abuse and timeouts
 const MAX_TASKS_PER_OPERATION = BatchLimits.BULK_ACTIONS_PER_OPERATION
 
 const AssignmentOperationSchema = z.enum(['assign', 'unassign', 'reassign'])
-type AssignmentOperation = z.infer<typeof AssignmentOperationSchema>
 
 const ArgsSchema = {
     operation: AssignmentOperationSchema.describe('The assignment operation to perform.'),
@@ -174,14 +171,7 @@ const manageAssignments = {
                     newAssigneeId: undefined,
                 }))
 
-                const textContent = generateTextContent({
-                    operation,
-                    results,
-                    dryRun: true,
-                })
-
                 return {
-                    textContent,
                     structuredContent: {
                         operation,
                         results,
@@ -223,14 +213,7 @@ const manageAssignments = {
                 throw new Error(`All ${allResults.length} unassign operation(s) failed: ${details}`)
             }
 
-            const textContent = generateTextContent({
-                operation,
-                results: allResults,
-                dryRun: false,
-            })
-
             return {
-                textContent,
                 structuredContent: {
                     operation,
                     results: allResults,
@@ -345,14 +328,7 @@ const manageAssignments = {
             throw new Error(`All ${allResults.length} ${operation} operation(s) failed: ${details}`)
         }
 
-        const textContent = generateTextContent({
-            operation,
-            results: allResults,
-            dryRun,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 operation,
                 results: allResults,
@@ -364,90 +340,5 @@ const manageAssignments = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    operation,
-    results,
-    dryRun,
-}: {
-    operation: AssignmentOperation
-    results: OperationResult[]
-    dryRun: boolean
-}) {
-    const successful = results.filter((r) => r.success)
-    const failed = results.filter((r) => !r.success)
-
-    const operationVerb = dryRun ? 'would be' : 'were'
-    const operationPastTense = {
-        assign: 'assigned',
-        unassign: 'unassigned',
-        reassign: 'reassigned',
-    }[operation]
-
-    let summary = `**${dryRun ? 'Dry Run: ' : ''}Bulk ${operation} operation**\n\n`
-
-    if (successful.length > 0) {
-        summary += `**${successful.length} task${successful.length === 1 ? '' : 's'} ${operationVerb} successfully ${operationPastTense}**\n`
-
-        // Show first few successful operations
-        const preview = successful.slice(0, 5)
-        for (const result of preview) {
-            let changeDesc = ''
-            if (operation === 'unassign') {
-                changeDesc = ' (unassigned from previous assignee)'
-            } else if (result.newAssigneeId) {
-                changeDesc = ` → ${result.newAssigneeId}`
-            }
-            summary += `  • Task ${result.taskId}${changeDesc}\n`
-        }
-
-        if (successful.length > 5) {
-            summary += `  • ... and ${successful.length - 5} more\n`
-        }
-        summary += '\n'
-    }
-
-    if (failed.length > 0) {
-        summary += `**${failed.length} task${failed.length === 1 ? '' : 's'} failed**\n`
-
-        // Show first few failures with reasons
-        const preview = failed.slice(0, 5)
-        for (const result of preview) {
-            summary += `  • Task ${result.taskId}: ${result.error}\n`
-        }
-
-        if (failed.length > 5) {
-            summary += `  • ... and ${failed.length - 5} more failures\n`
-        }
-        summary += '\n'
-    }
-
-    // Add operational info
-    if (!dryRun && successful.length > 0) {
-        summary += '**Next steps:**\n'
-        summary += `• Use ${FIND_TASKS} with responsibleUser to see ${operation === 'unassign' ? 'unassigned' : 'newly assigned'} tasks\n`
-        summary += `• Use ${UPDATE_TASKS} for individual assignment changes\n`
-
-        if (failed.length > 0) {
-            summary += `• Check failed tasks and use ${FIND_PROJECT_COLLABORATORS} to verify collaborator access\n`
-        }
-    } else if (dryRun) {
-        summary += '**To execute:**\n'
-        summary += '• Remove dryRun parameter and run again to execute changes\n'
-        if (successful.length > 0) {
-            summary += `• ${successful.length} task${successful.length === 1 ? '' : 's'} ready for ${operation} operation\n`
-        }
-        if (failed.length > 0) {
-            summary += `• Fix ${failed.length} validation error${failed.length === 1 ? '' : 's'} before executing\n`
-        }
-    } else if (successful.length === 0) {
-        summary += '**Suggestions:**\n'
-        summary += `• Use ${FIND_PROJECT_COLLABORATORS} to find valid assignees\n`
-        summary += '• Check task IDs and assignee permissions\n'
-        summary += '• Use dryRun=true to validate before executing\n'
-    }
-
-    return summary
-}
 
 export { manageAssignments }

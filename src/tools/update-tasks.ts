@@ -10,7 +10,7 @@ import { isInboxProjectId, mapTask } from '../tool-helpers.js'
 import { AssignmentErrorType, assignmentValidator } from '../utils/assignment-validator.js'
 import { logBatchFailures } from '../utils/batch-failures.js'
 import { getMoveLimiter, getWriteLimiter } from '../utils/concurrency.js'
-import { BatchLimits, DisplayLimits } from '../utils/constants.js'
+import { BatchLimits } from '../utils/constants.js'
 import { DURATION_INPUT_DESCRIPTION, parseItemDuration } from '../utils/duration-parser.js'
 import {
     destinationKey,
@@ -24,7 +24,6 @@ import {
     PRIORITY_INPUT_DESCRIPTION,
     PrioritySchema,
 } from '../utils/priorities.js'
-import { summarizeTaskOperation } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -181,7 +180,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The updated tasks.'),
-    totalCount: z.number().optional().describe('The total number of tasks updated.'),
+    totalCount: z.number().optional(),
     updatedTaskIds: z.array(z.string()).describe('The IDs of the updated tasks.'),
     failures: z
         .array(FailureSchema)
@@ -395,18 +394,9 @@ const updateTasks = {
 
         logBatchFailures(ToolNames.UPDATE_TASKS, tasks.length, failures)
 
-        const textContent = generateTextContent({
-            tasks: mappedTasks,
-            failures,
-            skippedCount,
-            redundantMovesSkipped,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 tasks: mappedTasks,
-                totalCount: mappedTasks.length,
                 updatedTaskIds: updatedTasks.map((task) => task.id),
                 failures,
                 appliedOperations: {
@@ -875,46 +865,6 @@ async function resolveAssigneeId(
     }
 
     return validation.resolvedUser?.userId
-}
-
-function generateTextContent({
-    tasks,
-    failures,
-    skippedCount,
-    redundantMovesSkipped,
-}: {
-    tasks: ReturnType<typeof mapTask>[]
-    failures: Array<{ item: string; error: string; code?: string }>
-    skippedCount: number
-    redundantMovesSkipped: number
-}) {
-    const contextParts: string[] = []
-    if (skippedCount > 0) {
-        contextParts.push(`${skippedCount} skipped - no changes`)
-    }
-    if (redundantMovesSkipped > 0) {
-        contextParts.push(`${redundantMovesSkipped} already in requested destination`)
-    }
-    if (failures.length > 0) {
-        contextParts.push(`${failures.length} failed`)
-    }
-    const context = contextParts.length > 0 ? ` (${contextParts.join(', ')})` : ''
-
-    const summary = summarizeTaskOperation('Updated', tasks, {
-        context,
-        showDetails: tasks.length <= 5,
-    })
-
-    if (failures.length === 0) {
-        return summary
-    }
-
-    const shown = failures.slice(0, DisplayLimits.MAX_FAILURES_SHOWN)
-    const remaining = failures.length - shown.length
-    const failureLines = shown.map((f) => `    ${f.item}: ${f.error}`).join('\n')
-    const moreInfo = remaining > 0 ? `\n    +${remaining} more` : ''
-
-    return `${summary}\nFailed (${failures.length}) - address or drop these items:\n${failureLines}${moreInfo}`
 }
 
 function hasUpdatesToMake({

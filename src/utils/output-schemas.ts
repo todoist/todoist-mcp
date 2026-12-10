@@ -12,7 +12,7 @@ const TaskSchema = z.object({
     description: z.string().optional(),
     dueDate: z.string().optional().describe('ISO 8601.'),
     recurring: z
-        .union([z.boolean(), z.string()])
+        .union([z.literal(false), z.string()])
         .optional()
         .describe('False or absent when not recurring, otherwise the recurrence string.'),
     deadlineDate: z.string().optional().describe('ISO 8601.'),
@@ -31,10 +31,7 @@ const TaskSchema = z.object({
     addedAt: z.string().optional().describe('ISO 8601.'),
 })
 
-/**
- * A task in a list result. Long descriptions are not sent yet; the field is declared ahead of
- * that change so clients holding this schema accept it.
- */
+/** A task in a list result, where a long description is replaced by a preview. */
 const ListedTaskSchema = TaskSchema.extend({
     descriptionPreview: z
         .string()
@@ -212,6 +209,10 @@ const FailureSchema = z.object({
     retryAfterSeconds: z.number().nonnegative().optional(),
 })
 
+/**
+ * Warnings and caveats a model must act on, such as a gap in what a result covers or a write that
+ * did not land as asked. Leave it out when there is nothing to say.
+ */
 const NotesSchema = z.array(z.string()).optional().describe('Warnings and caveats to act on.')
 
 /** Where a template comes from, for the tools that return templates. */

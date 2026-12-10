@@ -19,7 +19,6 @@ import {
     ReminderNotifyUserUpdateSchema,
     ReminderServiceSchema,
 } from '../utils/reminder-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -77,7 +76,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     reminders: z.array(ReminderOutputSchema).describe('The updated reminders.'),
-    totalCount: z.number().optional().describe('Total reminders updated.'),
+    totalCount: z.number().optional(),
     updatedReminderIds: z.array(z.string()).describe('IDs of updated reminders.'),
     failures: z
         .array(FailureSchema)
@@ -164,26 +163,18 @@ const updateReminders = {
 
         logBatchFailures(ToolNames.UPDATE_REMINDERS, reminders.length, failures)
 
-        const label = mappedReminders.length === 1 ? 'reminder' : 'reminders'
-        const textContent = appendFailureSummary(
-            [
-                `Updated ${mappedReminders.length} ${label}`,
-                ...describeRecipientMismatches(mappedReminders, requestedUids),
-            ].join('\n'),
-            failures,
-        )
+        const notes = describeRecipientMismatches(mappedReminders, requestedUids)
 
         return {
-            textContent,
             structuredContent: {
                 reminders: mappedReminders,
-                totalCount: mappedReminders.length,
                 updatedReminderIds: mappedReminders.map((r) => r.id),
                 failures,
                 appliedOperations: {
                     updateCount: mappedReminders.length,
                     failureCount: failures.length,
                 },
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },

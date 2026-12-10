@@ -3,8 +3,6 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { NotesSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
-const PREVIEW_LINE_COUNT = 5
-
 const TEMPLATE_FORMATS = ['file', 'url'] as const
 
 const ArgsSchema = {
@@ -67,33 +65,20 @@ const exportProject = {
             })
 
             return {
-                textContent: `Exported project (id=${projectId}) as a public CSV link: ${fileName}\n${fileUrl}\nAnyone holding the link can open it, and it cannot be revoked.`,
-                structuredContent: { format, fileName, fileUrl },
+                structuredContent: {
+                    format,
+                    fileName,
+                    fileUrl,
+                    notes: ['Anyone holding the link can open it, and it cannot be revoked.'],
+                },
             }
         }
 
         const content = await client.exportProjectAsCsv({ projectId, useRelativeDates })
         const lines = content.split('\n').filter((line) => line.trim().length > 0)
 
-        return {
-            // The full CSV already ships in structuredContent; a preview here keeps a large
-            // project from being spelled out twice in the response.
-            textContent: generateTextContent({ projectId, lines }),
-            structuredContent: { format, content, lineCount: lines.length },
-        }
+        return { structuredContent: { format, content, lineCount: lines.length } }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({ projectId, lines }: { projectId: string; lines: string[] }) {
-    const summary = `Exported project (id=${projectId}) as CSV (${lines.length} row${lines.length === 1 ? '' : 's'}).`
-    const preview = lines.slice(0, PREVIEW_LINE_COUNT).join('\n')
-    const remaining = lines.length - PREVIEW_LINE_COUNT
-
-    if (remaining > 0) {
-        return `${summary}\n\n${preview}\n… ${remaining} more row${remaining === 1 ? '' : 's'} in the full content.`
-    }
-
-    return `${summary}\n\n${preview}`
-}
 
 export { exportProject }

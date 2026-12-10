@@ -7,7 +7,6 @@ import { ColorOutputSchema, colorSchemaWithDefault } from '../utils/colors.js'
 import { NotesSchema } from '../utils/output-schemas.js'
 import { executeWithRetry, extractHttpStatusCode } from '../utils/retry.js'
 import {
-    outlineTemplateContent,
     type ToolTemplateContent,
     TemplateContentSchema,
     toSdkTemplateContent,
@@ -162,8 +161,10 @@ async function getDraft({
 }) {
     if (content) {
         return {
-            textContent: `Template draft, not saved: ${outlineTemplateContent(content)}\n${ASK_BEFORE_SAVING} and this \`content\`.`,
-            structuredContent: { content },
+            structuredContent: {
+                content,
+                notes: ['Template draft, not saved.', `${ASK_BEFORE_SAVING} and this \`content\`.`],
+            },
         }
     }
 
@@ -172,8 +173,13 @@ async function getDraft({
             (await client.previewProjectAsTemplate(projectId)).content,
         )
         return {
-            textContent: `Draft of project (id=${projectId}) as a template, not saved: ${outlineTemplateContent(draft)}\n${ASK_BEFORE_SAVING} and the edited \`content\` if it changed.`,
-            structuredContent: { content: draft },
+            structuredContent: {
+                content: draft,
+                notes: [
+                    `Draft of project (id=${projectId}) as a template, not saved.`,
+                    `${ASK_BEFORE_SAVING} and the edited \`content\` if it changed.`,
+                ],
+            },
         }
     }
 
@@ -182,14 +188,24 @@ async function getDraft({
             (await client.previewTemplateFromCsv({ file, fileName: 'template.csv' })).content,
         )
         return {
-            textContent: `Draft of the CSV as a template, not saved: ${outlineTemplateContent(draft)}\n${ASK_BEFORE_SAVING} and either the CSV or the edited \`content\`.`,
-            structuredContent: { content: draft },
+            structuredContent: {
+                content: draft,
+                notes: [
+                    'Draft of the CSV as a template, not saved.',
+                    `${ASK_BEFORE_SAVING} and either the CSV or the edited \`content\`.`,
+                ],
+            },
         }
     }
 
     return {
-        textContent: `Blank template draft, not saved: ${outlineTemplateContent(BLANK_CONTENT)}\nAdd sections and tasks to its \`content\`. ${ASK_BEFORE_SAVING} and the \`content\`.`,
-        structuredContent: { content: BLANK_CONTENT },
+        structuredContent: {
+            content: BLANK_CONTENT,
+            notes: [
+                'Blank template draft, not saved.',
+                `Add sections and tasks to its \`content\`. ${ASK_BEFORE_SAVING} and the \`content\`.`,
+            ],
+        },
     }
 }
 
@@ -278,47 +294,29 @@ async function save(
     }
 
     const savedWorkspaceId = template.workspaceId ?? undefined
-    const source = projectId ? `project (id=${projectId})` : content ? 'the draft' : 'CSV content'
+    const notes: string[] = []
+    if (savedWorkspaceId) {
+        notes.push(
+            template.sharedWithWorkspaceMembers
+                ? "It is in the workspace's templates, shared with members."
+                : "It is in the workspace's templates, not yet shared with members.",
+        )
+    }
+    if (workspaceError) {
+        notes.push(
+            `Moving it into the workspace or sharing it failed: ${workspaceError}. Retry with update-template.`,
+        )
+    }
 
     return {
-        textContent: generateTextContent({
-            source,
-            template,
-            workspaceId: savedWorkspaceId,
-            workspaceError,
-        }),
         structuredContent: {
             templateId: template.id,
             name: template.name,
             workspaceId: savedWorkspaceId,
             workspaceError,
+            notes: notes.length > 0 ? notes : undefined,
         },
     }
-}
-
-function generateTextContent({
-    source,
-    template,
-    workspaceId,
-    workspaceError,
-}: {
-    source: string
-    template: Template
-    workspaceId: string | undefined
-    workspaceError: string | undefined
-}) {
-    const created = `Created template "${template.name}" (id=${template.id}) from ${source}.`
-    const sharing = template.sharedWithWorkspaceMembers
-        ? 'shared with members'
-        : 'not yet shared with members'
-    const where = workspaceId
-        ? ` It is in the workspace's templates (workspace id=${workspaceId}), ${sharing}.`
-        : ' It is in your personal templates.'
-    const failed = workspaceError
-        ? ` Moving it into the workspace or sharing it failed: ${workspaceError}. Retry with update-template.`
-        : ''
-
-    return `${created}${where}${failed} Use add-projects with this templateId to start a new project from it.`
 }
 
 /**

@@ -32,7 +32,6 @@ describe('find-tasks without search or container filters', () => {
         expect(result.structuredContent).toMatchObject({
             tasks: [{ id: TEST_IDS.TASK_1, content: 'Review report' }],
             nextCursor: 'next-page',
-            totalCount: 1,
             hasMore: true,
         })
     })

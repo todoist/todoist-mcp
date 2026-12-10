@@ -1,6 +1,6 @@
 {
     "name": "todoist",
-    "version": "23.0.1",
+    "version": "24.0.0",
     "description": "Manage your Todoist tasks and projects in Claude.",
     "author": {
         "name": "Todoist",

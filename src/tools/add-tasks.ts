@@ -23,7 +23,6 @@ import {
     PRIORITY_INPUT_DESCRIPTION,
     PrioritySchema,
 } from '../utils/priorities.js'
-import { summarizeBatch, summarizeTaskOperation } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
@@ -84,7 +83,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The created tasks.'),
-    totalCount: z.number().optional().describe('The total number of tasks created.'),
+    totalCount: z.number().optional(),
     failures: z
         .array(FailureSchema)
         .describe('Tasks that could not be created, with the reason for each.'),
@@ -139,17 +138,9 @@ const addTasks = {
 
         logBatchFailures(ToolNames.ADD_TASKS, tasks.length, failures, { redactItems: true })
 
-        const textContent = generateTextContent({
-            tasks: mappedTasks,
-            failures,
-            args: { tasks },
-        })
-
         return {
-            textContent,
             structuredContent: {
                 tasks: mappedTasks,
-                totalCount: mappedTasks.length,
                 failures,
                 totalRequested: tasks.length,
                 successCount: newTasks.length,
@@ -450,50 +441,6 @@ const UNCOMPLETABLE_PREFIX = '* '
 /** Todoist shows a task whose content starts with "* " as an uncompletable header. */
 function withUncompletablePrefix(content: string): string {
     return content.startsWith(UNCOMPLETABLE_PREFIX) ? content : `${UNCOMPLETABLE_PREFIX}${content}`
-}
-
-function generateTextContent({
-    tasks,
-    failures,
-    args,
-}: {
-    tasks: ReturnType<typeof mapTask>[]
-    failures: Array<{ item: string; error: string }>
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-}) {
-    // Generate context description for mixed contexts
-    const contextTypes = new Set<string>()
-    for (const task of args.tasks) {
-        if (task.projectId && !isInboxProjectId(task.projectId)) contextTypes.add('projects')
-        else if (task.sectionId) contextTypes.add('sections')
-        else if (task.parentId) contextTypes.add('subtasks')
-        else contextTypes.add('inbox')
-    }
-
-    let projectContext = ''
-    if (contextTypes.size === 1) {
-        const contextType = Array.from(contextTypes)[0]
-        projectContext = contextType === 'inbox' ? '' : `to ${contextType}`
-    } else if (contextTypes.size > 1) {
-        projectContext = 'to multiple contexts'
-    }
-
-    // Use batch summary when there are failures, task summary when all succeeded
-    if (failures.length > 0) {
-        return summarizeBatch({
-            action: `Added tasks${projectContext ? ` ${projectContext}` : ''}`,
-            success: tasks.length,
-            total: args.tasks.length,
-            successItems: tasks.map((t) => t.content ?? 'Untitled'),
-            successLabel: 'Created',
-            failures,
-        })
-    }
-
-    return summarizeTaskOperation('Added', tasks, {
-        context: projectContext,
-        showDetails: true,
-    })
 }
 
 export { addTasks, MAX_TASKS_PER_OPERATION }

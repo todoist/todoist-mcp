@@ -1,4 +1,3 @@
-import type { ProjectActivityStats } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -40,29 +39,6 @@ const OutputSchema = {
         .describe('Weekly completion rollups. Only included when includeWeeklyCounts is true.'),
 }
 
-function generateTextContent(projectId: string, stats: ProjectActivityStats): string {
-    const lines: string[] = [`# Activity Stats: Project ${projectId}`, '']
-
-    if (stats.dayItems.length > 0) {
-        lines.push('## Daily Activity')
-        for (const day of stats.dayItems) {
-            lines.push(`- ${day.date}: ${day.totalCount} completed`)
-        }
-    } else {
-        lines.push('No daily activity data available.')
-    }
-
-    if (stats.weekItems && stats.weekItems.length > 0) {
-        lines.push('')
-        lines.push('## Weekly Activity')
-        for (const week of stats.weekItems) {
-            lines.push(`- ${week.fromDate} to ${week.toDate}: ${week.totalCount} completed`)
-        }
-    }
-
-    return lines.join('\n')
-}
-
 const getProjectActivityStats = {
     name: ToolNames.GET_PROJECT_ACTIVITY_STATS,
     description:
@@ -82,10 +58,7 @@ const getProjectActivityStats = {
             includeWeeklyCounts,
         })
 
-        const textContent = generateTextContent(projectId, stats)
-
         return {
-            textContent,
             structuredContent: {
                 projectId,
                 dayItems: stats.dayItems,

@@ -12,7 +12,7 @@ const mockTodoistApi = {
     getUser: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
-const { FIND_SECTIONS, ADD_SECTIONS } = ToolNames
+const { FIND_SECTIONS } = ToolNames
 
 describe(`${FIND_SECTIONS} tool`, () => {
     beforeEach(() => {
@@ -61,14 +61,6 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 projectId: TEST_IDS.PROJECT_TEST,
             })
 
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Sections in project')
-            expect(textContent).toContain('To Do • id=')
-            expect(textContent).toContain('In Progress • id=')
-            expect(textContent).toContain('Done • id=')
-            expect(textContent).toContain('Backlog Items • id=')
-
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent.sections).toEqual([
@@ -77,11 +69,7 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 expect.objectContaining({ id: 'section-789', sectionOrder: 3 }),
                 expect.objectContaining({ id: 'section-999', sectionOrder: 4 }),
             ])
-            expect(structuredContent.totalCount).toBe(4)
-            expect(structuredContent.appliedFilters).toEqual({
-                projectId: TEST_IDS.PROJECT_TEST,
-                searchText: undefined,
-            })
+            expect(structuredContent.sections).toHaveLength(4)
         })
 
         it('should handle project with no sections', async () => {
@@ -99,15 +87,10 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 projectId: 'empty-project-id',
             })
 
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Project has no sections yet')
-            expect(textContent).toContain(`Use ${ADD_SECTIONS} to create sections`)
-
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent.sections).toEqual([]) // Empty arrays are now kept as empty arrays
-            expect(structuredContent.totalCount).toBe(0)
+            expect(structuredContent.sections).toHaveLength(0)
         })
     })
 
@@ -146,14 +129,13 @@ describe(`${FIND_SECTIONS} tool`, () => {
             })
 
             // Should return both "In Progress" and "Progress Review" (case insensitive partial match)
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('matching "progress"')
-            expect(textContent).toContain('In Progress • id=')
-            expect(textContent).toContain('Progress Review • id=')
+            expect(result.structuredContent.sections.map((section) => section.id)).toEqual([
+                TEST_IDS.SECTION_2,
+                'section-999',
+            ])
         })
 
-        it('should handle search with no matches', async () => {
+        it('should return no sections when a search matches none', async () => {
             mockTodoistApi.searchSections.mockResolvedValue({ results: [], nextCursor: null })
 
             const result = await findSections.execute(
@@ -161,11 +143,7 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 mockTodoistApi,
             )
 
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Try broader search terms')
-            expect(textContent).toContain('Check spelling')
-            expect(textContent).toContain('Remove searchText to see all sections')
+            expect(result.structuredContent.sections).toEqual([])
         })
 
         it('should handle case sensitive search correctly', async () => {
@@ -188,10 +166,9 @@ describe(`${FIND_SECTIONS} tool`, () => {
             )
 
             // Should match despite different case
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('matching "IMPORTANT"')
-            expect(textContent).toContain('Important Tasks • id=')
+            expect(result.structuredContent.sections.map((section) => section.id)).toEqual([
+                TEST_IDS.SECTION_1,
+            ])
         })
 
         it('should handle partial matches correctly', async () => {
@@ -220,11 +197,10 @@ describe(`${FIND_SECTIONS} tool`, () => {
             )
 
             // Should match both sections with "task" in the name
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('matching "task"')
-            expect(textContent).toContain('Development Tasks • id=')
-            expect(textContent).toContain('Testing Tasks • id=')
+            expect(result.structuredContent.sections.map((section) => section.id)).toEqual([
+                TEST_IDS.SECTION_1,
+                TEST_IDS.SECTION_2,
+            ])
         })
 
         it('should handle exact matches', async () => {
@@ -253,11 +229,10 @@ describe(`${FIND_SECTIONS} tool`, () => {
             )
 
             // Should match both sections containing "done"
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('matching "done"')
-            expect(textContent).toContain('Done • id=')
-            expect(textContent).toContain('Done Soon • id=')
+            expect(result.structuredContent.sections.map((section) => section.id)).toEqual([
+                TEST_IDS.SECTION_1,
+                TEST_IDS.SECTION_2,
+            ])
         })
     })
 
@@ -299,15 +274,9 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 projectId: TEST_IDS.PROJECT_INBOX,
             })
 
-            // Verify result contains the sections
-            const { textContent } = result
-            expect(textContent).toContain('Sections in project')
-            expect(textContent).toContain('Inbox Section 1')
-            expect(textContent).toContain('Inbox Section 2')
-
             // Verify structured content
             const { structuredContent } = result
-            expect(structuredContent.totalCount).toBe(2)
+            expect(structuredContent.sections).toHaveLength(2)
             expect(structuredContent.sections).toEqual([
                 {
                     id: TEST_IDS.SECTION_1,
@@ -390,10 +359,6 @@ describe(`${FIND_SECTIONS} tool`, () => {
                     isArchived: true,
                 },
             ])
-            expect(result.textContent).toContain(
-                `Archived sections in project ${TEST_IDS.PROJECT_TEST}`,
-            )
-            expect(result.textContent).toContain('Q3 planning • Archived • id=archived-q3')
         })
 
         it('matches archived sections against searchText by name, with wildcards', async () => {
@@ -443,8 +408,6 @@ describe(`${FIND_SECTIONS} tool`, () => {
                 { id: 'archived-q2', isArchived: true },
                 { id: 'archived-q3', isArchived: true },
             ])
-            expect(result.textContent).toContain('Doing • id=')
-            expect(result.textContent).toContain('Q2 planning • Archived • id=archived-q2')
         })
 
         it('leaves archived sections out by default', async () => {
@@ -464,7 +427,7 @@ describe(`${FIND_SECTIONS} tool`, () => {
             ])
         })
 
-        it('says when a project has no archived sections', async () => {
+        it('returns no sections when a project has none archived', async () => {
             mockTodoistApi.getArchivedSections.mockResolvedValue(archivedPage([]))
 
             const result = await findSections.execute(
@@ -473,23 +436,6 @@ describe(`${FIND_SECTIONS} tool`, () => {
             )
 
             expect(result.structuredContent.sections).toEqual([])
-            expect(result.textContent).toContain('No archived sections in this project')
-            expect(result.textContent).toContain(
-                "Use archivedStatus: 'all' to also see active sections",
-            )
-        })
-
-        it('suggests archived sections when a search of active ones finds nothing', async () => {
-            mockTodoistApi.searchSections.mockResolvedValue({ results: [], nextCursor: null })
-
-            const result = await findSections.execute(
-                { projectId: TEST_IDS.PROJECT_TEST, searchText: 'Q3' },
-                mockTodoistApi,
-            )
-
-            expect(result.textContent).toContain(
-                "Use archivedStatus: 'all' to include archived sections",
-            )
         })
     })
 

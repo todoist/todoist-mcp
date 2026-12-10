@@ -34,11 +34,11 @@ export const ApiLimits = {
     /** Largest page of tasks the API returns, for reading past tasks a tool filters out */
     TASKS_PAGE_MAX: 200,
     /** Default limit for completed tasks */
-    COMPLETED_TASKS_DEFAULT: 50,
+    COMPLETED_TASKS_DEFAULT: 30,
     /** Maximum limit for completed tasks */
     COMPLETED_TASKS_MAX: 200,
     /** Default limit for project listings */
-    PROJECTS_DEFAULT: 50,
+    PROJECTS_DEFAULT: 30,
     /** Maximum limit for project listings */
     PROJECTS_MAX: 200,
     /** Default limit for template listings */
@@ -64,23 +64,21 @@ export const ApiLimits = {
     /** Maximum limit for activity log search and list operations */
     ACTIVITY_MAX: 100,
     /** Default limit for label listings */
-    LABELS_DEFAULT: 50,
+    LABELS_DEFAULT: 30,
     /** Maximum limit for label listings */
     LABELS_MAX: 200,
-    /** Default limit for reminder listings */
-    REMINDERS_DEFAULT: 50,
     /** Maximum limit for reminder search operations */
     REMINDERS_MAX: 200,
     /** Maximum values in one list-valued filter parameter, such as labels or project IDs */
     FILTER_VALUES_MAX: 50,
 } as const
 
-// UI Display Limits
-export const DisplayLimits = {
-    /** Maximum number of failures to show in detailed error messages */
-    MAX_FAILURES_SHOWN: 3,
-    /** Threshold for suggesting batch operations */
-    BATCH_OPERATION_THRESHOLD: 10,
+// Output Limits
+export const OutputLimits = {
+    /** Longest task description a list result carries; reading the task by ID returns all of it */
+    LISTED_DESCRIPTION_GRAPHEMES: 400,
+    /** Maximum preview length, including the ellipsis */
+    DESCRIPTION_PREVIEW_GRAPHEMES: 200,
 } as const
 
 // Log Limits

@@ -12,7 +12,7 @@ We use **specialized workflow tools** instead of 30+ API-endpoint tools.
 1. **User Intent Over API Structure** - Match workflows, not API organization
 2. **Batch Operations** - Support multiple items when logical (`add-tasks` takes array)
 3. **Explicit Intent** - Clear action verbs (`add-projects` vs `update-projects` for explicit operations)
-4. **Context-Aware Responses** - Provide next-step suggestions after operations
+4. **Lean Responses** - Return structured data only, with nothing the caller already knows
 5. **Universal Patterns** - Unify similar operations (`delete-object` handles all entity types)
 
 ## Implementation Pattern
@@ -22,10 +22,9 @@ We use **specialized workflow tools** instead of 30+ API-endpoint tools.
 // add-projects: creates new projects
 // update-projects: modifies existing projects
 
-// Always return both structured data AND human-readable text with next steps
+// Return structured data. Put a warning the model must act on in `notes`.
 return {
-    textContent: `Action completed: ${result}\n${formatNextSteps(suggestions)}`,
-    structuredContent: { data, metadata },
+    structuredContent: { data, notes: notes.length > 0 ? notes : undefined },
 }
 ```
 
@@ -36,7 +35,7 @@ return {
 | `add-projects` + `update-projects` vs combined tool | Explicit intent reduces ambiguity, clearer tool selection for LLMs |
 | `delete-object` (universal) vs type-specific tools  | Deletion logic similar across types, reduces LLM cognitive load    |
 | `add-tasks` (batch) vs single task                  | Common to add multiple related tasks at once                       |
-| Rich responses with next steps                      | Maintains workflow momentum, helps LLMs choose follow-up actions   |
+| Structured results with `notes` for caveats         | Every field costs tokens on every call; tool descriptions route    |
 
 ## Guidelines
 
@@ -58,7 +57,7 @@ return {
 - **User terminology**: `complete-tasks` not `close-tasks`
 - **Batch support**: When users commonly do multiple items
 - **Smart defaults**: Optional parameters, auto-detect intent
-- **Rich responses**: Structured data + human text + next steps
+- **Lean responses**: Structured data, leaving out empty and default fields
 
 ## OpenAI MCP Tools
 
@@ -67,7 +66,7 @@ return {
 - **`search`**: Returns JSON-encoded array of results with `id`, `title`, `url`
 - **`fetch`**: Returns JSON-encoded object with `id`, `title`, `text`, `url`, `metadata`
 
-These tools return raw JSON strings instead of rich responses with next steps, as required by OpenAI's protocol. They use composite IDs (`task:{id}` or `project:{id}`) to distinguish between entity types.
+These tools return raw JSON strings in their text, as required by OpenAI's protocol. They use composite IDs (`task:{id}` or `project:{id}`) to distinguish between entity types.
 
 ## Anti-Patterns ❌
 

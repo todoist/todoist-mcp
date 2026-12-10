@@ -97,10 +97,7 @@ const getProductivityStats = {
     async execute(_args, client) {
         const stats = await client.getProductivityStats()
 
-        const textContent = generateTextContent(stats)
-
         return {
-            textContent,
             structuredContent: {
                 completedCount: stats.completedCount,
                 daysItems: stats.daysItems,
@@ -127,44 +124,5 @@ const getProductivityStats = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent(
-    stats: Awaited<
-        ReturnType<typeof import('@todoist/sdk').TodoistApi.prototype.getProductivityStats>
-    >,
-): string {
-    const lines: string[] = [
-        '# Productivity Statistics',
-        '',
-        `**Total Completed Tasks:** ${stats.completedCount.toLocaleString()}`,
-        `**Karma:** ${stats.karma.toLocaleString()} (${stats.karmaTrend})`,
-        '',
-        '## Goals & Streaks',
-        `**Daily Goal:** ${stats.goals.dailyGoal} tasks/day`,
-        `**Weekly Goal:** ${stats.goals.weeklyGoal} tasks/week`,
-        `**Current Daily Streak:** ${stats.goals.currentDailyStreak.count} days (${stats.goals.currentDailyStreak.start} to ${stats.goals.currentDailyStreak.end})`,
-        `**Current Weekly Streak:** ${stats.goals.currentWeeklyStreak.count} weeks (${stats.goals.currentWeeklyStreak.start} to ${stats.goals.currentWeeklyStreak.end})`,
-        `**Best Daily Streak:** ${stats.goals.maxDailyStreak.count} days`,
-        `**Best Weekly Streak:** ${stats.goals.maxWeeklyStreak.count} weeks`,
-    ]
-
-    if (stats.daysItems.length > 0) {
-        lines.push('', '## Recent Daily Completions')
-        const recentDays = stats.daysItems.slice(0, 7)
-        for (const day of recentDays) {
-            lines.push(`  ${day.date}: ${day.totalCompleted} tasks`)
-        }
-    }
-
-    if (stats.weekItems.length > 0) {
-        lines.push('', '## Recent Weekly Completions')
-        const recentWeeks = stats.weekItems.slice(0, 4)
-        for (const week of recentWeeks) {
-            lines.push(`  ${week.from} to ${week.to}: ${week.totalCompleted} tasks`)
-        }
-    }
-
-    return lines.join('\n')
-}
 
 export { getProductivityStats }

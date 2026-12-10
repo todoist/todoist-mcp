@@ -149,7 +149,6 @@ describe(`${REORDER_OBJECTS} tool`, () => {
                 failures: [],
                 success: true,
             })
-            expect(result.textContent).toContain('reordered 1 projects: id=c')
         })
 
         it('orders workspace projects by their shared default key, within their folder', async () => {
@@ -244,7 +243,6 @@ describe(`${REORDER_OBJECTS} tool`, () => {
                 affectedIds: ['mover'],
                 success: true,
             })
-            expect(result.textContent).toContain('moved 1 and reordered 1 projects')
         })
 
         it('moves to the top level with "root"', async () => {
@@ -331,7 +329,6 @@ describe(`${REORDER_OBJECTS} tool`, () => {
                     retryAfterSeconds: 60,
                 },
             ])
-            expect(result.textContent).toContain('y')
         })
 
         it.each([
@@ -522,7 +519,6 @@ describe(`${REORDER_OBJECTS} tool`, () => {
                 failures: [],
                 success: true,
             })
-            expect(result.textContent).toContain('reordered 1 sections: id=s2')
         })
 
         it('reports a section it cannot find', async () => {

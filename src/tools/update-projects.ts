@@ -11,7 +11,6 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
 import { FailureSchema, ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -48,7 +47,6 @@ const ProjectUpdateSchema = z.object({
 })
 
 type ProjectUpdate = z.infer<typeof ProjectUpdateSchema>
-type SkipReason = 'no-fields' | 'no-valid-values'
 
 const ArgsSchema = {
     projects: z
@@ -60,7 +58,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The updated projects.'),
-    totalCount: z.number().optional().describe('The total number of projects updated.'),
+    totalCount: z.number().optional(),
     updatedProjectIds: z.array(z.string()).describe('The IDs of the updated projects.'),
     failures: z
         .array(FailureSchema)
@@ -85,7 +83,7 @@ const updateProjects = {
 
         type Outcome =
             | { kind: 'updated'; project: PersonalProject | WorkspaceProject }
-            | { kind: 'skipped'; reason: SkipReason }
+            | { kind: 'skipped' }
 
         // Each project is updated independently: a failure on one (for example, the API
         // rejecting it with a 403 permission error) must not discard the projects that
@@ -94,8 +92,7 @@ const updateProjects = {
         // the same backoff the registerTools() wrapper applies to single-call tools.
         const settled = await Promise.allSettled(
             projects.map(async (project): Promise<Outcome> => {
-                const skipReason = getSkipReason(project)
-                if (skipReason !== null) return { kind: 'skipped', reason: skipReason }
+                if (hasNoChanges(project)) return { kind: 'skipped' }
 
                 // The endpoint reads null differently per field. A null `description`
                 // keeps it unchanged (NULL_KEEPS_UNCHANGED), so "" is its clear value
@@ -118,38 +115,26 @@ const updateProjects = {
 
         const { succeeded, failures } = partitionSettled(projects, settled, (project) => project.id)
         const updatedProjects: ReturnType<typeof mapProject>[] = []
-        let skippedNoFields = 0
-        let skippedNoValidValues = 0
+        let skippedCount = 0
 
         for (const { value } of succeeded) {
             if (value.kind === 'updated') {
                 updatedProjects.push(mapProject(value.project))
-            } else if (value.reason === 'no-fields') {
-                skippedNoFields++
             } else {
-                skippedNoValidValues++
+                skippedCount++
             }
         }
 
         logBatchFailures(ToolNames.UPDATE_PROJECTS, projects.length, failures)
 
-        const textContent = generateTextContent({
-            projects: updatedProjects,
-            skippedNoFields,
-            skippedNoValidValues,
-            failures,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 projects: updatedProjects,
-                totalCount: updatedProjects.length,
                 updatedProjectIds: updatedProjects.map((project) => project.id),
                 failures,
                 appliedOperations: {
                     updateCount: updatedProjects.length,
-                    skippedCount: skippedNoFields + skippedNoValidValues,
+                    skippedCount,
                     failureCount: failures.length,
                 },
             },
@@ -157,46 +142,9 @@ const updateProjects = {
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
-function generateTextContent({
-    projects,
-    skippedNoFields,
-    skippedNoValidValues,
-    failures,
-}: {
-    projects: Array<{ id: string; name: string }>
-    skippedNoFields: number
-    skippedNoValidValues: number
-    failures: Array<{ item: string; error: string }>
-}) {
-    const count = projects.length
-    const projectList = projects.map((project) => `• ${project.name} (id=${project.id})`).join('\n')
-
-    let summary = `Updated ${count} project${count === 1 ? '' : 's'}`
-
-    const skipParts: string[] = []
-    if (skippedNoFields > 0) {
-        skipParts.push(`${skippedNoFields} skipped - no changes`)
-    }
-    if (skippedNoValidValues > 0) {
-        skipParts.push(`${skippedNoValidValues} skipped - no valid field values`)
-    }
-
-    if (skipParts.length > 0) {
-        summary += ` (${skipParts.join(', ')})`
-    }
-
-    if (count > 0) {
-        summary += `:\n${projectList}`
-    }
-
-    return appendFailureSummary(summary, failures)
-}
-
-function getSkipReason({ id: _id, ...otherUpdateArgs }: ProjectUpdate): SkipReason | null {
-    const values = Object.values(otherUpdateArgs)
-    if (values.length === 0) return 'no-fields'
-    if (values.every((v) => v === undefined)) return 'no-valid-values'
-    return null
+/** True when the update names no field, or only fields left undefined. */
+function hasNoChanges({ id: _id, ...otherUpdateArgs }: ProjectUpdate): boolean {
+    return Object.values(otherUpdateArgs).every((value) => value === undefined)
 }
 
 export { updateProjects }

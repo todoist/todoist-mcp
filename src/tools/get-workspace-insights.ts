@@ -85,21 +85,7 @@ const getWorkspaceInsights = {
                 : undefined,
         }))
 
-        const lines: string[] = [
-            `# Workspace Insights: ${resolved.workspaceName}`,
-            '',
-            `**Projects:** ${projectInsights.length}`,
-            '',
-        ]
-
-        for (const insight of projectInsights) {
-            const status = insight.health?.status ?? 'N/A'
-            const progress = insight.progress ? `${insight.progress.progressPercent}%` : 'N/A'
-            lines.push(`- Project ${insight.projectId}: status=${status}, progress=${progress}`)
-        }
-
         return {
-            textContent: lines.join('\n'),
             structuredContent: {
                 workspaceId: resolved.workspaceId,
                 workspaceName: resolved.workspaceName,

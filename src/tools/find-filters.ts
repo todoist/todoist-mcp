@@ -30,7 +30,7 @@ const FilterOutputSchema = z.object({
 
 const OutputSchema = {
     filters: z.array(FilterOutputSchema).describe('The found filters.'),
-    totalCount: z.number().optional().describe('The total number of filters returned.'),
+    totalCount: z.number().optional(),
 }
 
 const findFilters = {
@@ -61,41 +61,12 @@ const findFilters = {
             itemOrder: f.itemOrder,
         }))
 
-        const textContent = generateTextContent({ filters: mappedFilters, search: args.search })
-
         return {
-            textContent,
             structuredContent: {
                 filters: mappedFilters,
-                totalCount: mappedFilters.length,
             },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    filters,
-    search,
-}: {
-    filters: Array<{ id: string; name: string; query: string; isFavorite: boolean }>
-    search?: string
-}) {
-    const subject = search ? `Filters matching "${search}"` : 'Filters'
-
-    if (filters.length === 0) {
-        const hints = search
-            ? ['Try broader search terms', 'Check spelling', 'Remove search to see all filters']
-            : ['No filters created yet', `Use ${ToolNames.ADD_FILTERS} to create a filter`]
-        return `${subject}: 0 found\n\nSuggestions:\n${hints.map((h) => `- ${h}`).join('\n')}`
-    }
-
-    const lines = [`${subject}: ${filters.length} found`, '']
-    for (const f of filters) {
-        const favorite = f.isFavorite ? ' ★' : ''
-        lines.push(`• ${f.name}${favorite} (id=${f.id})`)
-        lines.push(`  Query: ${f.query}`)
-    }
-    return lines.join('\n')
-}
 
 export { FilterOutputSchema, findFilters }

@@ -42,9 +42,9 @@ None exist today. `.only` fails in CI (`CI=true`, which `npm run verify` sets to
 
 Use fake timers or wait on the event. Fine: a real wait under 50 ms that interleaves concurrent work so the test can check isolation or concurrency limits (`src/usage-tracking.test.ts:147`, the stubbed API delay in `src/tools/update-tasks.test.ts:2040`), or one that proves something did **not** happen.
 
-## 7. Snapshots only for model-facing text
+## 7. No snapshots of structured data
 
-`toMatchSnapshot()` on `result.textContent` is fine: that text is what the model reads, and its exact wording matters. It must sit next to assertions on `structuredContent` or the API call, so the behaviour is not only in the snapshot. Flag a snapshot of structured data, or a snapshot as the only assertion of a test about behaviour. A snapshot-only test is fine when the text is the test's point ("should suggest next steps…", `src/tools/uncomplete-tasks.test.ts:189`). Read every snapshot diff before updating it.
+Assert the fields that carry the behaviour, on `structuredContent` or the API call. Flag a snapshot of structured data: it hides which part the test is about, and it gets updated without being read.
 
 ## 8. Reading source files is for contracts
 

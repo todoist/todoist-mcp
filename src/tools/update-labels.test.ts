@@ -42,8 +42,6 @@ describe(`${UPDATE_LABELS} tool`, () => {
                 skippedCount: 0,
                 failureCount: 0,
             })
-            expect(result.textContent).toContain('Updated 1 label')
-            expect(result.textContent).toContain('Renamed')
         })
 
         it('should update color, order, and isFavorite together', async () => {
@@ -113,7 +111,6 @@ describe(`${UPDATE_LABELS} tool`, () => {
                 skippedCount: 1,
                 failureCount: 0,
             })
-            expect(result.textContent).toContain('skipped - no changes')
         })
 
         it('should report API errors from updateLabel as failures', async () => {
@@ -163,7 +160,6 @@ describe(`${UPDATE_LABELS} tool`, () => {
                 skippedCount: 0,
                 failureCount: 2,
             })
-            expect(result.textContent).toContain('Failed (2) - address or drop these items')
         })
 
         it('retries a transient 5xx failure on a per-label call', async () => {
@@ -230,7 +226,6 @@ describe(`${UPDATE_LABELS} tool`, () => {
                 skippedCount: 0,
                 failureCount: 0,
             })
-            expect(result.textContent).toContain('old → new')
         })
 
         it('should mark a shared rename as skipped when API returns false', async () => {
@@ -250,7 +245,9 @@ describe(`${UPDATE_LABELS} tool`, () => {
                 skippedCount: 1,
                 failureCount: 0,
             })
-            expect(result.textContent).toContain('shared label not found')
+            expect(result.structuredContent.notes).toEqual([
+                '"missing" skipped - shared label not found',
+            ])
         })
     })
 
@@ -280,8 +277,6 @@ describe(`${UPDATE_LABELS} tool`, () => {
                 skippedCount: 0,
                 failureCount: 0,
             })
-            expect(result.textContent).toContain('Personal:')
-            expect(result.textContent).toContain('Shared:')
         })
     })
 

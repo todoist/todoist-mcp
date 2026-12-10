@@ -57,9 +57,6 @@ describe('get-project-activity-stats tool', () => {
             ],
             weekItems: undefined,
         })
-
-        expect(result.textContent).toContain('Daily Activity')
-        expect(result.textContent).toContain('2026-03-29: 5 completed')
     })
 
     it('should pass weeks parameter to API', async () => {
@@ -98,9 +95,6 @@ describe('get-project-activity-stats tool', () => {
                 { fromDate: '2026-03-16', toDate: '2026-03-22', totalCount: 22 },
             ],
         })
-
-        expect(result.textContent).toContain('Weekly Activity')
-        expect(result.textContent).toContain('2026-03-23 to 2026-03-29: 16 completed')
     })
 
     it('should handle empty results', async () => {
@@ -116,7 +110,6 @@ describe('get-project-activity-stats tool', () => {
             dayItems: [],
             weekItems: undefined,
         })
-        expect(result.textContent).toContain('No daily activity data available')
     })
 
     it('should propagate API errors', async () => {

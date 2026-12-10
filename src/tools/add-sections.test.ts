@@ -48,12 +48,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
                 projectId: TEST_IDS.PROJECT_TEST,
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 1 section:')
-            expect(textContent).toContain('test-abc123def456-section')
-            expect(textContent).toContain(`id=${TEST_IDS.SECTION_1}`)
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -64,7 +58,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
                             name: 'test-abc123def456-section',
                         }),
                     ],
-                    totalCount: 1,
                 }),
             )
         })
@@ -121,11 +114,13 @@ describe(`${ADD_SECTIONS} tool`, () => {
                 projectId: 'project-789',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 1 section:')
-            expect(textContent).toContain('My Section Name')
-            expect(textContent).toContain(`id=${TEST_IDS.SECTION_2}`)
+            expect(result.structuredContent.sections).toEqual([
+                expect.objectContaining({
+                    id: TEST_IDS.SECTION_2,
+                    name: 'My Section Name',
+                    sectionOrder: 2,
+                }),
+            ])
         })
     })
 
@@ -181,15 +176,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
                 projectId: 'different-project',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 3 sections:')
-            expect(textContent).toContain('First Section (id=section-1, projectId=')
-            expect(textContent).toContain('Second Section (id=section-2, projectId=')
-            expect(textContent).toContain(
-                'Third Section (id=section-3, projectId=different-project)',
-            )
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -199,7 +185,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
                         expect.objectContaining({ id: 'section-2', name: 'Second Section' }),
                         expect.objectContaining({ id: 'section-3', name: 'Third Section' }),
                     ]),
-                    totalCount: 3,
                 }),
             )
         })
@@ -233,13 +218,47 @@ describe(`${ADD_SECTIONS} tool`, () => {
                 mockTodoistApi,
             )
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 2 sections:')
+            expect(result.structuredContent.sections.map((section) => section.id)).toEqual([
+                'section-1',
+                'section-2',
+            ])
+            expect(result.structuredContent.successCount).toBe(2)
         })
     })
 
     describe('error handling', () => {
+        it('names the project of each created section, so a same-named failure can be told apart', async () => {
+            mockTodoistApi.addSection
+                .mockResolvedValueOnce(
+                    createMockSection({
+                        id: TEST_IDS.SECTION_1,
+                        name: 'Backlog',
+                        projectId: TEST_IDS.PROJECT_WORK,
+                    }),
+                )
+                .mockRejectedValueOnce(createApiError({ status: 403, error: 'Forbidden' }))
+
+            const result = await addSections.execute(
+                {
+                    sections: [
+                        { name: 'Backlog', projectId: TEST_IDS.PROJECT_WORK },
+                        { name: 'Backlog', projectId: TEST_IDS.PROJECT_TEST },
+                    ],
+                },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.sections).toEqual([
+                expect.objectContaining({
+                    id: TEST_IDS.SECTION_1,
+                    projectId: TEST_IDS.PROJECT_WORK,
+                }),
+            ])
+            expect(result.structuredContent.failures).toEqual([
+                expect.objectContaining({ item: 'Backlog' }),
+            ])
+        })
+
         it('reports API errors as structured failures', async () => {
             mockTodoistApi.addSection.mockRejectedValue(
                 createApiError({ status: 400, error: 'Section name is required' }),
@@ -298,7 +317,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
             // The successful section is preserved instead of being discarded by the failure.
             const { structuredContent } = result
             expect(structuredContent.sections).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
             expect(structuredContent.successCount).toBe(1)
             expect(structuredContent.totalRequested).toBe(2)
 
@@ -307,10 +325,6 @@ describe(`${ADD_SECTIONS} tool`, () => {
             expect(structuredContent.failures).toHaveLength(1)
             expect(structuredContent.failures[0]?.item).toBe('Second Section')
             expect(structuredContent.failures[0]?.error).toContain('API Error: Invalid project ID')
-
-            expect(result.textContent).toContain('Added 1 section:')
-            expect(result.textContent).toContain('Failed (1)')
-            expect(result.textContent).toContain('address or drop these items')
         })
 
         it('returns structured failures when every section in the batch fails', async () => {

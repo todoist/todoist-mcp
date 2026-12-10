@@ -1,8 +1,7 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { formatLocalIsoDateTime } from '../utils/date.js'
-import { getDateString } from '../utils/response-builders.js'
+import { formatLocalIsoDateTime, getDateString } from '../utils/date.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {}
@@ -110,9 +109,7 @@ function getSafeTimezone(timezone: string): string {
     return isValidTimezone(timezone) ? timezone : 'UTC'
 }
 
-async function generateUserInfo(
-    client: TodoistApi,
-): Promise<{ textContent: string; structuredContent: UserInfoStructured }> {
+async function generateUserInfo(client: TodoistApi): Promise<UserInfoStructured> {
     // Get user information from Todoist API
     const user = await client.getUser()
 
@@ -137,33 +134,6 @@ async function generateUserInfo(
     const weekEnd = getWeekEndDate(weekStart)
     const weekNumber = getWeekNumber(weekStart)
 
-    // Generate markdown text content
-    const lines: string[] = [
-        '# User Information',
-        '',
-        `**User ID:** ${user.id}`,
-        `**Full Name:** ${user.fullName}`,
-        `**Email:** ${user.email}`,
-        `**Timezone:** ${timezone}`,
-        `**Current Local Time:** ${localTime}`,
-        '',
-        '## Week Settings',
-        `**Week Start Day:** ${startDayName} (${startDay})`,
-        `**Current Week:** Week ${weekNumber}`,
-        `**Week Start Date:** ${getDateString(weekStart)}`,
-        `**Week End Date:** ${getDateString(weekEnd)}`,
-        '',
-        '## Daily Progress',
-        `**Completed Today:** ${user.completedToday}`,
-        `**Daily Goal:** ${user.dailyGoal}`,
-        `**Weekly Goal:** ${user.weeklyGoal}`,
-        '',
-        '## Account Info',
-        `**Plan:** ${plan}`,
-    ]
-
-    const textContent = lines.join('\n')
-
     // Generate structured content
     const structuredContent: UserInfoStructured = {
         type: 'user_info',
@@ -183,7 +153,7 @@ async function generateUserInfo(
         plan: plan,
     }
 
-    return { textContent, structuredContent }
+    return structuredContent
 }
 
 const userInfo = {
@@ -194,12 +164,7 @@ const userInfo = {
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(_args, client) {
-        const result = await generateUserInfo(client)
-
-        return {
-            textContent: result.textContent,
-            structuredContent: result.structuredContent,
-        }
+        return { structuredContent: await generateUserInfo(client) }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

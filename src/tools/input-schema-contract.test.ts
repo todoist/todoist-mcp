@@ -7,6 +7,7 @@ type JsonSchemaNode = {
     type?: unknown
     maxItems?: unknown
     pattern?: unknown
+    default?: unknown
     properties?: Record<string, JsonSchemaNode>
     items?: JsonSchemaNode
     anyOf?: JsonSchemaNode[]
@@ -40,7 +41,7 @@ function walkSchema(
 }
 
 async function collectInputSchemaPaths(
-    matches: (node: JsonSchemaNode) => boolean,
+    matches: (node: JsonSchemaNode, path: string) => boolean,
 ): Promise<string[]> {
     const tools = await listAdvertisedTools(getMcpServer({ token: 'test-token' }))
     // An empty or partial surface would leave nothing to flag and pass vacuously.
@@ -48,7 +49,7 @@ async function collectInputSchemaPaths(
     const paths: string[] = []
     for (const tool of tools) {
         walkSchema(tool.inputSchema as JsonSchemaNode, tool.name, (node, path) => {
-            if (matches(node)) {
+            if (matches(node, path)) {
                 paths.push(path)
             }
         })
@@ -97,5 +98,16 @@ describe('advertised input schemas', () => {
         })
 
         expect(invalid).toEqual([])
+    })
+
+    // Every listed item costs the model tokens, and a model rarely needs a long page to answer.
+    // The GitHub MCP server defaults its pages to 30; a caller that needs more asks for it.
+    it('default every page size to 30 or fewer', async () => {
+        const oversized = await collectInputSchemaPaths(
+            (node, path) =>
+                path.endsWith('.limit') && typeof node.default === 'number' && node.default > 30,
+        )
+
+        expect(oversized).toEqual([])
     })
 })

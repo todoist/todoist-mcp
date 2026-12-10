@@ -66,11 +66,31 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
                 name: sharedProject.name,
                 isShared: true,
             })
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.collaborators).toHaveLength(2)
             expect(result.structuredContent.totalAvailable).toBe(2)
         })
 
-        it('lists collaborators by short name in text but keeps full names in structured output', async () => {
+        // A shared project always has at least its owner and one other member, so an empty
+        // list means the lookup failed, not that nobody shares it.
+        it('says when the collaborators of a shared project could not be read', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(sharedProject)
+            vi.mocked(userResolver.getProjectCollaborators).mockResolvedValue([])
+
+            const result = await findProjectCollaborators.execute(
+                { projectId: sharedProject.id },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toEqual({
+                collaborators: [],
+                projectInfo: { id: sharedProject.id, name: sharedProject.name, isShared: true },
+                notes: [
+                    "The collaborators of this shared project could not be read. Don't conclude that nobody shares it.",
+                ],
+            })
+        })
+
+        it('keeps full collaborator names in structured output', async () => {
             const away = { ...carrie, name: 'Carrie Anderson (OOO Friday)' }
             mockTodoistApi.getProject.mockResolvedValue(sharedProject)
             vi.mocked(userResolver.getProjectCollaborators).mockResolvedValue([away, ernesto])
@@ -80,9 +100,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('• Carrie A. (carrie@example.com) - ID: user-1')
-            expect(result.textContent).toContain('• Ernesto G. (ernesto@doist.com) - ID: user-2')
-            expect(result.textContent).not.toContain('Anderson')
             expect(result.structuredContent.collaborators).toEqual([away, ernesto])
         })
 
@@ -100,9 +117,8 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             )
 
             expect(result.structuredContent.collaborators).toEqual([ernesto])
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.collaborators).toHaveLength(1)
             expect(result.structuredContent.totalAvailable).toBe(3)
-            expect(result.textContent).toContain('matching "ERNES"')
         })
 
         it('finds a collaborator by name whatever its accents', async () => {
@@ -133,7 +149,6 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
                 name: unsharedProject.name,
                 isShared: false,
             })
-            expect(result.textContent).toContain('is not shared and has no collaborators')
         })
 
         it('throws when project lookup fails', async () => {
@@ -173,9 +188,8 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(userResolver.getProjectCollaborators).not.toHaveBeenCalled()
             expect(result.structuredContent.collaborators).toEqual([ernesto])
             expect(result.structuredContent.projectInfo).toBeUndefined()
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.collaborators).toHaveLength(1)
             expect(result.structuredContent.totalAvailable).toBe(3)
-            expect(result.textContent).toContain('Workspace users matching "ernesto"')
         })
 
         it('returns all workspace users when no searchTerm', async () => {
@@ -185,8 +199,7 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
 
             expect(result.structuredContent.collaborators).toEqual([carrie, ernesto])
             expect(result.structuredContent.projectInfo).toBeUndefined()
-            expect(result.structuredContent.totalCount).toBe(2)
-            expect(result.textContent).toContain('Workspace users')
+            expect(result.structuredContent.collaborators).toHaveLength(2)
         })
 
         it('matches against email as well as name', async () => {
@@ -200,18 +213,34 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             expect(result.structuredContent.collaborators).toEqual([ernesto])
         })
 
-        it('returns helpful empty result when workspace has no shared projects and getUser fails', async () => {
+        it('says the users could not be read when even the current user lookup fails', async () => {
             vi.mocked(userResolver.getAllCollaborators).mockResolvedValue([])
+            vi.mocked(mockTodoistApi.getUser).mockRejectedValue(new Error('Network error'))
 
             const result = await findProjectCollaborators.execute(
                 { searchTerm: 'anyone' },
                 mockTodoistApi,
             )
 
+            expect(result.structuredContent).toEqual({
+                collaborators: [],
+                totalAvailable: 0,
+                notes: [
+                    "No users could be read, not even the current user. Don't conclude that the person shares no projects.",
+                ],
+            })
+        })
+
+        it('adds no note when users were read but none matched', async () => {
+            vi.mocked(userResolver.getAllCollaborators).mockResolvedValue([carrie, ernesto])
+
+            const result = await findProjectCollaborators.execute(
+                { searchTerm: 'nobody-matches' },
+                mockTodoistApi,
+            )
+
             expect(result.structuredContent.collaborators).toEqual([])
-            expect(result.structuredContent.totalCount).toBe(0)
-            expect(result.structuredContent.totalAvailable).toBe(0)
-            expect(result.textContent).toContain('No users found')
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('prepends the authenticated user so personal accounts can look up themselves', async () => {
@@ -259,9 +288,8 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             )
 
             expect(result.structuredContent.collaborators).toEqual([])
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.collaborators).toHaveLength(0)
             expect(result.structuredContent.totalAvailable).toBe(2)
-            expect(result.textContent).toContain('No users match "nobody"')
         })
     })
 })

@@ -4,7 +4,6 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { mapComment, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { CommentSchema as CommentOutputSchema } from '../utils/output-schemas.js'
-import { formatNextSteps } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -36,7 +35,7 @@ const OutputSchema = {
     searchId: z.string().describe('The ID that was searched for (comment, task, or project ID).'),
     hasMore: z.boolean(),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of comments in this page.'),
+    totalCount: z.number().optional(),
 }
 
 const findComments = {
@@ -101,75 +100,16 @@ const findComments = {
 
         const comments = rawComments.map(mapComment)
 
-        const textContent = generateTextContent({
-            comments,
-            searchType: args.commentId ? 'single' : args.taskId ? 'task' : 'project',
-            searchId: args.commentId || args.taskId || args.projectId || '',
-            hasMore,
-            nextCursor,
-        })
-
         return {
-            textContent,
             structuredContent: {
                 comments,
                 searchType: args.commentId ? 'single' : args.taskId ? 'task' : 'project',
                 searchId: args.commentId || args.taskId || args.projectId || '',
                 hasMore,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: comments.length,
             },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    comments,
-    searchType,
-    searchId,
-    hasMore,
-    nextCursor,
-}: {
-    comments: ReturnType<typeof mapComment>[]
-    searchType: 'single' | 'task' | 'project'
-    searchId: string
-    hasMore: boolean
-    nextCursor: string | null
-}): string {
-    if (comments.length === 0) {
-        return `No comments found for ${searchType}${searchType !== 'single' ? ` ${searchId}` : ''}`
-    }
-
-    // Build summary
-    let summary: string
-    if (searchType === 'single') {
-        const comment = comments[0]
-        if (!comment) {
-            return 'Comment not found'
-        }
-        const hasAttachment = comment.fileAttachment !== undefined
-        const attachmentInfo = hasAttachment
-            ? ` • Has attachment: ${comment.fileAttachment?.fileName || 'file'}`
-            : ''
-        summary = `Found comment${attachmentInfo} • id=${comment.id}`
-    } else {
-        const attachmentCount = comments.filter((c) => c.fileAttachment !== undefined).length
-        const attachmentInfo = attachmentCount > 0 ? ` (${attachmentCount} with attachments)` : ''
-        const commentsLabel = comments.length === 1 ? 'comment' : 'comments'
-        summary = `Found ${comments.length} ${commentsLabel} for ${searchType} ${searchId}${attachmentInfo}`
-
-        if (hasMore) {
-            summary += ' • More available'
-        }
-    }
-
-    // Only show pagination next step if there's a cursor
-    if (nextCursor) {
-        const next = formatNextSteps([], nextCursor)
-        return `${summary}\n${next}`
-    }
-
-    return summary
-}
 
 export { findComments }

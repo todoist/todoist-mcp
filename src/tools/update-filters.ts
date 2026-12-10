@@ -7,7 +7,6 @@ import { ColorOutputSchema, ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
 import { readFilterDescription } from '../utils/filter-description.js'
 import { FailureSchema, NotesSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -55,7 +54,7 @@ const OutputSchema = {
         .describe(
             'The updated filters, as read back after the update. Empty if they could not be read back; updatedFilterIds still lists what was updated.',
         ),
-    totalCount: z.number().optional().describe('The total number of filters updated.'),
+    totalCount: z.number().optional(),
     updatedFilterIds: z.array(z.string()).describe('The IDs of the updated filters.'),
     failures: z
         .array(FailureSchema)
@@ -95,10 +94,8 @@ const updateFilters = {
 
         if (toUpdate.length === 0) {
             return {
-                textContent: `Updated 0 filters (${skippedCount} skipped - no changes)`,
                 structuredContent: {
                     filters: [],
-                    totalCount: 0,
                     updatedFilterIds: [],
                     failures: [],
                     appliedOperations: { updateCount: 0, skippedCount, failureCount: 0 },
@@ -152,21 +149,9 @@ const updateFilters = {
             }
         }
 
-        const textContent = appendFailureSummary(
-            generateTextContent({
-                filters: updatedFilters,
-                updatedIds,
-                skippedCount,
-                readBackError,
-            }),
-            failures,
-        )
-
         return {
-            textContent,
             structuredContent: {
                 filters: updatedFilters,
-                totalCount: updatedIds.length,
                 updatedFilterIds: updatedIds,
                 failures,
                 appliedOperations: {
@@ -174,6 +159,9 @@ const updateFilters = {
                     skippedCount,
                     failureCount: failures.length,
                 },
+                notes: readBackError
+                    ? [`The updated filters could not be read back: ${readBackError}`]
+                    : undefined,
             },
         }
     },
@@ -194,34 +182,6 @@ function toUpdatedFilters(
             isFavorite: f.isFavorite,
             itemOrder: f.itemOrder,
         }))
-}
-
-function generateTextContent({
-    filters,
-    updatedIds,
-    skippedCount,
-    readBackError,
-}: {
-    filters: Array<{ id: string; name: string }>
-    updatedIds: string[]
-    skippedCount: number
-    readBackError: string | undefined
-}) {
-    const count = updatedIds.length
-    let summary = `Updated ${count} filter${count === 1 ? '' : 's'}`
-
-    if (skippedCount > 0) {
-        summary += ` (${skippedCount} skipped - no changes)`
-    }
-
-    if (readBackError) {
-        summary += `: ${updatedIds.join(', ')}\nThe updated filters could not be read back: ${readBackError}`
-    } else if (filters.length > 0) {
-        const filterList = filters.map((f) => `• ${f.name} (id=${f.id})`).join('\n')
-        summary += `:\n${filterList}`
-    }
-
-    return summary
 }
 
 function getSkipReason({ id: _id, ...otherUpdateArgs }: FilterUpdate): SkipReason | null {

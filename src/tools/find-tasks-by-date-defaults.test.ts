@@ -48,11 +48,9 @@ describe('find-tasks-by-date without a start date', () => {
             })
             expect(result.structuredContent).toMatchObject({
                 tasks: [{ id: TEST_IDS.TASK_1 }],
-                totalCount: 1,
                 hasMore: false,
                 appliedFilters: { startDate: 'today', daysCount: daysCount ?? 1, limit: 10 },
             })
-            expect(result.textContent).toContain('today')
         },
     )
 })

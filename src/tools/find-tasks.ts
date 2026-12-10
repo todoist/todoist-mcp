@@ -12,8 +12,8 @@ import {
     fetchAllLabelNames,
     fetchAllSharedLabels,
     getTasksByFilter,
-    type MappedTask,
     mapTask,
+    toListedTasks,
     normalizePaginationCursor,
     resolveInboxProjectId,
 } from '../tool-helpers.js'
@@ -26,18 +26,13 @@ import {
 } from '../utils/filtered-pages.js'
 import {
     findLabelName,
-    formatLabelsForDisplay,
     generateLabelsFilter,
     type LabelsOperator,
     LabelsSchema,
     matchesLabels,
 } from '../utils/labels.js'
 import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
-import { previewTasks, summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getAssigneeShortNames } from '../utils/user-resolver.js'
-
-const { FIND_COMPLETED_TASKS, ADD_TASKS } = ToolNames
 
 const ArgsSchema = {
     searchText: z.string().optional().describe('The text to search for in tasks.'),
@@ -94,7 +89,7 @@ const ArgsSchema = {
 const OutputSchema = {
     tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of tasks in this page.'),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,
@@ -194,30 +189,20 @@ const findTasks = {
                         currentUserId: todoistUser.id,
                         responsibleUserFiltering,
                     }).length === 1 &&
-                    (!labels?.length || matchesLabels(task.labels, labels, labelsOperator)),
+                    (!labels?.length || matchesLabels(task.labels ?? [], labels, labelsOperator)),
                 limit,
                 maxPageSize: ApiLimits.TASKS_PAGE_MAX,
                 from: resumeFrom,
                 state: apiLabel ? ({ apiLabel } satisfies ContainerCursorState) : undefined,
             })
 
-            const textContent = generateTextContent({
-                tasks: filteredTasks,
-                args,
-                nextCursor,
-                isContainerSearch: true,
-                assigneeEmail,
-                assigneeNames: await getAssigneeShortNames(client, filteredTasks, todoistUser.id),
-            })
-
+            const listed = toListedTasks(filteredTasks)
             return {
-                textContent,
                 structuredContent: {
-                    tasks: filteredTasks,
+                    tasks: listed.tasks,
                     nextCursor: nextCursor ?? undefined,
-                    totalCount: filteredTasks.length,
                     hasMore: Boolean(nextCursor),
-                    appliedFilters: args,
+                    notes: listed.notes,
                 },
             }
         }
@@ -239,23 +224,13 @@ const findTasks = {
 
             const mappedTasks = tasks.map(mapTask)
 
-            const textContent = generateTextContent({
-                tasks: mappedTasks,
-                args,
-                nextCursor,
-                isContainerSearch: false,
-                assigneeEmail,
-                assigneeNames: await getAssigneeShortNames(client, mappedTasks, todoistUser.id),
-            })
-
+            const listed = toListedTasks(mappedTasks)
             return {
-                textContent,
                 structuredContent: {
-                    tasks: mappedTasks,
+                    tasks: listed.tasks,
                     nextCursor: nextCursor ?? undefined,
-                    totalCount: mappedTasks.length,
                     hasMore: Boolean(nextCursor),
-                    appliedFilters: args,
+                    notes: listed.notes,
                 },
             }
         }
@@ -296,23 +271,13 @@ const findTasks = {
             limit: args.limit,
         })
 
-        const textContent = generateTextContent({
-            tasks: filteredTasks,
-            args,
-            nextCursor,
-            isContainerSearch: false,
-            assigneeEmail,
-            assigneeNames: await getAssigneeShortNames(client, filteredTasks, todoistUser.id),
-        })
-
+        const listed = toListedTasks(filteredTasks)
         return {
-            textContent,
             structuredContent: {
-                tasks: filteredTasks,
+                tasks: listed.tasks,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: filteredTasks.length,
                 hasMore: Boolean(nextCursor),
-                appliedFilters: args,
+                notes: listed.notes,
             },
         }
     },
@@ -365,169 +330,6 @@ async function resolveApiLabel(
         )
         return undefined
     }
-}
-
-function getContainerZeroReasonHints(args: z.infer<z.ZodObject<typeof ArgsSchema>>): string[] {
-    if (args.projectId) {
-        const hints = [
-            args.searchText ? 'No tasks in project match search' : 'Project has no tasks yet',
-        ]
-        if (!args.searchText) {
-            hints.push(`Use ${ADD_TASKS} to create tasks`)
-        }
-        return hints
-    }
-
-    if (args.sectionId) {
-        const hints = [args.searchText ? 'No tasks in section match search' : 'Section is empty']
-        if (!args.searchText) {
-            hints.push('Tasks may be in other sections of the project')
-        }
-        return hints
-    }
-
-    if (args.parentId) {
-        const hints = [args.searchText ? 'No subtasks match search' : 'No subtasks created yet']
-        if (!args.searchText) {
-            hints.push(`Use ${ADD_TASKS} with parentId to add subtasks`)
-        }
-        return hints
-    }
-
-    return []
-}
-
-function generateTextContent({
-    tasks,
-    args,
-    nextCursor,
-    isContainerSearch,
-    assigneeEmail,
-    assigneeNames,
-}: {
-    tasks: MappedTask[]
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-    nextCursor: string | null
-    isContainerSearch: boolean
-    assigneeEmail?: string
-    assigneeNames: ReadonlyMap<string, string>
-}) {
-    // Generate subject and filter descriptions based on search type
-    let subject = 'Tasks'
-    const filterHints: string[] = []
-    const zeroReasonHints: string[] = []
-
-    if (isContainerSearch) {
-        // Container-based search
-        if (args.projectId) {
-            subject = 'Tasks in project'
-            filterHints.push(`in project ${args.projectId}`)
-        } else if (args.sectionId) {
-            subject = 'Tasks in section'
-            filterHints.push(`in section ${args.sectionId}`)
-        } else if (args.parentId) {
-            subject = 'Subtasks'
-            filterHints.push(`subtasks of ${args.parentId}`)
-        } else {
-            subject = 'Tasks' // fallback, though this shouldn't happen
-        }
-
-        // Add search text filter if present
-        if (args.searchText) {
-            subject += ` matching "${args.searchText}"`
-            filterHints.push(`containing "${args.searchText}"`)
-        }
-
-        // Add responsibleUid filter if present
-        if (args.responsibleUser) {
-            const email = assigneeEmail || args.responsibleUser
-            subject += ` assigned to ${email}`
-            filterHints.push(`assigned to ${email}`)
-        }
-
-        // Add label filter information
-        if (args.labels && args.labels.length > 0) {
-            const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-            filterHints.push(`labels: ${labelText}`)
-        }
-
-        // Container-specific zero result hints
-        if (tasks.length === 0) {
-            zeroReasonHints.push(...getContainerZeroReasonHints(args))
-        }
-    } else {
-        // Text, responsibleUid, or labels search
-        const email = assigneeEmail || args.responsibleUser
-
-        // Build subject based on filters
-        const subjectParts = []
-        if (args.filter) {
-            subjectParts.push(`filter: ${args.filter}`)
-        }
-        if (args.searchText) {
-            subjectParts.push(`"${args.searchText}"`)
-        }
-        if (args.responsibleUser) {
-            subjectParts.push(`assigned to ${email}`)
-        }
-        if (args.labels && args.labels.length > 0) {
-            const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-            subjectParts.push(`with labels: ${labelText}`)
-        }
-
-        if (args.filter && !args.searchText && !args.responsibleUser && !args.labels?.length) {
-            subject = `Tasks matching filter: ${args.filter}`
-            filterHints.push(`filter: ${args.filter}`)
-        } else if (args.searchText) {
-            subject = `Search results for ${subjectParts.join(' ')}`
-            filterHints.push(`matching "${args.searchText}"`)
-            if (args.filter) filterHints.push(`filter: ${args.filter}`)
-        } else if (args.responsibleUser && (!args.labels || args.labels.length === 0)) {
-            subject = `Tasks assigned to ${email}`
-            if (args.filter) filterHints.push(`filter: ${args.filter}`)
-        } else if (args.labels && args.labels.length > 0 && !args.responsibleUser) {
-            const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-            subject = `Tasks with labels: ${labelText}`
-            if (args.filter) filterHints.push(`filter: ${args.filter}`)
-        } else {
-            subject = `Tasks ${subjectParts.join(' ')}`
-        }
-
-        // Add filter hints
-        if (args.responsibleUser) {
-            filterHints.push(`assigned to ${email}`)
-        }
-        if (args.labels && args.labels.length > 0) {
-            const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-            filterHints.push(`labels: ${labelText}`)
-        }
-
-        if (tasks.length === 0) {
-            if (args.responsibleUser) {
-                const email = assigneeEmail || args.responsibleUser
-                zeroReasonHints.push(`No tasks assigned to ${email}`)
-                zeroReasonHints.push('Check if the user name is correct')
-                zeroReasonHints.push(`Check completed tasks with ${FIND_COMPLETED_TASKS}`)
-            }
-            if (args.searchText) {
-                zeroReasonHints.push('Try broader search terms')
-                zeroReasonHints.push('Verify spelling and try partial words')
-                if (!args.responsibleUser) {
-                    zeroReasonHints.push(`Check completed tasks with ${FIND_COMPLETED_TASKS}`)
-                }
-            }
-        }
-    }
-
-    return summarizeList({
-        subject,
-        count: tasks.length,
-        limit: args.limit,
-        nextCursor: nextCursor ?? undefined,
-        filterHints,
-        previewLines: previewTasks(tasks, Math.min(tasks.length, args.limit), assigneeNames),
-        zeroReasonHints,
-    })
 }
 
 export { findTasks }

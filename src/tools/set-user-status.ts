@@ -207,7 +207,7 @@ const setUserStatus = {
                     `Todoist accepted the clear but still reports a status. Another app may have set it at the same moment; use ${ToolNames.GET_USER_STATUS} to see it.`,
                 )
             }
-            return buildUserStatusResult(null, 'Status cleared')
+            return buildUserStatusResult(null)
         }
         if (!held) {
             throw new Error(
@@ -219,7 +219,7 @@ const setUserStatus = {
                 `Todoist accepted the status but reports a different one. Another app may have changed it at the same moment; use ${ToolNames.GET_USER_STATUS} to see it.`,
             )
         }
-        return buildUserStatusResult(held, 'Status set')
+        return buildUserStatusResult(held)
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof UserStatusOutputSchema>
 

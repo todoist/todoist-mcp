@@ -77,7 +77,11 @@ src/
    inside retry logic (`src/utils/retry.ts`) and usage tracking, `strip_emails`
    rewrites the result, and errors go through `formatToolExecutionError`.
 4. Each tool's `execute(args, client)` calls the Todoist SDK and returns
-   `{ textContent?, structuredContent?, contentItems? }`.
+   `{ structuredContent?, contentItems? }`. Warnings and caveats the model must
+   act on go in a `notes` array (`NotesSchema`). Only `view-attachment` returns
+   `textContent`, beside the file itself. The registrar sends every structured
+   result as one JSON text block too, which is what OpenAI's search and fetch
+   contract reads.
 
 ## Tool contract (`src/todoist-tool.ts`)
 
@@ -149,14 +153,13 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - `filtered-pages.ts` — `collectFilteredPage`: one page of `limit` matches for a short list the API cannot filter (a project's tasks), read from the start on every call, with a cursor naming the next match so that completing returned items between calls neither skips matches nor ends the list
 - `colors.ts` — Todoist color name ↔ key
 - `person-names.ts` — `toComparablePersonName`, a person's name with case and Latin accents dropped, for matching a name someone typed. Narrower than the label comparison in `labels.ts`, which drops every mark
-- `template-content.ts` — `TemplateContentSchema`, the template content tools take and return (`p1`–`p4` priorities, complete dates), with `toSdkTemplateContent`/`toToolTemplateContent` to convert it and `outlineTemplateContent` for a short text outline
+- `template-content.ts` — `TemplateContentSchema`, the template content tools take and return (`p1`–`p4` priorities, complete dates), with `toSdkTemplateContent`/`toToolTemplateContent` to convert it
 - `reminder-schemas.ts` — reminder-specific shapes
 - `assignment-validator.ts` — validate collaborator assignments
-- `user-resolver.ts` / `workspace-resolver.ts` — resolve user/workspace refs. `userResolver.getUserShortNames` and `getAssigneeShortNames` name people by short name (`Ada L.`), as the Todoist CLI does, for tool text output
+- `user-resolver.ts` / `workspace-resolver.ts` — resolve user/workspace refs
 - `personal-project-limit.ts` — `loadPersonalProjectCapacity`/`assertPersonalProjectCapacity`: check the plan's personal project limit before any write that adds an active personal project (create, unarchive, move to personal). The API accepts a couple of projects past the limit as an offline-sync buffer, so it won't refuse these itself
 - `batch-failures.ts` — `partitionSettled`, which splits a batch's settled results into the items that worked and a failure for each that didn't, and `logBatchFailures`, the one log line a batch tool writes for those failures
 - Batch failures may carry `code: 'RATE_LIMITED'` and `retryAfterSeconds` from a confirmed HTTP 429's body. Partial task moves keep `PARTIAL_MOVE_APPLIED` instead. These fields do not mean the whole operation is safe to replay. The SDK currently discards response headers, so header-only retry instructions are not exposed here.
-- `response-builders.ts` — `summarizeTaskOperation`, `summarizeBatch`, `appendFailureSummary`, `previewTasks` (keep output messages consistent)
 - `retry.ts` — `executeWithRetry()` used inside `registerTool`; exponential backoff with full jitter. `executeCreateWithRetry()` for creates: retries only a 503, and reports a failure that may have saved the item anyway as an `UnconfirmedCreateError`, which tells the model to check before adding it again
 - `template-ids.ts` — `extractTemplateId`: a template ID from a bare ID, a gallery slug or a Todoist template URL; rejects non-Todoist hosts
 - `user-status.ts` — `UserStatusOutputSchema`, `fetchUserStatus` and `buildUserStatusResult`, shared by `get-user-status` and `set-user-status`

@@ -72,11 +72,6 @@ describe(`${FIND_TEMPLATES} tool`, () => {
                 },
             ],
         })
-        expect(result.textContent).toBe(
-            'Found 2 templates matching "launch":\n' +
-                '- Product launch (id=product-launch, gallery): Plan a launch from start to finish\n' +
-                '- Team launch (id=UT_28Ex1, workspace 486413): Our own launch checklist',
-        )
     })
 
     it('passes the source, locale, limit and cursor through, and reports the next page', async () => {
@@ -99,11 +94,6 @@ describe(`${FIND_TEMPLATES} tool`, () => {
             limit: 5,
         })
         expect(result.structuredContent?.nextCursor).toBe('next-page')
-        expect(result.textContent).toBe(
-            'Found 1 template:\n' +
-                '- Mine (id=UT_1, personal): Plan a launch from start to finish\n' +
-                "Possible suggested next step:\n- Pass cursor 'next-page' to fetch more results.",
-        )
     })
 
     it('says when nothing matches', async () => {
@@ -112,6 +102,5 @@ describe(`${FIND_TEMPLATES} tool`, () => {
         const result = await findTemplates.execute({ query: 'zzz' }, mockTodoistApi)
 
         expect(result.structuredContent).toEqual({ templates: [] })
-        expect(result.textContent).toBe('No templates found matching "zzz".')
     })
 })

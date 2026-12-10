@@ -11,10 +11,9 @@ import {
 } from '../utils/comment-recipients.js'
 import { ApiLimits, BatchLimits } from '../utils/constants.js'
 import { CommentSchema as CommentOutputSchema, FailureSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeCreateWithRetry, executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { resolveUserRefs, userResolver } from '../utils/user-resolver.js'
+import { resolveUserRefs } from '../utils/user-resolver.js'
 
 const CommentSchema = z.object({
     taskId: z.string().optional().describe('The ID of the task to comment on.'),
@@ -47,7 +46,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     comments: z.array(CommentOutputSchema).describe('The created comments.'),
-    totalCount: z.number().optional().describe('The total number of comments created.'),
+    totalCount: z.number().optional(),
     addedCommentIds: z.array(z.string()).describe('The IDs of the added comments.'),
     failures: z
         .array(FailureSchema)
@@ -84,17 +83,9 @@ const addComments = {
         let currentUser: Promise<TodoistUser> | undefined
         const getCurrentUser = () => (currentUser ??= executeWithRetry(() => client.getUser()))
 
-        // A task may be read for its default recipients and again to name them, so
-        // each task is fetched at most once.
-        const tasksById = new Map<string, Promise<Task>>()
-        function getTask(taskId: string): Promise<Task> {
-            let task = tasksById.get(taskId)
-            if (!task) {
-                task = executeWithRetry(() => client.getTask(taskId))
-                tasksById.set(taskId, task)
-            }
-            return task
-        }
+        // Retried here, since the default helper reads the task without a retry.
+        const getTask = (taskId: string): Promise<Task> =>
+            executeWithRetry(() => client.getTask(taskId))
 
         // Two comments on the same target within one call are a single conversation,
         // so they notify the same people: each target's thread is read only once.
@@ -161,20 +152,9 @@ const addComments = {
 
         logBatchFailures(ToolNames.ADD_COMMENTS, comments.length, failures, { redactItems: true })
 
-        const notifiedNames = await getNotifiedNames(client, mappedComments, {
-            getTask,
-            getCurrentUser,
-        })
-        const textContent = appendFailureSummary(
-            generateTextContent({ comments: mappedComments, notifiedNames }),
-            failures,
-        )
-
         return {
-            textContent,
             structuredContent: {
                 comments: mappedComments,
-                totalCount: mappedComments.length,
                 addedCommentIds: mappedComments.map((comment) => comment.id),
                 failures,
                 totalRequested: comments.length,
@@ -209,77 +189,6 @@ async function resolveTarget(
         user: isInboxProjectId(comment.projectId) ? await getCurrentUser() : undefined,
     })
     return { projectId } as CommentTarget
-}
-
-/**
- * Short names for everyone the posted comments notified, from the collaborators
- * of each comment's project. Naming people is a nicety: anyone whose comment's
- * project can't be found is shown by user ID, and nothing here can fail
- * comments that were already posted.
- */
-async function getNotifiedNames(
-    client: TodoistApi,
-    comments: ReturnType<typeof mapComment>[],
-    {
-        getTask,
-        getCurrentUser,
-    }: {
-        getTask: (taskId: string) => Promise<Task>
-        getCurrentUser: () => Promise<TodoistUser>
-    },
-): Promise<ReadonlyMap<string, string>> {
-    const notifying = comments.filter((comment) => comment.notifiedUserIds)
-    if (notifying.length === 0) return new Map()
-
-    // A task comment carries no project, so its task is read to find it. Each
-    // lookup settles on its own, so one missing task leaves the others named.
-    const projectIds = await Promise.allSettled(
-        notifying.flatMap(({ projectId, taskId }): Promise<string>[] => {
-            if (projectId) return [Promise.resolve(projectId)]
-            return taskId ? [getTask(taskId).then((task) => task.projectId)] : []
-        }),
-    )
-    const cacheScope = await getCurrentUser().then(
-        (user) => user.id,
-        () => null,
-    )
-    return userResolver
-        .getUserShortNames(
-            client,
-            projectIds.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : [])),
-            cacheScope,
-        )
-        .catch(() => new Map())
-}
-
-function generateTextContent({
-    comments,
-    notifiedNames,
-}: {
-    comments: ReturnType<typeof mapComment>[]
-    notifiedNames: ReadonlyMap<string, string>
-}): string {
-    // Group comments by entity type and count
-    const taskComments = comments.filter((c) => c.taskId).length
-    const projectComments = comments.filter((c) => c.projectId).length
-
-    // Generate summary text
-    const parts: string[] = []
-    if (taskComments > 0) {
-        const commentsLabel = taskComments > 1 ? 'comments' : 'comment'
-        parts.push(`${taskComments} task ${commentsLabel}`)
-    }
-    if (projectComments > 0) {
-        const commentsLabel = projectComments > 1 ? 'comments' : 'comment'
-        parts.push(`${projectComments} project ${commentsLabel}`)
-    }
-    const summary = parts.length > 0 ? `Added ${parts.join(' and ')}` : 'No comments added'
-
-    const notified = [...new Set(comments.flatMap((c) => c.notifiedUserIds ?? []))]
-    if (notified.length === 0) {
-        return summary
-    }
-    return `${summary}. Notified: ${notified.map((id) => notifiedNames.get(id) ?? id).join(', ')}`
 }
 
 export { addComments }

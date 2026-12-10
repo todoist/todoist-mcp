@@ -135,36 +135,35 @@ const updateTemplate = {
 
         const resultWorkspaceId = template.workspaceId ?? undefined
         const shared = template.sharedWithWorkspaceMembers ?? false
-        const where = resultWorkspaceId
-            ? ` It is in workspace (id=${resultWorkspaceId}) and ${shared ? 'shared with' : 'not shared with'} its members.`
-            : ' It is a personal template.'
 
         // Compare against what the backend stored: it can drop assignees who are not workspace
         // members. If that read fails, say so rather than compare against what was sent. Don't
         // throw: the registrar would retry the whole call and save the content a second time.
-        let contentChange = ''
+        const notes: string[] = []
         if (newContent) {
             const savedContent = await readContent(client, id, 'after')
             if (!savedContent) {
-                contentChange = ' The content was saved, but could not be read back to compare.'
+                notes.push('The content was saved, but could not be read back to compare.')
             } else {
-                contentChange = previousContent
-                    ? ` Content: ${describeContentChange(previousContent, savedContent)}.`
-                    : ' The previous content could not be read, so the change is not reported.'
+                notes.push(
+                    previousContent
+                        ? `Content: ${describeContentChange(previousContent, savedContent)}.`
+                        : 'The previous content could not be read, so the change is not reported.',
+                )
                 const dropped = describeDroppedContent(newContent, savedContent)
                 if (dropped) {
-                    contentChange += ` Not everything sent was kept: ${dropped}.`
+                    notes.push(`Not everything sent was kept: ${dropped}.`)
                 }
             }
         }
 
         return {
-            textContent: `Updated template "${template.name}" (id=${template.id}).${where}${contentChange}`,
             structuredContent: {
                 templateId: template.id,
                 name: template.name,
                 workspaceId: resultWorkspaceId,
                 sharedWithWorkspaceMembers: shared,
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },

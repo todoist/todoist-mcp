@@ -55,8 +55,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 limit: 10,
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -67,7 +65,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'task',
                     searchId: 'task123',
                     hasMore: false,
-                    totalCount: 2,
                 }),
             )
         })
@@ -95,9 +92,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 limit: 1,
             })
 
-            // Verify result includes pagination info
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content includes pagination
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -109,7 +103,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchId: 'task123',
                     hasMore: true,
                     nextCursor: 'next_page_token',
-                    totalCount: 1,
                 }),
             )
         })
@@ -154,8 +147,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 limit: 10,
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -169,7 +160,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'project',
                     searchId: 'project456',
                     hasMore: false,
-                    totalCount: 1,
                 }),
             )
         })
@@ -204,8 +194,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
 
             expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment789')
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -219,7 +207,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'single',
                     searchId: 'comment789',
                     hasMore: false,
-                    totalCount: 1,
                 }),
             )
         })
@@ -245,9 +232,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 mockTodoistApi,
             )
 
-            // Verify result includes attachment info
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content includes attachment
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -267,7 +251,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     searchType: 'single',
                     searchId: 'comment789',
                     hasMore: false,
-                    totalCount: 1,
                 }),
             )
         })
@@ -307,16 +290,12 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 mockTodoistApi,
             )
 
-            // Verify result handles empty case
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual({
                 searchType: 'task',
                 searchId: 'task123',
                 hasMore: false,
-                totalCount: 0,
                 comments: [], // comments array is now kept as empty array
                 nextCursor: undefined,
             })

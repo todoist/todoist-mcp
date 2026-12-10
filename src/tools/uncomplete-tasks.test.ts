@@ -57,9 +57,6 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
             expect(reopenTask).toHaveBeenNthCalledWith(2, 'task-2')
             expect(reopenTask).toHaveBeenNthCalledWith(3, 'task-3')
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const { structuredContent } = result
             expect(structuredContent).toEqual({
@@ -78,8 +75,6 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
 
             expect(reopenTask).toHaveBeenCalledTimes(1)
             expect(reopenTask).toHaveBeenCalledWith('8485093748')
-
-            expect(result.textContent).toMatchSnapshot()
 
             // Verify structured content
             const { structuredContent } = result
@@ -110,9 +105,6 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
             expect(reopenTask).toHaveBeenNthCalledWith(2, 'task-2')
             expect(reopenTask).toHaveBeenNthCalledWith(3, 'task-3')
 
-            // Verify only successful uncompletions are reported
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content with partial failures
             const { structuredContent } = result
             expect(structuredContent).toEqual(
@@ -142,7 +134,16 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
 
             expect(mockTodoistApi.sync).toHaveBeenCalledOnce()
             expect(reopenTask).not.toHaveBeenCalled()
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual({
+                uncompleted: [],
+                failures: [
+                    { item: 'task-1', error: 'API Error: Network timeout' },
+                    { item: 'task-2', error: 'API Error: Network timeout' },
+                ],
+                totalRequested: 2,
+                successCount: 0,
+                failureCount: 2,
+            })
         })
 
         it('should continue processing remaining tasks after failures', async () => {
@@ -162,7 +163,25 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
             expect(reopenTask).toHaveBeenCalledTimes(5)
 
             // Only tasks 3 and 5 should be in uncompleted list
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    uncompleted: ['task-3', 'task-5'],
+                    failures: [
+                        expect.objectContaining({
+                            item: 'task-1',
+                            error: expect.stringContaining('Insufficient permissions'),
+                        }),
+                        expect.objectContaining({
+                            item: 'task-2',
+                            error: expect.stringContaining('Item not found'),
+                        }),
+                        expect.objectContaining({
+                            item: 'task-4',
+                            error: expect.stringContaining('Insufficient permissions'),
+                        }),
+                    ],
+                }),
+            )
         })
 
         it('should handle different types of API errors', async () => {
@@ -180,7 +199,29 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
             expect(reopenTask).toHaveBeenCalledTimes(4)
 
             // All should fail, but the tool should handle it gracefully
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    uncompleted: [],
+                    failures: [
+                        expect.objectContaining({
+                            item: 'not-found',
+                            error: expect.stringContaining('Item not found'),
+                        }),
+                        expect.objectContaining({
+                            item: 'no-permission',
+                            error: expect.stringContaining('Insufficient permissions'),
+                        }),
+                        expect.objectContaining({
+                            item: 'also-no-permission',
+                            error: expect.stringContaining('Insufficient permissions'),
+                        }),
+                        expect.objectContaining({
+                            item: 'also-not-found',
+                            error: expect.stringContaining('Item not found'),
+                        }),
+                    ],
+                }),
+            )
         })
     })
 
@@ -209,83 +250,21 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
 
             expect(reopenTask).toHaveBeenCalledTimes(5)
 
-            expect(result.textContent).toMatchSnapshot()
-        })
-    })
-
-    describe('next steps logic validation', () => {
-        it('should suggest next steps when all tasks uncomplete successfully', async () => {
-            reopenTask.mockResolvedValue(true)
-
-            const result = await uncompleteTasks.execute(
-                { ids: ['task-1', 'task-2'] },
-                mockTodoistApi,
+            expect(result.structuredContent).toEqual(
+                expect.objectContaining({
+                    uncompleted: ['8485093748', '8485093749', '8485093751'],
+                    failures: [
+                        expect.objectContaining({
+                            item: '8485093750',
+                            error: expect.stringContaining('Insufficient permissions'),
+                        }),
+                        expect.objectContaining({
+                            item: '8485093752',
+                            error: expect.stringContaining('Item not found'),
+                        }),
+                    ],
+                }),
             )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should suggest reviewing failures when mixed results', async () => {
-            reopenTask.mockResolvedValueOnce(true).mockRejectedValueOnce(itemNotFound())
-
-            const result = await uncompleteTasks.execute(
-                { ids: ['task-1', 'task-2'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should suggest checking IDs when all tasks fail', async () => {
-            reopenTask.mockRejectedValue(itemNotFound())
-
-            const result = await uncompleteTasks.execute(
-                { ids: ['bad-id-1', 'bad-id-2'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-        })
-    })
-
-    describe('error message truncation', () => {
-        it('should truncate failure messages after 3 errors', async () => {
-            reopenTask
-                .mockRejectedValueOnce(new Error('Error 1'))
-                .mockRejectedValueOnce(new Error('Error 2'))
-                .mockRejectedValueOnce(new Error('Error 3'))
-                .mockRejectedValueOnce(new Error('Error 4'))
-                .mockRejectedValueOnce(new Error('Error 5'))
-
-            const result = await uncompleteTasks.execute(
-                { ids: ['task-1', 'task-2', 'task-3', 'task-4', 'task-5'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('+2 more') // 5 total failures, showing first 3, so +2 more
-            expect(textContent).not.toContain('Error 4') // Should not show 4th error
-            expect(textContent).not.toContain('Error 5') // Should not show 5th error
-        })
-
-        it('should not show truncation message for exactly 3 errors', async () => {
-            reopenTask
-                .mockRejectedValueOnce(new Error('Error 1'))
-                .mockRejectedValueOnce(new Error('Error 2'))
-                .mockRejectedValueOnce(new Error('Error 3'))
-
-            const result = await uncompleteTasks.execute(
-                { ids: ['task-1', 'task-2', 'task-3'] },
-                mockTodoistApi,
-            )
-
-            const { textContent } = result
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).not.toContain('more') // Should not show truncation
         })
     })
 
@@ -388,7 +367,7 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
 
             const result = await uncompleteTasks.execute({ ids: ['single-task'] }, mockTodoistApi)
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.uncompleted).toEqual(['single-task'])
         })
 
         it('should handle tasks with special ID formats', async () => {
@@ -404,7 +383,11 @@ describe(`${UNCOMPLETE_TASKS} tool`, () => {
             expect(reopenTask).toHaveBeenCalledWith('task-with-dashes')
             expect(reopenTask).toHaveBeenCalledWith('1234567890')
 
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent.uncompleted).toEqual([
+                'proj_123_task_456',
+                'task-with-dashes',
+                '1234567890',
+            ])
         })
     })
 })

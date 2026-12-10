@@ -71,7 +71,6 @@ describe(`${FIND_REMINDERS} tool`, () => {
             const result = await findReminders.execute({ reminderId: 'reminder-1' }, mockTodoistApi)
 
             expect(mockTodoistApi.getReminder).toHaveBeenCalledWith('reminder-1')
-            expect(result.textContent).toBe('Found relative reminder (id=reminder-1)')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -85,7 +84,6 @@ describe(`${FIND_REMINDERS} tool`, () => {
                     ],
                     searchType: 'reminder',
                     searchId: 'reminder-1',
-                    totalCount: 1,
                 }),
             )
         })
@@ -102,7 +100,6 @@ describe(`${FIND_REMINDERS} tool`, () => {
             )
 
             expect(mockTodoistApi.getLocationReminder).toHaveBeenCalledWith('reminder-3')
-            expect(result.textContent).toBe('Found location reminder (id=reminder-3)')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -116,7 +113,6 @@ describe(`${FIND_REMINDERS} tool`, () => {
                     ],
                     searchType: 'location_reminder',
                     searchId: 'reminder-3',
-                    totalCount: 1,
                 }),
             )
         })
@@ -146,14 +142,10 @@ describe(`${FIND_REMINDERS} tool`, () => {
                 expect.objectContaining({ taskId: 'task-1' }),
             )
 
-            expect(result.textContent).toBe(
-                'Found 2 time-based reminders and 1 location reminder for task task-1',
-            )
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     searchType: 'task',
                     searchId: 'task-1',
-                    totalCount: 3,
                 }),
             )
             expect(result.structuredContent.reminders).toHaveLength(3)
@@ -171,8 +163,6 @@ describe(`${FIND_REMINDERS} tool`, () => {
 
             const result = await findReminders.execute({ taskId: 'task-999' }, mockTodoistApi)
 
-            expect(result.textContent).toBe('No reminders found for task task-999')
-            expect(result.structuredContent.totalCount).toBe(0)
             expect(result.structuredContent.reminders).toHaveLength(0)
         })
 
@@ -189,8 +179,7 @@ describe(`${FIND_REMINDERS} tool`, () => {
 
             const result = await findReminders.execute({ taskId: 'task-1' }, mockTodoistApi)
 
-            expect(result.textContent).toBe('Found 1 time-based reminder for task task-1')
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.reminders).toHaveLength(1)
         })
     })
 

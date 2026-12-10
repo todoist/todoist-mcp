@@ -1,7 +1,12 @@
 import { z } from 'zod'
 import { appendToQuery, resolveResponsibleUser } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
-import { mapTask, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
+import {
+    mapTask,
+    normalizePaginationCursor,
+    resolveInboxProjectId,
+    toListedTasks,
+} from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import {
     getDateInOffset,
@@ -9,11 +14,9 @@ import {
     parseGmtOffsetToMinutes,
     shiftDateStringByDays,
 } from '../utils/date.js'
-import { formatLabelsForDisplay, generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
+import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
 import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
-import { previewTasks, summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getAssigneeShortNames } from '../utils/user-resolver.js'
 
 const { FIND_ACTIVITY } = ToolNames
 
@@ -106,7 +109,7 @@ const ArgsSchema = {
 const OutputSchema = {
     tasks: z.array(ListedTaskSchema).describe('The found completed tasks.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of tasks in this page.'),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,
@@ -208,24 +211,27 @@ const findCompletedTasks = {
                   })
         const mappedTasks = items.map(mapTask)
 
-        const textContent = generateTextContent({
-            tasks: mappedTasks,
-            args: effectiveArgs,
-            userGmtOffset,
-            userTimezone,
-            nextCursor,
-            assigneeEmail,
-            assigneeNames: await getAssigneeShortNames(client, mappedTasks, user.id),
-        })
+        // Completing an occurrence of a recurring task reschedules it instead of
+        // completing it, so the completed-tasks endpoints never return it while the
+        // recurrence is active. Nothing in the response can show the gap, so say it
+        // on every result rather than only when the list is empty.
+        const listed = toListedTasks(mappedTasks)
+        const notes = [
+            recurringCompletionsNote(
+                { ...effectiveArgs, projectId: resolvedProjectId },
+                userGmtOffset,
+                userTimezone,
+            ),
+            ...(listed.notes ?? []),
+        ]
 
         return {
-            textContent,
             structuredContent: {
-                tasks: mappedTasks,
+                tasks: listed.tasks,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: mappedTasks.length,
                 hasMore: Boolean(nextCursor),
                 appliedFilters: effectiveArgs,
+                notes,
             },
         }
     },
@@ -233,76 +239,6 @@ const findCompletedTasks = {
 
 type FindCompletedTasksArgs = z.infer<z.ZodObject<typeof ArgsSchema>>
 type ResolvedFindCompletedTasksArgs = FindCompletedTasksArgs & { since: string; until: string }
-
-function generateTextContent({
-    tasks,
-    args,
-    userGmtOffset,
-    userTimezone,
-    nextCursor,
-    assigneeEmail,
-    assigneeNames,
-}: {
-    tasks: ReturnType<typeof mapTask>[]
-    args: ResolvedFindCompletedTasksArgs
-    userGmtOffset: string
-    userTimezone: string | null | undefined
-    nextCursor: string | null
-    assigneeEmail?: string
-    assigneeNames: ReadonlyMap<string, string>
-}) {
-    // Generate subject description
-    const getByText = args.getBy === 'completion' ? 'completed' : 'due'
-    const subject = `Completed tasks (by ${getByText} date)`
-
-    // Generate filter hints
-    const filterHints: string[] = []
-    filterHints.push(`${getByText} date: ${args.since} to ${args.until}`)
-    if (args.projectId) filterHints.push(`project: ${args.projectId}`)
-    if (args.sectionId) filterHints.push(`section: ${args.sectionId}`)
-    if (args.parentId) filterHints.push(`parent: ${args.parentId}`)
-    if (args.workspaceId) filterHints.push(`workspace: ${args.workspaceId}`)
-
-    // Add label filter information
-    if (args.labels && args.labels.length > 0) {
-        const labelText = formatLabelsForDisplay(args.labels, args.labelsOperator)
-        filterHints.push(`labels: ${labelText}`)
-    }
-
-    // Add responsible user filter information
-    if (args.responsibleUser) {
-        const email = assigneeEmail || args.responsibleUser
-        filterHints.push(`assigned to: ${email}`)
-    }
-
-    // Generate helpful suggestions for empty results
-    const zeroReasonHints: string[] = []
-    if (tasks.length === 0) {
-        zeroReasonHints.push('No tasks completed in this date range')
-        zeroReasonHints.push('Try expanding the date range')
-        if (args.projectId || args.sectionId || args.parentId) {
-            zeroReasonHints.push('Try removing project/section/parent filters')
-        }
-        if (args.getBy === 'due') {
-            zeroReasonHints.push('Try switching to "completion" date instead')
-        }
-    }
-
-    return summarizeList({
-        subject,
-        count: tasks.length,
-        limit: args.limit,
-        nextCursor: nextCursor ?? undefined,
-        filterHints,
-        // Completing an occurrence of a recurring task reschedules it instead of
-        // completing it, so the completed-tasks endpoints never return it while the
-        // recurrence is active. Nothing in the response can show the gap, so say it
-        // on every result rather than only when the list is empty.
-        notes: [recurringCompletionsNote(args, userGmtOffset, userTimezone)],
-        previewLines: previewTasks(tasks, Math.min(tasks.length, args.limit), assigneeNames),
-        zeroReasonHints,
-    })
-}
 
 /**
  * Where the completions this tool cannot return can be found instead.
@@ -318,14 +254,31 @@ function recurringCompletionsNote(
     userTimezone: string | null | undefined,
 ): string {
     const leftOut = 'Completions of recurring tasks that are still active are not in this list.'
+    const scope = [
+        args.projectId && `, projectId ${JSON.stringify(args.projectId)}`,
+        args.parentId && `, taskId ${JSON.stringify(args.parentId)}`,
+    ]
+        .filter(Boolean)
+        .join('')
+    const unsupported = [
+        args.workspaceId && 'workspace',
+        args.sectionId && 'section',
+        args.labels?.length && 'labels',
+        args.responsibleUser && 'assignee',
+    ].filter(Boolean)
+    const limitations = unsupported.length
+        ? ` ${FIND_ACTIVITY} cannot filter by ${unsupported.join(', ')}, so the results can include other tasks.`
+        : ''
+    const actor = args.responsibleUser ? ' Its initiatorId selects who completed the task.' : ''
+
     if (args.getBy === 'due') {
-        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed" reports them, but only by completion time: it cannot match a due-date range.`
+        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}`
     }
     const startOfDay = (date: string) =>
         getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset })
     const dateFrom = startOfDay(args.since)
     const dateTo = startOfDay(shiftDateStringByDays(args.until, 1))
-    return `${leftOut} To include them, call ${FIND_ACTIVITY} with objectType "task", eventType "completed", dateFrom "${dateFrom}" and dateTo "${dateTo}".`
+    return `${leftOut} To include them, call ${FIND_ACTIVITY} with objectType "task", eventType "completed"${scope}, dateFrom "${dateFrom}" and dateTo "${dateTo}".${limitations}${actor}`
 }
 
 export { findCompletedTasks }

@@ -86,7 +86,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                 minuteOffset: 60,
             })
 
-            expect(result.textContent).toBe('Updated 1 reminder')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -96,7 +95,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                             minuteOffset: 60,
                         }),
                     ],
-                    totalCount: 1,
                     updatedReminderIds: ['reminder-1'],
                 }),
             )
@@ -189,7 +187,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                 due: { string: 'next Friday at 2pm' },
             })
 
-            expect(result.textContent).toBe('Updated 1 reminder')
             expect(result.structuredContent.updatedReminderIds).toEqual(['reminder-2'])
         })
 
@@ -233,7 +230,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                 name: 'New Office',
             })
 
-            expect(result.textContent).toBe('Updated 1 reminder')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -243,7 +239,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                             name: 'New Office',
                         }),
                     ],
-                    totalCount: 1,
                     updatedReminderIds: ['reminder-3'],
                 }),
             )
@@ -298,8 +293,7 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
             expect(mockTodoistApi.updateReminder).toHaveBeenCalledTimes(1)
             expect(mockTodoistApi.updateLocationReminder).toHaveBeenCalledTimes(1)
 
-            expect(result.textContent).toBe('Updated 2 reminders')
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.reminders).toHaveLength(2)
             expect(result.structuredContent.updatedReminderIds).toEqual(['r-1', 'r-2'])
         })
     })
@@ -331,8 +325,8 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
             expect(mockTodoistApi.updateReminder.mock.calls[0]?.[1]).not.toHaveProperty(
                 'notifyUser',
             )
-            expect(result.textContent).toBe('Updated 1 reminder')
             expect(result.structuredContent.reminders[0]?.notifyUid).toBe('user-2')
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('should change the recipient of a location reminder', async () => {
@@ -367,9 +361,9 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toBe(
-                'Updated 1 reminder\nWarning: reminder reminder-1 notifies user user-1, not the requested user user-2. Todoist did not apply notifyUser.',
-            )
+            expect(result.structuredContent.notes).toEqual([
+                'Warning: reminder reminder-1 notifies user user-1, not the requested user user-2. Todoist did not apply notifyUser.',
+            ])
         })
     })
 
@@ -430,8 +424,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
                 updateCount: 1,
                 failureCount: 1,
             })
-            expect(result.textContent).toContain('Updated 1 reminder')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('returns structured failures when every reminder in the batch fails', async () => {
@@ -446,7 +438,6 @@ describe(`${UPDATE_REMINDERS} tool`, () => {
 
             expect(result.structuredContent.reminders).toEqual([])
             expect(result.structuredContent.appliedOperations.failureCount).toBe(1)
-            expect(result.textContent).toContain('Updated 0 reminders')
         })
 
         it('retries a transient 5xx failure on a per-reminder call', async () => {

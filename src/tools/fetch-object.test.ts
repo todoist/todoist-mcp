@@ -91,11 +91,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
             )
 
             expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
-            expect(result.textContent).toContain('Found task: My test task')
-            expect(result.textContent).toContain('id=task123')
-            expect(result.textContent).toContain('priority=p1')
-            expect(result.textContent).toContain('project=project123')
-
             expect(result.structuredContent).toEqual({
                 type: 'task',
                 id: 'task123',
@@ -105,6 +100,84 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     projectId: 'project123',
                 }),
             })
+        })
+
+        it('should leave out fields that are empty or at their default', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(
+                createMockTask({
+                    id: 'task123',
+                    content: 'Plain task',
+                    addedAt: new Date('2024-12-01T10:30:00Z'),
+                    description: '',
+                    labels: [],
+                    checked: false,
+                    due: null,
+                    projectId: 'project123',
+                }),
+            )
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: 'task123' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent?.object).toEqual({
+                id: 'task123',
+                content: 'Plain task',
+                addedAt: '2024-12-01T10:30:00.000Z',
+                priority: 'p4',
+                projectId: 'project123',
+            })
+            const detail = z.object(fetchObject.outputSchema).parse(result.structuredContent)
+            expect(detail.object).toHaveProperty('addedAt', '2024-12-01T10:30:00.000Z')
+        })
+
+        it('should keep fields that carry a value', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(
+                createMockTask({
+                    id: 'task123',
+                    content: 'Weekly review',
+                    description: 'Go through the inbox',
+                    labels: ['work'],
+                    checked: true,
+                    due: {
+                        date: '2026-12-11',
+                        isRecurring: true,
+                        string: 'every friday',
+                        lang: 'en',
+                    },
+                    projectId: 'project123',
+                }),
+            )
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: 'task123' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent?.object).toEqual(
+                expect.objectContaining({
+                    description: 'Go through the inbox',
+                    labels: ['work'],
+                    checked: true,
+                    dueDate: '2026-12-11',
+                    recurring: 'every friday',
+                }),
+            )
+        })
+
+        it('should return a long description in full', async () => {
+            const description = `${'a'.repeat(400)} [a link](https://example.com) and **bold**`
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123', description }))
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: 'task123' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent?.object).toEqual(
+                expect.objectContaining({ description }),
+            )
         })
 
         it('should flag a deleted task', async () => {
@@ -147,11 +220,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
             )
 
             expect(mockTodoistApi.getProject).toHaveBeenCalledWith('project123')
-            expect(result.textContent).toContain('Found project: My Project')
-            expect(result.textContent).toContain('id=project123')
-            expect(result.textContent).toContain('color=red')
-            expect(result.textContent).toContain('viewStyle=board')
-
             expect(result.structuredContent).toEqual({
                 type: 'project',
                 id: 'project123',
@@ -174,7 +242,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('icon=airplane')
             expect(result.structuredContent.object).toEqual(
                 expect.objectContaining({ id: 'project123', icon: 'airplane' }),
             )
@@ -281,11 +348,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
             )
 
             expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment123')
-            expect(result.textContent).toContain('Found comment')
-            expect(result.textContent).toContain('id=comment123')
-            expect(result.textContent).toContain('This is a test comment')
-            expect(result.textContent).toContain('posted=2024-01-01T12:00:00.000Z')
-
             expect(result.structuredContent).toEqual({
                 type: 'comment',
                 id: 'comment123',
@@ -297,7 +359,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
             })
         })
 
-        it('should truncate long comment content in textContent', async () => {
+        it('should return the full content of a long comment', async () => {
             const longContent =
                 'This is a very long comment that exceeds fifty characters and should be truncated'
             const mockComment = createMockComment({
@@ -311,12 +373,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 mockTodoistApi,
             )
 
-            // Should truncate at 50 chars + "..."
-            expect(result.textContent).toContain('This is a very long comment that exceeds fifty')
-            expect(result.textContent).toContain('...')
-            expect(result.textContent).not.toContain('characters and should be truncated')
-
-            // Structured content should have full content
             expect(result.structuredContent?.object).toMatchObject({
                 content: longContent,
             })
@@ -341,9 +397,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
             )
 
             expect(mockTodoistApi.getSection).toHaveBeenCalledWith('section123')
-            expect(result.textContent).toContain('Found section: My Section')
-            expect(result.textContent).toContain('id=section123')
-
             expect(result.structuredContent).toEqual({
                 type: 'section',
                 id: 'section123',
@@ -430,7 +483,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     limit: 25,
                 })
                 expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
-                expect(result.textContent).toContain('subtasks=0')
             })
 
             it('should return compact subtasks and flag the ones that nest further', async () => {
@@ -477,7 +529,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
                         {
                             id: 'sub1',
                             content: 'Undated subtask',
-                            checked: false,
+                            checked: undefined,
                             hasChildren: true,
                         },
                         {
@@ -490,7 +542,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     ],
                 })
                 expect(childrenOf(result).children?.[0]).toHaveProperty('dueDate', undefined)
-                expect(result.textContent).toContain('subtasks=2')
             })
 
             it('should flag a truncated child list', async () => {
@@ -509,7 +560,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     childCount: 25,
                     hasMoreChildren: true,
                 })
-                expect(result.textContent).toContain('subtasks=25+')
             })
 
             it('should report a failed children lookup without failing the fetch', async () => {
@@ -523,7 +573,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 expect(result.structuredContent?.object).toMatchObject({ id: 'task123' })
                 expect(childrenOf(result).childrenError).toBe('Rate limited')
                 expect(result.structuredContent).not.toHaveProperty('childCount')
-                expect(result.textContent).toContain('subtasks=unavailable')
             })
 
             it('should keep the subtask list when a grandchild probe fails', async () => {
@@ -557,7 +606,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     childrenError:
                         'Could not check 1 of 2 subtasks for subtasks of their own; those are reported as hasChildren=false.',
                 })
-                expect(result.textContent).toContain('subtasks=2 (partial)')
             })
 
             it('should fetch the task and its children concurrently', async () => {
@@ -616,7 +664,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                         { id: 'childB', name: 'B', hasChildren: false },
                     ],
                 })
-                expect(result.textContent).toContain('subProjects=2')
             })
 
             it('should report zero sub-projects for a leaf project', async () => {
@@ -657,7 +704,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     childCount: 25,
                     hasMoreChildren: true,
                 })
-                expect(result.textContent).toContain('subProjects=25+')
             })
 
             it('should short-circuit workspace projects, which nest under folders', async () => {
@@ -685,7 +731,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
                 expect(result.structuredContent?.object).toMatchObject({ id: 'parent' })
                 expect(childrenOf(result).childrenError).toBe('Rate limited')
-                expect(result.textContent).toContain('subProjects=unavailable')
             })
         })
 
@@ -841,6 +886,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 { id: 't2', content: 'Details', parentId: 't1', priority: 'p4' },
             ])
             expect(content.comments).toEqual([{ taskId: 't1', content: 'Check this' }])
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('reads a gallery template, which has no workspace and says nothing about editing', async () => {
@@ -889,7 +935,9 @@ describe(`${FETCH_OBJECT} tool`, () => {
             const object = result.structuredContent.object as Record<string, unknown>
             expect(object).toMatchObject({ id: 'kirsti-lang', name: 'Kirsti Lang' })
             expect(object.content).toBeUndefined()
-            expect(result.textContent).toContain('setup template')
+            expect(result.structuredContent.notes).toEqual([
+                'A setup template, which creates several projects and labels; its content cannot be read.',
+            ])
         })
 
         it('fails when a project template content cannot be read', async () => {
@@ -898,17 +946,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
             await expect(
                 fetchObject.execute({ type: 'template', id: 'UT_28Ex1' }, mockTodoistApi),
             ).rejects.toThrow('Failed to fetch template with id UT_28Ex1: Server error')
-        })
-
-        it('outlines the tasks in the text reply', async () => {
-            const result = await fetchObject.execute(
-                { type: 'template', id: 'UT_28Ex1' },
-                mockTodoistApi,
-            )
-
-            expect(result.textContent).toBe(
-                'Found template: Launch plan • id=UT_28Ex1 • board layout, 1 section, 2 tasks.\n- Plan [Week 1] (due every monday at 9am)\n    - Details',
-            )
         })
     })
 })

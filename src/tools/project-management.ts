@@ -21,12 +21,6 @@ const OutputSchema = {
     success: z.boolean().describe('Whether the action was successful.'),
 }
 
-const PAST_TENSE = {
-    archive: 'Archived',
-    unarchive: 'Unarchived',
-    join: 'Joined',
-} as const
-
 const projectManagement = {
     name: ToolNames.PROJECT_MANAGEMENT,
     description:
@@ -36,12 +30,10 @@ const projectManagement = {
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
     async execute(args, client) {
         const project = await performAction(args, client)
-        const mappedProject = mapProject(project)
 
         return {
-            textContent: `${PAST_TENSE[args.action]} project: ${mappedProject.name} (id=${mappedProject.id})`,
             structuredContent: {
-                project: mappedProject,
+                project: mapProject(project),
                 success: true,
             },
         }

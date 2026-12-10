@@ -9,7 +9,6 @@ import {
     SectionSchema as SectionOutputSchema,
     toSectionSummary,
 } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -53,8 +52,8 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    sections: z.array(SectionOutputSchema).describe('The updated sections.'),
-    totalCount: z.number().optional().describe('The total number of sections updated.'),
+    sections: z.array(SectionOutputSchema),
+    totalCount: z.number().optional(),
     updatedSectionIds: z.array(z.string()).describe('The IDs of the updated sections.'),
     failures: z
         .array(FailureSchema)
@@ -93,22 +92,24 @@ const updateSections = {
             ),
         ]
         const updatedSections = succeeded.map(({ section }) => section)
+        // Cached MCP schemas reject isArchived on sections. Keep it for direct callers,
+        // and send the last confirmed state after the JSON when an archive change was requested.
+        const archiveStates = partitioned.succeeded
+            .filter(({ item }) => item.isArchived !== undefined)
+            .map(
+                ({ value: { section } }) =>
+                    `Section ${section.id} is ${section.isArchived ? 'archived' : 'active'}.`,
+            )
 
         logBatchFailures(ToolNames.UPDATE_SECTIONS, sections.length, failures)
 
-        const textContent = generateTextContent({
-            updated: succeeded.map(({ section, archiveChange }) => ({
-                section,
-                isArchived: archiveChange,
-            })),
-            failures,
-        })
-
         return {
-            textContent,
+            textContent: archiveStates.length ? archiveStates.join(' ') : undefined,
             structuredContent: {
-                sections: updatedSections.map(toSectionSummary),
-                totalCount: updatedSections.length,
+                sections: updatedSections.map((section) => ({
+                    ...toSectionSummary(section),
+                    isArchived: section.isArchived,
+                })),
                 updatedSectionIds: updatedSections.map((section) => section.id),
                 failures,
                 appliedOperations: {
@@ -124,8 +125,6 @@ const PARTIAL_UPDATE_APPLIED = 'PARTIAL_UPDATE_APPLIED'
 
 type SectionOutcome = {
     section: Section
-    /** The archive state this item changed, when that call was applied. */
-    archiveChange?: boolean
     /** Set when an earlier call was applied and a later one failed. */
     partial?: { error: string; retryAfterSeconds?: number }
 }
@@ -144,16 +143,11 @@ async function updateSection(
     { id, name, description, isArchived }: z.infer<typeof SectionUpdateSchema>,
     client: TodoistApi,
 ): Promise<SectionOutcome> {
-    const steps: Array<{
-        label: string
-        archiveChange?: boolean
-        run: () => Promise<Section>
-    }> = []
+    const steps: Array<{ label: string; run: () => Promise<Section> }> = []
 
     if (isArchived === false) {
         steps.push({
             label: 'unarchive',
-            archiveChange: false,
             run: () => client.unarchiveSection(id),
         })
     }
@@ -175,7 +169,6 @@ async function updateSection(
     if (isArchived === true) {
         steps.push({
             label: 'archive',
-            archiveChange: true,
             run: () => client.archiveSection(id),
         })
     }
@@ -186,10 +179,7 @@ async function updateSection(
     for (const step of steps) {
         try {
             const section = await executeWithRetry(step.run)
-            outcome = {
-                section,
-                archiveChange: step.archiveChange ?? outcome?.archiveChange,
-            }
+            outcome = { section }
             applied = step.label
         } catch (error) {
             // The schema refine guarantees at least one step, so a first-step
@@ -208,31 +198,6 @@ async function updateSection(
 
     // The schema refine guarantees at least one step ran.
     return outcome as SectionOutcome
-}
-
-const ARCHIVE_NOTE = { true: ' - archived', false: ' - unarchived' } as const
-
-function generateTextContent({
-    updated,
-    failures,
-}: {
-    updated: Array<{ section: Section; isArchived: boolean | undefined }>
-    failures: Array<{ item: string; error: string }>
-}) {
-    const count = updated.length
-    const sectionList = updated
-        .map(({ section, isArchived }) => {
-            const note = isArchived === undefined ? '' : ARCHIVE_NOTE[`${isArchived}`]
-            return `• ${section.name} (id=${section.id}, projectId=${section.projectId})${note}`
-        })
-        .join('\n')
-
-    const summary =
-        count > 0
-            ? `Updated ${count} section${count === 1 ? '' : 's'}:\n${sectionList}`
-            : 'Updated 0 sections'
-
-    return appendFailureSummary(summary, failures)
 }
 
 export { updateSections }

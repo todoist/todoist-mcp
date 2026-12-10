@@ -44,9 +44,6 @@ describe(`${GET_USER_STATUS} tool`, () => {
                 pauseActivity: true,
             },
         })
-        expect(result.textContent).toBe(
-            'Status: 🤒 Out sick\nUntil: 2026-11-04T00:00:00.000Z\nEffects: Comms notifications paused, Karma and streaks paused',
-        )
     })
 
     it('leaves out fields the status does not have', async () => {
@@ -60,7 +57,6 @@ describe(`${GET_USER_STATUS} tool`, () => {
             hasStatus: true,
             status: { message: 'Deep work', pauseNotifications: false, pauseActivity: false },
         })
-        expect(result.textContent).toBe('Status: Deep work\nUntil: no end')
     })
 
     // A status can be just an emoji, which Todoist returns with a null or absent message.
@@ -79,7 +75,6 @@ describe(`${GET_USER_STATUS} tool`, () => {
         expect(z.object(UserStatusOutputSchema).safeParse(result.structuredContent).success).toBe(
             true,
         )
-        expect(result.textContent).toBe('Status: 🎯\nUntil: no end')
     })
 
     it('reports no status when there is none', async () => {
@@ -88,7 +83,6 @@ describe(`${GET_USER_STATUS} tool`, () => {
         const result = await getUserStatus.execute({}, mockTodoistApi)
 
         expect(result.structuredContent).toEqual({ hasStatus: false })
-        expect(result.textContent).toBe('Status: none')
     })
 
     it('fails rather than report no status when the response has no user', async () => {

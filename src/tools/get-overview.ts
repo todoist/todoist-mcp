@@ -6,6 +6,8 @@ import {
     mapTask,
     type Project,
     resolveInboxProjectId,
+    toListedTasks,
+    type ListedTask,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import {
@@ -15,7 +17,6 @@ import {
     toSectionSummary,
 } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { getAssigneeShortNames } from '../utils/user-resolver.js'
 
 const ArgsSchema = {
     projectId: z
@@ -23,7 +24,7 @@ const ArgsSchema = {
         .min(1)
         .optional()
         .describe(
-            'Optional project ID. Use "inbox" for the Inbox. If provided, returns that project\'s tasks grouped by section. If omitted, returns the project and section structure for the whole account with no tasks.',
+            'Optional project ID. Use "inbox" for the Inbox. If provided, returns that project\'s sections and tasks, each task naming its section by sectionId. If omitted, returns the project and section structure for the whole account with no tasks.',
         ),
 }
 
@@ -176,71 +177,8 @@ async function getSectionsByProject(
     return result
 }
 
-function renderProjectMarkdown(
-    project: ProjectWithChildren,
-    sectionsByProject: Record<string, Section[]>,
-    indent = '',
-): string[] {
-    const lines: string[] = []
-    lines.push(`${indent}- Project: ${project.name} (id=${project.id})`)
-    const sections = sectionsByProject[project.id] || []
-    for (const section of sections) {
-        lines.push(`${indent}  - Section: ${section.name} (id=${section.id})`)
-    }
-    for (const child of project.children) {
-        lines.push(...renderProjectMarkdown(child, sectionsByProject, `${indent}  `))
-    }
-    return lines
-}
-
 // Types and helpers from project-overview
 type MappedTask = ReturnType<typeof mapTask>
-
-type TaskTreeNode = MappedTask & { children: TaskTreeNode[] }
-
-function buildTaskTree(tasks: MappedTask[]): TaskTreeNode[] {
-    const byId: Record<string, TaskTreeNode> = {}
-    for (const task of tasks) {
-        byId[task.id] = { ...task, children: [] }
-    }
-    const roots: TaskTreeNode[] = []
-    for (const task of tasks) {
-        const node = byId[task.id]
-        if (!node) continue
-        if (!task.parentId) {
-            roots.push(node)
-            continue
-        }
-        const parent = byId[task.parentId]
-        if (parent) {
-            parent.children.push(node)
-        } else {
-            roots.push(node)
-        }
-    }
-    return roots
-}
-
-function renderTaskTreeMarkdown(
-    tasks: TaskTreeNode[],
-    assigneeNames: ReadonlyMap<string, string>,
-    indent = '',
-): string[] {
-    const lines: string[] = []
-    for (const task of tasks) {
-        const idPart = `id=${task.id}`
-        const duePart = task.dueDate ? `; due=${task.dueDate}` : ''
-        const assigneePart = task.responsibleUid
-            ? `; assignee=${assigneeNames.get(task.responsibleUid) ?? task.responsibleUid}`
-            : ''
-        const contentPart = `; content=${task.content}`
-        lines.push(`${indent}- ${idPart}${duePart}${assigneePart}${contentPart}`)
-        if (task.children.length > 0) {
-            lines.push(...renderTaskTreeMarkdown(task.children, assigneeNames, `${indent}  `))
-        }
-    }
-    return lines
-}
 
 type ProjectStructure = {
     id: string
@@ -272,12 +210,13 @@ type ProjectOverviewStructured = Record<string, unknown> & {
         name: string
     }
     sections: SectionSummary[]
-    tasks: Array<ReturnType<typeof mapTask> & { children: never[] }>
+    tasks: ListedTask[]
     stats: {
         totalTasks: number
         totalSections: number
         tasksWithoutSection: number
     }
+    notes?: string[]
 }
 
 function buildProjectStructure(
@@ -319,45 +258,15 @@ async function getProjectSections(client: TodoistApi, projectId: string): Promis
 
 async function generateAccountOverview(
     client: TodoistApi,
-): Promise<{ textContent: string; structuredContent: AccountOverviewStructured }> {
+): Promise<{ structuredContent: AccountOverviewStructured }> {
     const { results: projects } = await client.getProjects({})
     const inbox = projects.find((p) => isPersonalProject(p) && p.inboxProject === true)
     const nonInbox = projects.filter((p) => !isPersonalProject(p) || p.inboxProject !== true)
     const tree = buildProjectTree(nonInbox)
     const allProjectIds = projects.map((p) => p.id)
     const sectionsByProject = await getSectionsByProject(client, allProjectIds)
-
-    // Generate markdown text content
-    const lines: string[] = ['# Personal Projects', '']
-    if (inbox) {
-        lines.push(`- Inbox Project: ${inbox.name} (id=${inbox.id})`)
-        for (const section of sectionsByProject[inbox.id] || []) {
-            lines.push(`  - Section: ${section.name} (id=${section.id})`)
-        }
-    }
-    if (tree.length) {
-        for (const project of tree as ProjectWithChildren[]) {
-            lines.push(...renderProjectMarkdown(project, sectionsByProject))
-        }
-    } else {
-        lines.push('_No projects found._')
-    }
-    lines.push('')
-    lines.push(
-        `_Note: This overview lists projects and sections only; tasks are not included. Call ${ToolNames.GET_OVERVIEW} with a projectId (or "inbox") to see a project's tasks._`,
-        '',
-    )
-    // Add explanation about nesting if there are nested projects
     const hasNested = (tree as ProjectWithChildren[]).some((p) => p.children.length > 0)
-    if (hasNested) {
-        lines.push(
-            '_Note: Indentation indicates that a project is a sub-project of the one above it. This allows for organizing projects hierarchically, with parent projects containing related sub-projects._',
-            '',
-        )
-    }
-    const textContent = lines.join('\n')
 
-    // Generate structured content
     const structuredContent = {
         type: 'account_overview' as const,
         inbox: inbox
@@ -378,13 +287,13 @@ async function generateAccountOverview(
         hasNestedProjects: hasNested,
     }
 
-    return { textContent, structuredContent }
+    return { structuredContent }
 }
 
 async function generateProjectOverview(
     client: TodoistApi,
     projectId: string,
-): Promise<{ textContent: string; structuredContent: ProjectOverviewStructured }> {
+): Promise<{ structuredContent: ProjectOverviewStructured }> {
     const projectRequest = getProjectOrExplain(client, projectId)
     // The sections and tasks requests also 404 for a project the user can't
     // read, and sooner than the explanation is ready. Let that explanation win.
@@ -398,41 +307,13 @@ async function generateProjectOverview(
         afterProject(getProjectSections(client, projectId)),
         afterProject(getAllTasksForProject(client, projectId)),
     ])
-    const assigneeNames = await getAssigneeShortNames(client, allTasks)
 
-    // Group tasks by sectionId
-    const tasksBySection: Record<string, MappedTask[]> = {}
-    for (const section of sections) {
-        tasksBySection[section.id] = []
-    }
-    const tasksWithoutSection: MappedTask[] = []
-    for (const task of allTasks) {
-        const sectionTasks = task.sectionId
-            ? (tasksBySection[task.sectionId] ?? tasksWithoutSection)
-            : tasksWithoutSection
-        sectionTasks.push(task)
-    }
+    const sectionIds = new Set(sections.map((section) => section.id))
+    const tasksWithoutSection = allTasks.filter(
+        (task) => !task.sectionId || !sectionIds.has(task.sectionId),
+    ).length
 
-    // Generate markdown text content
-    const lines: string[] = [`# ${project.name}`]
-    if (tasksWithoutSection.length > 0) {
-        lines.push('')
-        const tree = buildTaskTree(tasksWithoutSection)
-        lines.push(...renderTaskTreeMarkdown(tree, assigneeNames))
-    }
-    for (const section of sections) {
-        lines.push('')
-        lines.push(`## ${section.name}`)
-        const sectionTasks = tasksBySection[section.id]
-        if (!sectionTasks?.length) {
-            continue
-        }
-        const tree = buildTaskTree(sectionTasks)
-        lines.push(...renderTaskTreeMarkdown(tree, assigneeNames))
-    }
-    const textContent = lines.join('\n')
-
-    // Generate structured content
+    const listed = toListedTasks(allTasks)
     const structuredContent = {
         type: 'project_overview' as const,
         project: {
@@ -440,24 +321,22 @@ async function generateProjectOverview(
             name: project.name,
         },
         sections: sections.map(toSectionSummary),
-        tasks: allTasks.map((task) => ({
-            ...task,
-            children: [], // Tasks already include hierarchical info via parentId
-        })),
+        tasks: listed.tasks,
         stats: {
             totalTasks: allTasks.length,
             totalSections: sections.length,
-            tasksWithoutSection: tasksWithoutSection.length,
+            tasksWithoutSection,
         },
+        notes: listed.notes,
     }
 
-    return { textContent, structuredContent }
+    return { structuredContent }
 }
 
 const getOverview = {
     name: ToolNames.GET_OVERVIEW,
     description:
-        'Get a Markdown overview. Called without a projectId, returns the account\'s project and section structure only — no tasks — for navigation. Pass a projectId (or "inbox" for the Inbox) to get that project\'s tasks grouped by section.',
+        'Get an overview. Called without a projectId, returns the account\'s project and section structure only — no tasks — for navigation. Pass a projectId (or "inbox" for the Inbox) to get that project\'s sections and tasks, each task naming its section by sectionId.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -468,7 +347,6 @@ const getOverview = {
             : await generateAccountOverview(client)
 
         return {
-            textContent: result.textContent,
             structuredContent: result.structuredContent,
         }
     },

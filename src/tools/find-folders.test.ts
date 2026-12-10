@@ -53,9 +53,7 @@ describe(`${FIND_FOLDERS} tool`, () => {
                     },
                     { id: TEST_IDS.FOLDER_2, name: 'Sales', workspaceId: TEST_IDS.WORKSPACE_1 },
                 ],
-                totalCount: 2,
             })
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should read every page of folders', async () => {
@@ -88,13 +86,12 @@ describe(`${FIND_FOLDERS} tool`, () => {
             ])
         })
 
-        it('should say when the workspace has no folders', async () => {
+        it('should return no folders when the workspace has none', async () => {
             mockTodoistApi.getFolders.mockResolvedValue(createMockApiResponse([]))
 
             const result = await findFolders.execute({ workspace: 'Acme' }, mockTodoistApi)
 
-            expect(result.structuredContent).toEqual({ folders: [], totalCount: 0 })
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual({ folders: [] })
         })
     })
 
@@ -135,9 +132,7 @@ describe(`${FIND_FOLDERS} tool`, () => {
                     },
                     { id: TEST_IDS.FOLDER_2, name: 'Clients', workspaceId: TEST_IDS.WORKSPACE_2 },
                 ],
-                totalCount: 2,
             })
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should explain that folders need a workspace when the user has none', async () => {
@@ -146,8 +141,12 @@ describe(`${FIND_FOLDERS} tool`, () => {
             const result = await findFolders.execute({}, mockTodoistApi)
 
             expect(mockTodoistApi.getFolders).not.toHaveBeenCalled()
-            expect(result.structuredContent).toEqual({ folders: [], totalCount: 0 })
-            expect(result.textContent).toMatchSnapshot()
+            expect(result.structuredContent).toEqual({
+                folders: [],
+                notes: [
+                    'The user is not in any workspace. Folders exist only in workspaces; personal projects nest under a parent project instead.',
+                ],
+            })
         })
     })
 

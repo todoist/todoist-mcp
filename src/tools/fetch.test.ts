@@ -53,7 +53,7 @@ describe(`${FETCH} tool`, () => {
             expect(mockTodoistApi.getTask).toHaveBeenCalledWith(TEST_IDS.TASK_1)
 
             // Parse the JSON response
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse).toEqual({
                 id: `task:${TEST_IDS.TASK_1}`,
                 title: 'Important meeting with team',
@@ -63,8 +63,6 @@ describe(`${FETCH} tool`, () => {
                     priority: 'p3',
                     projectId: TEST_IDS.PROJECT_WORK,
                     sectionId: TEST_IDS.SECTION_1,
-                    recurring: false,
-                    checked: false,
                 },
             })
         })
@@ -82,14 +80,12 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_2}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.title).toBe('Simple task')
             expect(jsonResponse.text).toBe('Simple task')
             expect(jsonResponse.metadata).toEqual({
                 priority: 'p4',
                 projectId: TEST_IDS.PROJECT_TEST,
-                recurring: false,
-                checked: false,
             })
         })
 
@@ -111,8 +107,8 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_3}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
-            expect(jsonResponse.metadata.recurring).toBe('every monday')
+            const jsonResponse = result.structuredContent
+            expect(jsonResponse.metadata?.recurring).toBe('every monday')
         })
 
         it('should handle tasks with duration', async () => {
@@ -129,8 +125,8 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_1}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
-            expect(jsonResponse.metadata.duration).toBe('1h30m')
+            const jsonResponse = result.structuredContent
+            expect(jsonResponse.metadata?.duration).toBe('1h30m')
         })
 
         it('should keep the day unit on a day-based duration', async () => {
@@ -144,8 +140,8 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_1}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
-            expect(jsonResponse.metadata.duration).toBe('4d')
+            const jsonResponse = result.structuredContent
+            expect(jsonResponse.metadata?.duration).toBe('4d')
         })
 
         it('should handle tasks with assignments', async () => {
@@ -160,9 +156,9 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_1}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
-            expect(jsonResponse.metadata.responsibleUid).toBe('user-123')
-            expect(jsonResponse.metadata.assignedByUid).toBe('user-456')
+            const jsonResponse = result.structuredContent
+            expect(jsonResponse.metadata?.responsibleUid).toBe('user-123')
+            expect(jsonResponse.metadata?.assignedByUid).toBe('user-456')
         })
     })
 
@@ -190,7 +186,7 @@ describe(`${FETCH} tool`, () => {
             expect(mockTodoistApi.getProject).toHaveBeenCalledWith(TEST_IDS.PROJECT_WORK)
 
             // Parse the JSON response
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse).toEqual({
                 id: `project:${TEST_IDS.PROJECT_WORK}`,
                 title: 'Work Project',
@@ -219,7 +215,7 @@ describe(`${FETCH} tool`, () => {
                 mockTodoistApi,
             )
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.text).toContain('Description: Quarterly OKRs')
         })
 
@@ -238,11 +234,11 @@ describe(`${FETCH} tool`, () => {
                 mockTodoistApi,
             )
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.title).toBe('Simple Project')
             expect(jsonResponse.text).toBe('Simple Project')
-            expect(jsonResponse.metadata.isFavorite).toBe(false)
-            expect(jsonResponse.metadata.isShared).toBe(false)
+            expect(jsonResponse.metadata?.isFavorite).toBe(false)
+            expect(jsonResponse.metadata?.isShared).toBe(false)
         })
 
         it('should fetch inbox project', async () => {
@@ -259,8 +255,8 @@ describe(`${FETCH} tool`, () => {
                 mockTodoistApi,
             )
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
-            expect(jsonResponse.metadata.inboxProject).toBe(true)
+            const jsonResponse = result.structuredContent
+            expect(jsonResponse.metadata?.inboxProject).toBe(true)
         })
 
         it('should fetch project with parent ID', async () => {
@@ -274,8 +270,8 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: 'project:sub-project-id' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
-            expect(jsonResponse.metadata.parentId).toBe(TEST_IDS.PROJECT_WORK)
+            const jsonResponse = result.structuredContent
+            expect(jsonResponse.metadata?.parentId).toBe(TEST_IDS.PROJECT_WORK)
         })
     })
 
@@ -344,22 +340,13 @@ describe(`${FETCH} tool`, () => {
     })
 
     describe('OpenAI MCP spec compliance', () => {
-        it('should return valid JSON string in text field', async () => {
-            const mockTask = createMockTask({ id: TEST_IDS.TASK_1, content: 'Test' })
-            mockTodoistApi.getTask.mockResolvedValue(mockTask)
-
-            const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_1}` }, mockTodoistApi)
-
-            expect(() => JSON.parse(result.textContent ?? '{}')).not.toThrow()
-        })
-
         it('should include all required fields (id, title, text, url)', async () => {
             const mockTask = createMockTask({ id: TEST_IDS.TASK_1, content: 'Test' })
             mockTodoistApi.getTask.mockResolvedValue(mockTask)
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_1}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse).toHaveProperty('id')
             expect(jsonResponse).toHaveProperty('title')
             expect(jsonResponse).toHaveProperty('text')
@@ -376,7 +363,7 @@ describe(`${FETCH} tool`, () => {
 
             const result = await fetch.execute({ id: `task:${TEST_IDS.TASK_1}` }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse).toHaveProperty('metadata')
             expect(typeof jsonResponse.metadata).toBe('object')
         })

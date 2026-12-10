@@ -5,6 +5,7 @@ import { type Features, getMcpServer } from './mcp-server.js'
 import {
     createMockApiResponse,
     createMockProject,
+    createMockSection,
     createMockTask,
     createMockTemplate,
     createMockUser,
@@ -240,6 +241,75 @@ describe('irreversible writes over MCP', () => {
 describe('tool results over MCP', () => {
     afterEach(() => {
         vi.restoreAllMocks()
+    })
+
+    // OpenAI's search and fetch read the result from a single text item holding it as JSON.
+    it.each([
+        ['search', { query: 'milk' }],
+        ['fetch', { id: 'task:1' }],
+    ])('should send the %s result as one JSON text block', async (name, args) => {
+        const task = createMockTask({ id: '1', content: 'Buy milk' })
+        vi.spyOn(TodoistApi.prototype, 'getTasksByFilter').mockResolvedValue({
+            results: [task],
+            nextCursor: null,
+        })
+        vi.spyOn(TodoistApi.prototype, 'searchProjects').mockResolvedValue(
+            createMockApiResponse([]),
+        )
+        vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(task)
+
+        const result = await withClient(async (client) => {
+            await client.listTools()
+            return client.callTool({ name, arguments: args })
+        })
+
+        expect(result.isError).toBeFalsy()
+        expect(result.content).toEqual([
+            { type: 'text', text: JSON.stringify(result.structuredContent) },
+        ])
+    })
+
+    it('sends section archive states after the JSON accepted by clients with cached schemas', async () => {
+        vi.spyOn(TodoistApi.prototype, 'archiveSection').mockResolvedValue(
+            createMockSection({ id: 's1', name: 'First', isArchived: true }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'unarchiveSection').mockResolvedValue(
+            createMockSection({ id: 's2', name: 'Second', isArchived: false }),
+        )
+        vi.spyOn(TodoistApi.prototype, 'updateSection').mockResolvedValue(
+            createMockSection({ id: 's3', name: 'Renamed' }),
+        )
+
+        const result = await withClient(async (client) => {
+            await client.listTools()
+            return client.callTool({
+                name: 'update-sections',
+                arguments: {
+                    sections: [
+                        { id: 's1', isArchived: true },
+                        { id: 's2', isArchived: false },
+                        { id: 's3', name: 'Renamed' },
+                    ],
+                },
+            })
+        })
+
+        expect(result.isError).toBeFalsy()
+        // The last patch release allowed only id, name, sectionOrder and description per section.
+        expect(result.structuredContent).toEqual({
+            sections: [
+                { id: 's1', name: 'First', sectionOrder: 1 },
+                { id: 's2', name: 'Second', sectionOrder: 1 },
+                { id: 's3', name: 'Renamed', sectionOrder: 1 },
+            ],
+            updatedSectionIds: ['s1', 's2', 's3'],
+            failures: [],
+            appliedOperations: { updateCount: 3, failureCount: 0 },
+        })
+        expect(result.content).toEqual([
+            { type: 'text', text: JSON.stringify(result.structuredContent) },
+            { type: 'text', text: 'Section s1 is archived. Section s2 is active.' },
+        ])
     })
 
     // The API can send a colour the server doesn't know, and the advertised output schema lists

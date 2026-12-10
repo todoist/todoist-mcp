@@ -9,12 +9,9 @@ import {
     NotesSchema,
     toFolderSummary,
 } from '../utils/output-schemas.js'
-import { summarizeList } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { type ResolvedWorkspace, workspaceResolver } from '../utils/workspace-resolver.js'
-
-const { ADD_FOLDERS } = ToolNames
+import { workspaceResolver } from '../utils/workspace-resolver.js'
 
 const ArgsSchema = {
     workspace: z
@@ -33,7 +30,8 @@ const OutputSchema = {
     notes: NotesSchema,
 }
 
-type WorkspaceFolders = ResolvedWorkspace & { folders: FolderSummary[] }
+const NO_WORKSPACE_NOTE =
+    'The user is not in any workspace. Folders exist only in workspaces; personal projects nest under a parent project instead.'
 
 const findFolders = {
     name: ToolNames.FIND_FOLDERS,
@@ -46,17 +44,15 @@ const findFolders = {
             ? [await workspaceResolver.resolveWorkspace(client, workspace)]
             : await workspaceResolver.listWorkspaces(client)
 
-        const listings: WorkspaceFolders[] = await Promise.all(
-            workspaces.map(async (resolved) => ({
-                ...resolved,
-                folders: await fetchWorkspaceFolders(client, resolved.workspaceId),
-            })),
+        const listings = await Promise.all(
+            workspaces.map((resolved) => fetchWorkspaceFolders(client, resolved.workspaceId)),
         )
-        const folders = listings.flatMap((listing) => listing.folders)
 
         return {
-            textContent: generateTextContent(listings),
-            structuredContent: { folders, totalCount: folders.length },
+            structuredContent: {
+                folders: listings.flat(),
+                notes: workspaces.length === 0 ? [NO_WORKSPACE_NOTE] : undefined,
+            },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
@@ -75,28 +71,6 @@ async function fetchWorkspaceFolders(
         limit: ApiLimits.FOLDERS_MAX,
     })
     return folders.sort((a, b) => a.defaultOrder - b.defaultOrder).map(toFolderSummary)
-}
-
-function generateTextContent(listings: WorkspaceFolders[]): string {
-    if (listings.length === 0) {
-        return 'The user is not in any workspace. Folders exist only in workspaces; personal projects nest under a parent project instead.'
-    }
-
-    return listings
-        .map(({ workspaceId, workspaceName, folders }) =>
-            summarizeList({
-                subject: `Folders in ${workspaceName} (id=${workspaceId})`,
-                count: folders.length,
-                previewLines: folders
-                    .map((folder) => `    ${folder.name} • id=${folder.id}`)
-                    .join('\n'),
-                zeroReasonHints: [
-                    'No folders in this workspace',
-                    `Use ${ADD_FOLDERS} to create one`,
-                ],
-            }),
-        )
-        .join('\n')
 }
 
 export { findFolders }

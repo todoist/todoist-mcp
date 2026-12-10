@@ -69,9 +69,6 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
             })
             expect(mockTodoistApi.importCsvIntoProject).not.toHaveBeenCalled()
             expect(result.structuredContent?.totalCount).toBe(3)
-            expect(result.textContent).toBe(
-                `Imported template into project (id=${TEST_IDS.PROJECT_TEST}): 1 section, 2 tasks.`,
-            )
             expect(result.structuredContent?.sections).toEqual([
                 expect.objectContaining({ id: TEST_IDS.SECTION_1, name: 'Websites' }),
             ])
@@ -98,7 +95,6 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
 
             expect(result.structuredContent?.totalCount).toBe(2)
             expect(result.structuredContent).not.toHaveProperty('projects')
-            expect(result.textContent).toContain('1 project')
         })
 
         it('should reduce a template URL to its ID before calling the API', async () => {
@@ -135,7 +131,7 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
             )
         })
 
-        it('should report an import that created nothing', async () => {
+        it('should report a zero totalCount for an import that created nothing', async () => {
             mockTodoistApi.importTemplateFromId.mockResolvedValue(createImportResponse())
 
             const result = await importIntoProject.execute(
@@ -144,7 +140,6 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
             )
 
             expect(result.structuredContent?.totalCount).toBe(0)
-            expect(result.textContent).toContain('created nothing')
         })
 
         it('should propagate import errors', async () => {
@@ -185,9 +180,6 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
             expect(mockTodoistApi.importTemplateFromId).not.toHaveBeenCalled()
             const file = mockTodoistApi.importCsvIntoProject.mock.calls[0]?.[0].file as Blob
             expect(await file.text()).toBe('TYPE,CONTENT\ntask,Buy milk')
-            expect(result.textContent).toBe(
-                `Imported CSV into project (id=${TEST_IDS.PROJECT_TEST}): 1 task.`,
-            )
             expect(result.structuredContent?.tasks).toEqual([
                 expect.objectContaining({ id: TEST_IDS.TASK_1, content: 'Buy milk' }),
             ])
@@ -509,10 +501,10 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
                 tasks: [],
                 comments: [],
                 totalCount: 0,
+                notes: [
+                    `Nothing imported: the user declined the import into project (id=${TEST_IDS.PROJECT_TEST}). Don't try again unless they ask.`,
+                ],
             })
-            expect(result.textContent).toBe(
-                `Nothing imported: the user declined the import into project (id=${TEST_IDS.PROJECT_TEST}). Don't try again unless they ask.`,
-            )
         })
 
         it('should not ask when the call names no source', async () => {

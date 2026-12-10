@@ -8,7 +8,6 @@ import { logBatchFailures } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import { computeOrderKeys, type OrderedSibling, type Placement } from '../utils/order-keys.js'
 import { FailureSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -105,24 +104,11 @@ const reorderObjects = {
 
         logBatchFailures(ToolNames.REORDER_OBJECTS, items.length, result.failures)
 
-        const entityLabel = type === 'project' ? 'projects' : 'sections'
         const affectedIds = items
             .map((item) => item.id)
             .filter((id) => result.movedIds.has(id) || result.reorderedIds.has(id))
-        const parts: string[] = []
-        if (result.movedIds.size > 0) {
-            parts.push(`moved ${result.movedIds.size}`)
-        }
-        if (result.reorderedIds.size > 0 || parts.length === 0) {
-            parts.push(`reordered ${result.reorderedIds.size}`)
-        }
-        const summary =
-            affectedIds.length > 0
-                ? `${parts.join(' and ')} ${entityLabel}: ${affectedIds.map((id) => `id=${id}`).join(', ')}`
-                : `${parts.join(' and ')} ${entityLabel}`
 
         return {
-            textContent: appendFailureSummary(summary, result.failures),
             structuredContent: {
                 type,
                 movedCount: result.movedIds.size,

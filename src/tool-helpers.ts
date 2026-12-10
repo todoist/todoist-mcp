@@ -23,7 +23,8 @@ import {
 } from '@todoist/sdk'
 import z from 'zod'
 import { ProjectAccessError } from './tool-execution-error.js'
-import { ApiLimits } from './utils/constants.js'
+import { ApiLimits, OutputLimits } from './utils/constants.js'
+import { previewDescription } from './utils/description-preview.js'
 import { formatDuration } from './utils/duration-parser.js'
 import { convertNumberToPriority } from './utils/priorities.js'
 import { executeWithRetry, extractHttpStatusCode } from './utils/retry.js'
@@ -510,15 +511,17 @@ function mapTask(task: Task) {
     return {
         id: task.id,
         content: task.content,
-        description: task.description,
+        // Empty and default values are left out: on a long list they add up to a
+        // large share of the tokens a model reads, and say nothing.
+        description: task.description || undefined,
         dueDate: task.due?.date,
-        recurring: task.due?.isRecurring && task.due.string ? task.due.string : false,
+        recurring: task.due?.isRecurring && task.due.string ? task.due.string : undefined,
         deadlineDate: task.deadline?.date,
         priority: convertNumberToPriority(task.priority) ?? 'p4',
         projectId: task.projectId,
         sectionId: task.sectionId ?? undefined,
         parentId: task.parentId ?? undefined,
-        labels: task.labels,
+        labels: task.labels.length > 0 ? task.labels : undefined,
         duration: task.duration
             ? formatDuration(task.duration.amount, task.duration.unit)
             : undefined,
@@ -527,13 +530,46 @@ function mapTask(task: Task) {
         // Only emitted when true: a deleted task is the exception, and every list
         // response would otherwise carry `isDeleted: false` on every task.
         isDeleted: task.isDeleted || undefined,
-        checked: task.checked,
+        checked: task.checked || undefined,
         completedAt: task.completedAt?.toISOString() ?? undefined,
-        addedAt: task.addedAt?.toISOString() ?? undefined,
     }
 }
 
 type MappedTask = ReturnType<typeof mapTask>
+
+type ListedTask = Omit<MappedTask, 'description'> & {
+    description?: string
+    descriptionPreview?: string
+}
+
+const LISTED_DESCRIPTION_NOTE = `For tasks with descriptionPreview, use ${ToolNames.FETCH_OBJECT} before quoting or editing the description.`
+
+/**
+ * Mapped tasks as a list shows them: a description longer than
+ * `OutputLimits.LISTED_DESCRIPTION_GRAPHEMES` is replaced by `descriptionPreview`. Long
+ * descriptions are most of a list's tokens, and a model rarely needs them to pick a task.
+ * The preview has its own field so that it can't be written back as the description.
+ * Returns a note for the result when any description was replaced.
+ */
+function toListedTasks(tasks: MappedTask[]): { tasks: ListedTask[]; notes?: string[] } {
+    let replaced = false
+    const listed = tasks.map((task): ListedTask => {
+        const preview = task.description
+            ? previewDescription(
+                  task.description,
+                  OutputLimits.DESCRIPTION_PREVIEW_GRAPHEMES,
+                  OutputLimits.LISTED_DESCRIPTION_GRAPHEMES,
+              )
+            : undefined
+        if (preview === undefined) {
+            return task
+        }
+        replaced = true
+        const { description: _, ...rest } = task
+        return { ...rest, descriptionPreview: preview }
+    })
+    return { tasks: listed, notes: replaced ? [LISTED_DESCRIPTION_NOTE] : undefined }
+}
 
 /**
  * Map a single Todoist project to a more structured format, for LLM consumption.
@@ -730,24 +766,13 @@ function mapReminder(reminder: Reminder) {
     }
 }
 
-/**
- * Count reminders by category: time-based (relative/absolute) and location.
- */
-function countRemindersByType(reminders: { type: string }[]) {
-    const timeBasedCount = reminders.filter(
-        (r) => r.type === 'relative' || r.type === 'absolute',
-    ).length
-    const locationCount = reminders.filter((r) => r.type === 'location').length
-    return { timeBasedCount, locationCount }
-}
-
-export type { MappedTask }
+export type { ListedTask, MappedTask }
 export {
-    countRemindersByType,
     getTasksByFilter,
     mapActivityEvent,
     mapComment,
     mapProject,
     mapReminder,
     mapTask,
+    toListedTasks,
 }

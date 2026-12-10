@@ -44,57 +44,14 @@ const OutputSchema = {
     notes: NotesSchema,
 }
 
-/** The tool result for an import into a project, from a template (`source`) or a CSV. */
-function toProjectImportResult({
-    projectId,
-    source,
-    result,
-}: {
-    projectId: string
-    source: 'template' | 'CSV'
-    result: ImportTemplateResponse
-}) {
+/** The tool result for an import into a project, from a template or a CSV. */
+function toProjectImportResult(result: ImportTemplateResponse) {
     const sections = result.sections.map(toSectionSummary)
     const tasks = result.tasks.map(mapTask)
     const comments = result.comments.map(mapComment)
     const totalCount = result.projects.length + sections.length + tasks.length + comments.length
 
-    return {
-        textContent: generateTextContent({
-            projectId,
-            source,
-            counts: {
-                projects: result.projects.length,
-                sections: sections.length,
-                tasks: tasks.length,
-                comments: comments.length,
-            },
-            totalCount,
-        }),
-        structuredContent: { sections, tasks, comments, totalCount },
-    }
-}
-
-function generateTextContent({
-    projectId,
-    source,
-    counts,
-    totalCount,
-}: {
-    projectId: string
-    source: 'template' | 'CSV'
-    counts: { projects: number; sections: number; tasks: number; comments: number }
-    totalCount: number
-}) {
-    if (totalCount === 0) {
-        return `Imported ${source} into project (id=${projectId}), but it created nothing.`
-    }
-
-    const parts = Object.entries(counts)
-        .filter(([, count]) => count > 0)
-        .map(([kind, count]) => `${count} ${count === 1 ? kind.replace(/s$/, '') : kind}`)
-
-    return `Imported ${source} into project (id=${projectId}): ${parts.join(', ')}.`
+    return { structuredContent: { sections, tasks, comments, totalCount } }
 }
 
 /**
@@ -150,8 +107,15 @@ const importIntoProject = {
         if (confirmation.status === 'asking') return confirmation.result
         if (confirmation.status === 'declined') {
             return {
-                textContent: `Nothing imported: the user declined the import into project (id=${projectId}). Don't try again unless they ask.`,
-                structuredContent: { sections: [], tasks: [], comments: [], totalCount: 0 },
+                structuredContent: {
+                    sections: [],
+                    tasks: [],
+                    comments: [],
+                    totalCount: 0,
+                    notes: [
+                        `Nothing imported: the user declined the import into project (id=${projectId}). Don't try again unless they ask.`,
+                    ],
+                },
             }
         }
 
@@ -173,7 +137,7 @@ const importIntoProject = {
                 .catch((error: unknown) => {
                     throw failedInto(error)
                 })
-            return toProjectImportResult({ projectId, source: 'template', result })
+            return toProjectImportResult(result)
         }
 
         const result = await client
@@ -186,7 +150,7 @@ const importIntoProject = {
             .catch((error: unknown) => {
                 throw failedInto(error)
             })
-        return toProjectImportResult({ projectId, source: 'CSV', result })
+        return toProjectImportResult(result)
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

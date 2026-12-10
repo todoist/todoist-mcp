@@ -115,9 +115,6 @@ describe('get-workspace-insights tool', () => {
         })
 
         expect(result.structuredContent).not.toHaveProperty('folderId')
-
-        expect(result.textContent).toContain('Engineering')
-        expect(result.textContent).toContain('**Projects:** 3')
     })
 
     it('should pass projectIds filter to API', async () => {
@@ -155,9 +152,6 @@ describe('get-workspace-insights tool', () => {
         // call with an MCP output validation error.
         const sanitized = removeNullFields(result.structuredContent)
         expect(() => z.object(getWorkspaceInsights.outputSchema).parse(sanitized)).not.toThrow()
-
-        expect(result.textContent).toContain('status=N/A')
-        expect(result.textContent).toContain('progress=N/A')
     })
 
     it('should propagate workspace resolution errors', async () => {

@@ -1,9 +1,4 @@
-import {
-    formatUserShortName,
-    type PersonalProject,
-    type TodoistApi,
-    type WorkspaceProject,
-} from '@todoist/sdk'
+import { type PersonalProject, type TodoistApi, type WorkspaceProject } from '@todoist/sdk'
 import { AmbiguousUserError } from '../tool-execution-error.js'
 import { fetchAllPages } from '../tool-helpers.js'
 import { toComparablePersonName } from './person-names.js'
@@ -517,39 +512,6 @@ export class UserResolver {
     }
 
     /**
-     * Short display names ("Ada L."), keyed by user ID, for the collaborators of
-     * the given projects, abbreviated the same way the Todoist CLI shows them. A
-     * project whose collaborators can't be fetched contributes no names, so
-     * naming people never fails the tool that asked.
-     *
-     * Pass the current user's ID as `cacheScope` when it is already known, to
-     * save fetching the user again.
-     */
-    async getUserShortNames(
-        client: TodoistApi,
-        projectIds: Iterable<string>,
-        cacheScope?: string | null,
-    ): Promise<Map<string, string>> {
-        const names = new Map<string, string>()
-        const uniqueProjectIds = [...new Set(projectIds)]
-        if (uniqueProjectIds.length === 0) return names
-
-        const resolvedCacheScope =
-            cacheScope === undefined ? await this.getCacheScope(client) : cacheScope
-        const collaboratorLists = await Promise.all(
-            uniqueProjectIds.map((projectId) =>
-                this.getProjectCollaborators(client, projectId, resolvedCacheScope),
-            ),
-        )
-        for (const collaborator of collaboratorLists.flat()) {
-            if (!names.has(collaborator.id)) {
-                names.set(collaborator.id, formatUserShortName(collaborator.name))
-            }
-        }
-        return names
-    }
-
-    /**
      * The current user's ID, which keys every cache entry so accounts never share
      * one. Looked up once per client: the ID behind a client's token never changes,
      * and asking again on every collaborator lookup cost a request each time. A
@@ -587,24 +549,6 @@ export class UserResolver {
 
 // Export singleton instance
 export const userResolver = new UserResolver()
-
-/**
- * Short display names for the assignees of `tasks`, keyed by user ID. Only
- * projects with an assigned task are looked up, so a list without assignees
- * costs no extra requests. `cacheScope` is as for
- * {@link UserResolver.getUserShortNames}.
- */
-export function getAssigneeShortNames(
-    client: TodoistApi,
-    tasks: { projectId: string; responsibleUid?: string }[],
-    cacheScope?: string | null,
-): Promise<Map<string, string>> {
-    return userResolver.getUserShortNames(
-        client,
-        tasks.filter((task) => task.responsibleUid).map((task) => task.projectId),
-        cacheScope,
-    )
-}
 
 // Legacy function for backwards compatibility
 export async function resolveUserNameToId(

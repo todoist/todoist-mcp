@@ -53,11 +53,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                 name: 'Updated Project Name',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 1 project:')
-            expect(textContent).toContain('Updated Project Name (id=existing-project-123)')
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -68,7 +63,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                             name: 'Updated Project Name',
                         }),
                     ]),
-                    totalCount: 1,
                     updatedProjectIds: ['existing-project-123'],
                     appliedOperations: {
                         updateCount: 1,
@@ -207,10 +201,7 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                 viewStyle: 'board',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 1 project:')
-            expect(textContent).toContain('Updated Favorite Project (id=project-123)')
+            expect(result.structuredContent.updatedProjectIds).toEqual(['project-123'])
         })
     })
 
@@ -333,14 +324,13 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
 
         it('should skip a project whose only field is an unrecognized color', async () => {
             // Parse through schema — unrecognized color normalizes to undefined
-            // getSkipReason returns 'no-valid-values', so the project is skipped
+            // and leaves nothing to change, so the project is skipped
             const parsed = z.object(updateProjects.parameters).parse({
                 projects: [{ id: 'project-color-3', color: 'hotpink' }],
             })
             const result = await updateProjects.execute(parsed, mockTodoistApi)
 
             expect(mockTodoistApi.updateProject).not.toHaveBeenCalled()
-            expect(result.textContent).toContain('skipped - no valid field values')
             expect(result.structuredContent.appliedOperations).toEqual({
                 updateCount: 0,
                 skippedCount: 1,
@@ -348,7 +338,7 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
             })
         })
 
-        it('should report no-valid-values and no-changes skips separately', async () => {
+        it('should count projects with no fields and with no valid values as skipped', async () => {
             const mockApiResponse = createMockProject({
                 id: 'project-color-4',
                 name: 'Named Project',
@@ -356,8 +346,8 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
             })
             mockTodoistApi.updateProject.mockResolvedValue(mockApiResponse)
 
-            // project-A: unrecognized color only → 'no-valid-values'
-            // project-B: no fields at all → 'no-fields'
+            // project-A: unrecognized color only → skipped
+            // project-B: no fields at all → skipped
             // project-C: valid update → actually updated
             const parsed = z.object(updateProjects.parameters).parse({
                 projects: [
@@ -369,8 +359,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
             const result = await updateProjects.execute(parsed, mockTodoistApi)
 
             expect(mockTodoistApi.updateProject).toHaveBeenCalledTimes(1)
-            expect(result.textContent).toContain('1 skipped - no changes')
-            expect(result.textContent).toContain('1 skipped - no valid field values')
             expect(result.structuredContent.appliedOperations).toEqual({
                 updateCount: 1,
                 skippedCount: 2,
@@ -417,13 +405,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                 name: 'Updated Third Project',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 3 projects:')
-            expect(textContent).toContain('Updated First Project (id=project-1)')
-            expect(textContent).toContain('Updated Second Project (id=project-2)')
-            expect(textContent).toContain('Updated Third Project (id=project-3)')
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -436,7 +417,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                         }),
                         expect.objectContaining({ id: 'project-3', name: 'Updated Third Project' }),
                     ]),
-                    totalCount: 3,
                     updatedProjectIds: ['project-1', 'project-2', 'project-3'],
                     appliedOperations: {
                         updateCount: 3,
@@ -470,11 +450,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
             expect(mockTodoistApi.updateProject).toHaveBeenCalledWith('project-1', {
                 name: 'Updated Project',
             })
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Updated 1 project (1 skipped - no changes):\n')
-            expect(textContent).toContain('Updated Project (id=project-1)')
 
             // Verify structured content reflects skipped count
             const structuredContent = result.structuredContent
@@ -654,7 +629,7 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
             // The successful update is preserved instead of being discarded by the failure.
             const { structuredContent } = result
             expect(structuredContent.projects).toHaveLength(1)
-            expect(structuredContent.totalCount).toBe(1)
+            expect(structuredContent.projects).toHaveLength(1)
             expect(structuredContent.updatedProjectIds).toEqual(['project-1'])
 
             // The failure is reported per-item, identified by the project id.
@@ -666,10 +641,6 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
                 skippedCount: 0,
                 failureCount: 1,
             })
-
-            expect(result.textContent).toContain('Updated 1 project')
-            expect(result.textContent).toContain('Failed (1)')
-            expect(result.textContent).toContain('address or drop these items')
         })
 
         it('returns structured failures when every project in the batch fails', async () => {
@@ -716,7 +687,7 @@ describe(`${UPDATE_PROJECTS} tool`, () => {
 
             const { structuredContent } = result
             expect(structuredContent.projects).toHaveLength(0)
-            expect(structuredContent.totalCount).toBe(0)
+            expect(structuredContent.projects).toHaveLength(0)
             expect(structuredContent.failures).toHaveLength(1)
             expect(structuredContent.failures[0]?.item).toBe('nonexistent')
             expect(structuredContent.appliedOperations).toEqual({

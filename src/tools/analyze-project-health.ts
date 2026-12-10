@@ -51,7 +51,6 @@ const analyzeProjectHealth = {
             : `Health analysis complete. Current status: ${health.status}.`
 
         return {
-            textContent: `# Analyze Project Health\n\n${message}`,
             structuredContent: {
                 projectId,
                 health: {

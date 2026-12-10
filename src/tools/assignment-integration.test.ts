@@ -144,7 +144,7 @@ describe('Assignment Integration Tests', () => {
                 }),
             )
 
-            expect(result.textContent).toContain('Added 1 task')
+            expect(result.structuredContent).toMatchObject({ successCount: 1, failures: [] })
         })
 
         it('should validate assignment before creating task', async () => {
@@ -245,7 +245,7 @@ describe('Assignment Integration Tests', () => {
                 expect.objectContaining({ assigneeId: 'user-123' }),
             )
 
-            expect(result.textContent).toContain('Updated 1 task')
+            expect(result.structuredContent.updatedTaskIds).toEqual(['task-123'])
         })
 
         it('should unassign task when responsibleUser is "unassign"', async () => {
@@ -366,13 +366,18 @@ describe('Assignment Integration Tests', () => {
                 assigneeId: 'user-123',
             })
 
-            expect(result.textContent).toContain('3 tasks were successfully assigned')
+            expect(outputSchema.parse(result.structuredContent)).toMatchObject({
+                operation: 'assign',
+                totalRequested: 3,
+                successful: 3,
+                failed: 0,
+                dryRun: false,
+            })
         })
 
         it.each([
             {
                 dryRun: false,
-                text: '2 tasks were successfully unassigned',
                 updates: [
                     ['task-1', { assigneeId: null }],
                     ['task-2', { assigneeId: null }],
@@ -380,36 +385,31 @@ describe('Assignment Integration Tests', () => {
             },
             {
                 dryRun: true,
-                text: '2 tasks would be successfully unassigned',
                 updates: [],
             },
-        ])(
-            'returns bulk unassignment results with dryRun=$dryRun',
-            async ({ dryRun, text, updates }) => {
-                const result = await manageAssignments.execute(
-                    {
-                        operation: 'unassign',
-                        taskIds: ['task-1', 'task-2'],
-                        dryRun,
-                    },
-                    mockTodoistApi,
-                )
-
-                expect(mockTodoistApi.updateTask.mock.calls).toEqual(updates)
-                expect(outputSchema.parse(result.structuredContent)).toMatchObject({
+        ])('returns bulk unassignment results with dryRun=$dryRun', async ({ dryRun, updates }) => {
+            const result = await manageAssignments.execute(
+                {
                     operation: 'unassign',
-                    results: [
-                        { taskId: 'task-1', success: true },
-                        { taskId: 'task-2', success: true },
-                    ],
-                    totalRequested: 2,
-                    successful: 2,
-                    failed: 0,
+                    taskIds: ['task-1', 'task-2'],
                     dryRun,
-                })
-                expect(result.textContent).toContain(text)
-            },
-        )
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.updateTask.mock.calls).toEqual(updates)
+            expect(outputSchema.parse(result.structuredContent)).toMatchObject({
+                operation: 'unassign',
+                results: [
+                    { taskId: 'task-1', success: true },
+                    { taskId: 'task-2', success: true },
+                ],
+                totalRequested: 2,
+                successful: 2,
+                failed: 0,
+                dryRun,
+            })
+        })
 
         it.each([
             {
@@ -486,8 +486,17 @@ describe('Assignment Integration Tests', () => {
             )
 
             expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
-            expect(result.textContent).toContain('Dry Run: Bulk assign operation')
-            expect(result.textContent).toContain('2 tasks would be successfully assigned')
+            expect(outputSchema.parse(result.structuredContent)).toEqual({
+                operation: 'assign',
+                results: [
+                    { taskId: 'task-1', success: true, newAssigneeId: 'user-123' },
+                    { taskId: 'task-2', success: true, newAssigneeId: 'user-123' },
+                ],
+                totalRequested: 2,
+                successful: 2,
+                failed: 0,
+                dryRun: true,
+            })
         })
 
         it('returns mixed assignment results that match the closed MCP output schema', async () => {
@@ -528,9 +537,6 @@ describe('Assignment Integration Tests', () => {
                 failed: 1,
                 dryRun: false,
             })
-            expect(result.textContent).toContain('2 tasks were successfully assigned')
-            expect(result.textContent).toContain('1 task failed')
-            expect(result.textContent).toContain('API Error')
         })
     })
 
@@ -543,10 +549,10 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('Project collaborators')
-            expect(result.textContent).toContain('John D. (john@example.com)')
-            expect(result.textContent).toContain('Jane S. (jane@example.com)')
-            expect(result.structuredContent.collaborators).toHaveLength(2)
+            expect(result.structuredContent.collaborators).toEqual([
+                { id: 'user-123', name: 'John Doe', email: 'john@example.com' },
+                { id: 'user-456', name: 'Jane Smith', email: 'jane@example.com' },
+            ])
         })
 
         it('should filter collaborators by search term', async () => {
@@ -558,7 +564,9 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('matching "John"')
+            expect(result.structuredContent.collaborators).toEqual([
+                expect.objectContaining({ email: 'john@example.com' }),
+            ])
         })
 
         it('should handle non-shared projects', async () => {
@@ -569,8 +577,7 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toContain('is not shared and has no collaborators')
-            expect(result.structuredContent.collaborators).toEqual([]) // Empty arrays are removed
+            expect(result.structuredContent.collaborators).toEqual([])
         })
 
         it('should handle project not found', async () => {
@@ -781,7 +788,7 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(createResult.textContent).toContain('Added 1 task')
+            expect(createResult.structuredContent).toMatchObject({ successCount: 1, failures: [] })
 
             // 2. Update assignment
             const updateResult = await updateTasks.execute(
@@ -789,7 +796,7 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(updateResult.textContent).toContain('Updated 1 task')
+            expect(updateResult.structuredContent.updatedTaskIds).toEqual(['task-123'])
 
             // 3. Unassign task
             const unassignResult = await updateTasks.execute(
@@ -804,7 +811,7 @@ describe('Assignment Integration Tests', () => {
                 mockTodoistApi,
             )
 
-            expect(unassignResult.textContent).toContain('Updated 1 task')
+            expect(unassignResult.structuredContent.updatedTaskIds).toEqual(['task-123'])
         })
     })
 })

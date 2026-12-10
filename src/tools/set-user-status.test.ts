@@ -115,8 +115,6 @@ describe(`${SET_USER_STATUS} tool`, () => {
                 pauseActivity: false,
             },
         })
-        expect(result.textContent).toContain('Status set: 🏝️ On holiday')
-        expect(result.textContent).toContain('Comms notifications paused')
     })
 
     it('clears the emoji, end and effects it is not given, rather than keeping them', async () => {
@@ -145,7 +143,6 @@ describe(`${SET_USER_STATUS} tool`, () => {
             hasStatus: true,
             status: { emoji: '🤒', pauseNotifications: false, pauseActivity: false },
         })
-        expect(result.textContent).toBe('Status set: 🤒\nUntil: no end')
     })
 
     it('accepts an emoji-only status held with its message left out', async () => {
@@ -240,7 +237,6 @@ describe(`${SET_USER_STATUS} tool`, () => {
 
         expect(sentStatus()).toBeNull()
         expect(result.structuredContent).toEqual({ hasStatus: false })
-        expect(result.textContent).toBe('Status cleared: none')
     })
 
     it('treats pause flags set to false as compatible with clear', async () => {

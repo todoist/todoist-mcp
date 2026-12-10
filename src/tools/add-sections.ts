@@ -1,4 +1,3 @@
-import type { Section } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { isInboxProjectId, resolveInboxProjectId } from '../tool-helpers.js'
@@ -9,7 +8,6 @@ import {
     SectionSchema as SectionOutputSchema,
     toSectionSummary,
 } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeCreateWithRetry, executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -41,7 +39,7 @@ const OutputSchema = {
     sections: z
         .array(SectionOutputSchema.extend({ projectId: z.string().optional() }))
         .describe('The created sections.'),
-    totalCount: z.number().optional().describe('The total number of sections created.'),
+    totalCount: z.number().optional(),
     failures: z
         .array(FailureSchema)
         .describe('Sections that could not be created, with the reason for each.'),
@@ -93,13 +91,12 @@ const addSections = {
 
         logBatchFailures(ToolNames.ADD_SECTIONS, sections.length, failures, { redactItems: true })
 
-        const textContent = generateTextContent({ sections: newSections, failures })
-
         return {
-            textContent,
             structuredContent: {
-                sections: newSections.map(toSectionSummary),
-                totalCount: newSections.length,
+                sections: newSections.map((section) => ({
+                    ...toSectionSummary(section),
+                    projectId: section.projectId,
+                })),
                 failures,
                 totalRequested: sections.length,
                 successCount: newSections.length,
@@ -108,25 +105,5 @@ const addSections = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    sections,
-    failures,
-}: {
-    sections: Section[]
-    failures: Array<{ item: string; error: string }>
-}) {
-    const count = sections.length
-    const sectionList = sections
-        .map((section) => `• ${section.name} (id=${section.id}, projectId=${section.projectId})`)
-        .join('\n')
-
-    const summary =
-        count > 0
-            ? `Added ${count} section${count === 1 ? '' : 's'}:\n${sectionList}`
-            : 'Added 0 sections'
-
-    return appendFailureSummary(summary, failures)
-}
 
 export { addSections }

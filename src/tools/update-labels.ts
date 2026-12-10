@@ -9,7 +9,6 @@ import {
     LabelSchema as LabelOutputSchema,
     NotesSchema,
 } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -38,7 +37,6 @@ const LabelUpdateSchema = z.discriminatedUnion('labelType', [
 ])
 
 type PersonalLabelUpdate = z.infer<typeof PersonalLabelUpdateSchema>
-type SkipReason = 'no-fields' | 'not-found'
 
 const ArgsSchema = {
     labels: z
@@ -94,7 +92,8 @@ const updateLabels = {
         type Result =
             | { kind: 'updated'; label: Label }
             | { kind: 'renamed'; name: string; newName: string }
-            | { kind: 'skipped'; reason: SkipReason }
+            | { kind: 'skipped'; reason: 'no-fields' }
+            | { kind: 'skipped'; reason: 'not-found'; name: string }
 
         // Each label is updated independently, so one rejection neither discards the
         // labels that were updated nor hides them behind one error.
@@ -112,7 +111,7 @@ const updateLabels = {
                 const ok = await executeWithRetry(() =>
                     client.renameSharedLabel({ name: label.name, newName: label.newName }),
                 )
-                if (!ok) return { kind: 'skipped', reason: 'not-found' }
+                if (!ok) return { kind: 'skipped', reason: 'not-found', name: label.name }
                 return { kind: 'renamed', name: label.name, newName: label.newName }
             }),
         )
@@ -137,25 +136,15 @@ const updateLabels = {
             .map(({ name, newName }) => ({ name, newName }))
 
         const skippedCount = results.filter((r) => r.kind === 'skipped').length
-        const skippedNoFields = results.filter(
-            (r) => r.kind === 'skipped' && r.reason === 'no-fields',
-        ).length
-        const skippedNotFound = results.filter(
-            (r) => r.kind === 'skipped' && r.reason === 'not-found',
-        ).length
-
-        const textContent = appendFailureSummary(
-            generateTextContent({
-                updatedLabels,
-                renamedSharedLabels,
-                skippedNoFields,
-                skippedNotFound,
-            }),
-            failures,
+        // Todoist reports a shared label it cannot find as a plain false, not an error, so it
+        // is not in `failures`. Name each one, or the rename looks like it went through.
+        const notes = results.flatMap((r) =>
+            r.kind === 'skipped' && r.reason === 'not-found'
+                ? [`"${r.name}" skipped - shared label not found`]
+                : [],
         )
 
         return {
-            textContent,
             structuredContent: {
                 updatedLabels,
                 renamedSharedLabels,
@@ -167,53 +156,17 @@ const updateLabels = {
                     skippedCount,
                     failureCount: failures.length,
                 },
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
-function generateTextContent({
-    updatedLabels,
-    renamedSharedLabels,
-    skippedNoFields,
-    skippedNotFound,
-}: {
-    updatedLabels: Array<{ id: string; name: string }>
-    renamedSharedLabels: Array<{ name: string; newName: string }>
-    skippedNoFields: number
-    skippedNotFound: number
-}) {
-    const updateCount = updatedLabels.length
-    const renameCount = renamedSharedLabels.length
-    const total = updateCount + renameCount
-
-    const lines: string[] = []
-    lines.push(
-        `Updated ${total} label${total === 1 ? '' : 's'} (${updateCount} personal, ${renameCount} shared)`,
-    )
-
-    const skipParts: string[] = []
-    if (skippedNoFields > 0) skipParts.push(`${skippedNoFields} skipped - no changes`)
-    if (skippedNotFound > 0) skipParts.push(`${skippedNotFound} skipped - shared label not found`)
-    if (skipParts.length > 0) lines[0] += ` (${skipParts.join(', ')})`
-
-    if (updateCount > 0) {
-        lines.push('Personal:')
-        for (const l of updatedLabels) lines.push(`• ${l.name} (id=${l.id})`)
-    }
-    if (renameCount > 0) {
-        lines.push('Shared:')
-        for (const r of renamedSharedLabels) lines.push(`• ${r.name} → ${r.newName}`)
-    }
-
-    return lines.join('\n')
-}
-
 function getPersonalSkipReason({
     id: _id,
     labelType: _labelType,
     ...otherUpdateArgs
-}: PersonalLabelUpdate): SkipReason | null {
+}: PersonalLabelUpdate): 'no-fields' | null {
     const values = Object.values(otherUpdateArgs)
     if (values.every((v) => v === undefined)) return 'no-fields'
     return null

@@ -1,4 +1,3 @@
-import type { Folder } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
@@ -8,7 +7,6 @@ import {
     FolderSchema as FolderOutputSchema,
     toFolderSummary,
 } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeCreateWithRetry, executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { workspaceResolver } from '../utils/workspace-resolver.js'
@@ -38,8 +36,6 @@ const OutputSchema = {
     successCount: z.number(),
     failureCount: z.number(),
 }
-
-type Failure = { item: string; error: string }
 
 const addFolders = {
     name: ToolNames.ADD_FOLDERS,
@@ -81,7 +77,6 @@ const addFolders = {
         logBatchFailures(ToolNames.ADD_FOLDERS, folders.length, failures, { redactItems: true })
 
         return {
-            textContent: generateTextContent(created, failures),
             structuredContent: {
                 folders: created.map(toFolderSummary),
                 failures,
@@ -91,17 +86,5 @@ const addFolders = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent(folders: Folder[], failures: Failure[]): string {
-    const count = folders.length
-    const lines = folders.map(
-        (folder) => `• ${folder.name} (id=${folder.id}, workspaceId=${folder.workspaceId})`,
-    )
-    const summary =
-        count > 0
-            ? `Added ${count} folder${count === 1 ? '' : 's'}:\n${lines.join('\n')}`
-            : 'Added 0 folders'
-    return appendFailureSummary(summary, failures)
-}
 
 export { addFolders }

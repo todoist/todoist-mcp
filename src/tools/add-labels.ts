@@ -1,11 +1,9 @@
-import type { Label } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
 import { FailureSchema, LabelSchema as LabelOutputSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeCreateWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -31,7 +29,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The created labels.'),
-    totalCount: z.number().optional().describe('The total number of labels created.'),
+    totalCount: z.number().optional(),
     failures: z
         .array(FailureSchema)
         .describe('Labels that could not be created, with the reason for each.'),
@@ -64,13 +62,9 @@ const addLabels = {
 
         logBatchFailures(ToolNames.ADD_LABELS, labels.length, failures, { redactItems: true })
 
-        const textContent = generateTextContent({ labels: newLabels, failures })
-
         return {
-            textContent,
             structuredContent: {
                 labels: newLabels.map((l) => LabelOutputSchema.parse(l)),
-                totalCount: newLabels.length,
                 failures,
                 totalRequested: labels.length,
                 successCount: newLabels.length,
@@ -79,21 +73,5 @@ const addLabels = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    labels,
-    failures,
-}: {
-    labels: Label[]
-    failures: Array<{ item: string; error: string }>
-}) {
-    const count = labels.length
-    const labelList = labels.map((l) => `• ${l.name} (id=${l.id})`).join('\n')
-    const summary =
-        count > 0
-            ? `Added ${count} label${count === 1 ? '' : 's'}:\n${labelList}`
-            : 'Added 0 labels'
-    return appendFailureSummary(summary, failures)
-}
 
 export { addLabels }

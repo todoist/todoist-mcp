@@ -1,4 +1,4 @@
-import { removeNullFields } from '@todoist/mcp-core'
+import { getToolOutput, removeNullFields } from '@todoist/mcp-core'
 import type { PersonalProject, Section, Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
@@ -13,6 +13,7 @@ import {
     mockUnjoinedWorkspaceProject,
     TEST_ERRORS,
     TEST_IDS,
+    LISTED_DESCRIPTION_NOTE,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { userResolver } from '../utils/user-resolver.js'
@@ -79,9 +80,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
 
             expect(mockTodoistApi.getProjects).toHaveBeenCalledWith({})
             expect(mockTodoistApi.getSections).toHaveBeenCalledTimes(2) // Once for each project
-
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
 
             // Test structured content sanity checks
             const structuredContent = result.structuredContent as AccountOverviewStructured
@@ -166,9 +164,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
 
             const result = await getOverview.execute({}, mockTodoistApi)
 
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
-
             // Test structured content sanity checks
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual({
@@ -244,10 +239,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 nextCursor: null,
             })
             mockTodoistApi.getUser.mockResolvedValue(createMockUser({ id: TEST_IDS.USER_ID }))
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [{ id: TEST_IDS.USER_ID, name: 'Ada Lovelace', email: 'ada@example.com' }],
-                nextCursor: null,
-            })
 
             const result = await getOverview.execute(
                 { projectId: TEST_IDS.PROJECT_TEST },
@@ -255,7 +246,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
             )
 
             expect(mockTodoistApi.getProject).toHaveBeenCalledWith(TEST_IDS.PROJECT_TEST)
-            expect(result.textContent).toContain('; assignee=Ada L.; content=Task without section')
             expect(mockTodoistApi.getSections).toHaveBeenCalledWith({
                 projectId: TEST_IDS.PROJECT_TEST,
             })
@@ -264,9 +254,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 limit: 50,
                 cursor: undefined,
             })
-
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
 
             // Test structured content sanity checks
             const structuredContent = result.structuredContent
@@ -287,7 +274,21 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 }),
             )
             expect(structuredContent.sections).toHaveLength(2)
-            expect(structuredContent.tasks).toHaveLength(3)
+            expect(structuredContent.tasks).not.toEqual(
+                expect.arrayContaining([expect.objectContaining({ children: expect.anything() })]),
+            )
+            expect(structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: TEST_IDS.TASK_1,
+                    responsibleUid: TEST_IDS.USER_ID,
+                }),
+                expect.objectContaining({ id: TEST_IDS.TASK_2, sectionId: TEST_IDS.SECTION_1 }),
+                expect.objectContaining({
+                    id: TEST_IDS.TASK_3,
+                    sectionId: TEST_IDS.SECTION_1,
+                    parentId: TEST_IDS.TASK_2,
+                }),
+            ])
         })
 
         it('should resolve inbox to the inbox project ID', async () => {
@@ -328,9 +329,6 @@ describe(`${GET_OVERVIEW} tool`, () => {
                 mockTodoistApi,
             )
 
-            // Test text content with snapshot
-            expect(result.textContent).toMatchSnapshot()
-
             // Test structured content sanity checks
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual({
@@ -347,6 +345,34 @@ describe(`${GET_OVERVIEW} tool`, () => {
                     tasksWithoutSection: 0,
                 }),
             })
+        })
+
+        it('should replace long task descriptions with previews, and say so once', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project-id' }))
+            mockTodoistApi.getSections.mockResolvedValue({ results: [], nextCursor: null })
+            mockTodoistApi.getTasks.mockResolvedValue({
+                results: [
+                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(201) }),
+                    createMockTask({ id: '2', description: 'Short note' }),
+                ],
+                nextCursor: null,
+            })
+
+            const result = await getOverview.execute({ projectId: 'project-id' }, mockTodoistApi)
+
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({ id: '1', descriptionPreview: `${'a'.repeat(199)}…` }),
+                expect.objectContaining({ id: '2', description: 'Short note' }),
+            ])
+            expect((result.structuredContent.tasks as object[])[0]).not.toHaveProperty(
+                'description',
+            )
+            expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
+            // The server sends only the fields the output schema declares.
+            expect(
+                getToolOutput(result, { outputSchema: z.object(getOverview.outputSchema) })
+                    .structuredContent,
+            ).toEqual(result.structuredContent)
         })
     })
 

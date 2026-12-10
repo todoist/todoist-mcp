@@ -80,7 +80,7 @@ const fetch = {
             if (mappedTask.dueDate) {
                 textParts.push(`\nDue: ${mappedTask.dueDate}`)
             }
-            if (mappedTask.labels.length > 0) {
+            if (mappedTask.labels) {
                 textParts.push(`\nLabels: ${mappedTask.labels.join(', ')}`)
             }
 
@@ -135,10 +135,7 @@ const fetch = {
             }
         }
 
-        return {
-            textContent: JSON.stringify(result),
-            structuredContent: result,
-        }
+        return { structuredContent: result }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

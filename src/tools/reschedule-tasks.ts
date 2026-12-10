@@ -13,7 +13,6 @@ import {
     NotesSchema,
     TaskSchema as TaskOutputSchema,
 } from '../utils/output-schemas.js'
-import { appendFailureSummary, summarizeTaskOperation } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -43,7 +42,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The rescheduled tasks.'),
-    totalCount: z.number().optional().describe('The total number of tasks rescheduled.'),
+    totalCount: z.number().optional(),
     rescheduledTaskIds: z.array(z.string()).describe('The IDs of the rescheduled tasks.'),
     failures: z.array(FailureSchema).describe('Tasks that could not be rescheduled, with reasons.'),
     notes: NotesSchema,
@@ -136,19 +135,16 @@ const rescheduleTasks = {
             }
         }
 
-        const summary = readBackError
-            ? `Rescheduled ${rescheduledIds.length} task${rescheduledIds.length === 1 ? '' : 's'}: ${rescheduledIds.join(', ')}\nCould not read back ${unreadIds.join(', ')}: ${readBackError}`
-            : summarizeTaskOperation('Rescheduled', mappedTasks, {
-                  showDetails: mappedTasks.length <= 5,
-              })
+        const notes = readBackError
+            ? [`Could not read back ${unreadIds.join(', ')}: ${readBackError}`]
+            : []
 
         return {
-            textContent: appendFailureSummary(summary, failures),
             structuredContent: {
                 tasks: mappedTasks,
-                totalCount: rescheduledIds.length,
                 rescheduledTaskIds: rescheduledIds,
                 failures,
+                notes: notes.length > 0 ? notes : undefined,
             },
         }
     },

@@ -1,5 +1,4 @@
 import {
-    type TodoistApi,
     WORKSPACE_PLANS,
     WORKSPACE_ROLES,
     type WorkspacePlan,
@@ -53,63 +52,6 @@ type WorkspacesStructured = Record<string, unknown> & {
     count: number
 }
 
-async function generateWorkspacesList(
-    client: TodoistApi,
-): Promise<{ textContent: string; structuredContent: WorkspacesStructured }> {
-    const workspaces = await client.getWorkspaces()
-
-    const workspaceOutputs: WorkspaceOutput[] = workspaces.map((workspace) => ({
-        id: workspace.id,
-        name: workspace.name,
-        plan: workspace.plan,
-        role: workspace.role,
-        isLinkSharingEnabled: workspace.isLinkSharingEnabled,
-        isGuestAllowed: workspace.isGuestAllowed,
-        createdAt: workspace.createdAt?.toISOString(),
-        creatorId: workspace.creatorId,
-    }))
-
-    // Generate markdown text content
-    const lines: string[] = ['# Workspaces', '']
-
-    if (workspaceOutputs.length === 0) {
-        lines.push('No workspaces found.')
-    } else {
-        lines.push(
-            `Found ${workspaceOutputs.length} workspace${workspaceOutputs.length === 1 ? '' : 's'}:`,
-            '',
-        )
-
-        for (const workspace of workspaceOutputs) {
-            lines.push(`## ${workspace.name}`)
-            lines.push(`- **ID:** ${workspace.id}`)
-            lines.push(`- **Plan:** ${workspace.plan}`)
-            if (workspace.role) {
-                lines.push(`- **Your Role:** ${workspace.role}`)
-            }
-            lines.push(
-                `- **Link Sharing:** ${workspace.isLinkSharingEnabled ? 'Enabled' : 'Disabled'}`,
-            )
-            lines.push(`- **Guests Allowed:** ${workspace.isGuestAllowed ? 'Yes' : 'No'}`)
-            if (workspace.createdAt) {
-                lines.push(`- **Created:** ${workspace.createdAt}`)
-            }
-            lines.push(`- **Creator ID:** ${workspace.creatorId}`)
-            lines.push('')
-        }
-    }
-
-    const textContent = lines.join('\n')
-
-    const structuredContent: WorkspacesStructured = {
-        type: 'workspaces',
-        workspaces: workspaceOutputs,
-        count: workspaceOutputs.length,
-    }
-
-    return { textContent, structuredContent }
-}
-
 const listWorkspaces = {
     name: ToolNames.LIST_WORKSPACES,
     description:
@@ -118,12 +60,26 @@ const listWorkspaces = {
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
     async execute(_args, client) {
-        const result = await generateWorkspacesList(client)
+        const workspaces = await client.getWorkspaces()
 
-        return {
-            textContent: result.textContent,
-            structuredContent: result.structuredContent,
+        const workspaceOutputs: WorkspaceOutput[] = workspaces.map((workspace) => ({
+            id: workspace.id,
+            name: workspace.name,
+            plan: workspace.plan,
+            role: workspace.role,
+            isLinkSharingEnabled: workspace.isLinkSharingEnabled,
+            isGuestAllowed: workspace.isGuestAllowed,
+            createdAt: workspace.createdAt?.toISOString(),
+            creatorId: workspace.creatorId,
+        }))
+
+        const structuredContent: WorkspacesStructured = {
+            type: 'workspaces',
+            workspaces: workspaceOutputs,
+            count: workspaceOutputs.length,
         }
+
+        return { structuredContent }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

@@ -70,7 +70,7 @@ describe(`${SEARCH} tool`, () => {
             })
 
             // Parse the JSON response
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse).toHaveProperty('results')
             expect(jsonResponse.results).toHaveLength(3) // 2 tasks + 1 project matching "important"
 
@@ -149,9 +149,9 @@ describe(`${SEARCH} tool`, () => {
 
             const result = await search.execute({ query: 'unique' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.results).toHaveLength(1)
-            expect(jsonResponse.results[0].id).toBe(`task:${TEST_IDS.TASK_1}`)
+            expect(jsonResponse.results[0]?.id).toBe(`task:${TEST_IDS.TASK_1}`)
         })
 
         it('should return only matching projects when no tasks match', async () => {
@@ -167,7 +167,7 @@ describe(`${SEARCH} tool`, () => {
 
             const result = await search.execute({ query: 'special' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.results).toHaveLength(1)
             expect(jsonResponse.results[0]).toEqual({
                 id: `project:${TEST_IDS.PROJECT_WORK}`,
@@ -182,7 +182,7 @@ describe(`${SEARCH} tool`, () => {
 
             const result = await search.execute({ query: 'nonexistent' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.results).toHaveLength(0)
         })
 
@@ -199,9 +199,9 @@ describe(`${SEARCH} tool`, () => {
 
             const result = await search.execute({ query: 'IMPORTANT' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.results).toHaveLength(1)
-            expect(jsonResponse.results[0].title).toBe('Important Work')
+            expect(jsonResponse.results[0]?.title).toBe('Important Work')
         })
 
         it('should handle partial matches in project names', async () => {
@@ -215,10 +215,10 @@ describe(`${SEARCH} tool`, () => {
 
             const result = await search.execute({ query: 'develop' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             expect(jsonResponse.results).toHaveLength(2)
-            expect(jsonResponse.results[0].title).toBe('Development Tasks')
-            expect(jsonResponse.results[1].title).toBe('Developer Resources')
+            expect(jsonResponse.results[0]?.title).toBe('Development Tasks')
+            expect(jsonResponse.results[1]?.title).toBe('Developer Resources')
         })
     })
 
@@ -243,14 +243,6 @@ describe(`${SEARCH} tool`, () => {
     })
 
     describe('OpenAI MCP spec compliance', () => {
-        it('should return valid JSON string in text field', async () => {
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
-            mockTodoistApi.searchProjects.mockResolvedValue(createMockApiResponse([]))
-
-            const result = await search.execute({ query: 'test' }, mockTodoistApi)
-            expect(() => JSON.parse(result.textContent ?? '{}')).not.toThrow()
-        })
-
         it('should include required fields (id, title, url) in each result', async () => {
             const mockTasks = [createMappedTask({ id: TEST_IDS.TASK_1, content: 'Test' })]
             const mockProjects = [createMockProject({ id: TEST_IDS.PROJECT_WORK, name: 'Test' })]
@@ -260,7 +252,7 @@ describe(`${SEARCH} tool`, () => {
 
             const result = await search.execute({ query: 'test' }, mockTodoistApi)
 
-            const jsonResponse = JSON.parse(result.textContent ?? '{}')
+            const jsonResponse = result.structuredContent
             for (const item of jsonResponse.results) {
                 expect(item).toHaveProperty('id')
                 expect(item).toHaveProperty('title')

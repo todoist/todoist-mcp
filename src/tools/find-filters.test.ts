@@ -56,7 +56,7 @@ describe(`${FIND_FILTERS} tool`, () => {
                 syncToken: '*',
             })
 
-            expect(result.structuredContent.totalCount).toBe(3)
+            expect(result.structuredContent.filters).toHaveLength(3)
             // Should be sorted by itemOrder
             expect(result.structuredContent.filters[0]?.id).toBe('f-1')
             expect(result.structuredContent.filters[1]?.id).toBe('f-2')
@@ -72,7 +72,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.filters).toHaveLength(1)
             expect(result.structuredContent.filters[0]?.id).toBe('f-1')
         })
 
@@ -81,9 +81,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(0)
             expect(result.structuredContent.filters).toHaveLength(0)
-            expect(result.textContent).toContain('0 found')
         })
 
         it('should handle missing filters in sync response', async () => {
@@ -91,10 +89,10 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(0)
+            expect(result.structuredContent.filters).toHaveLength(0)
         })
 
-        it('should include favorite indicator in text output', async () => {
+        it('should report which filters are favorites', async () => {
             const mockFilters: Filter[] = [
                 createMockFilter({ id: 'f-1', name: 'Favorite', isFavorite: true, itemOrder: 1 }),
                 createMockFilter({ id: 'f-2', name: 'Regular', isFavorite: false, itemOrder: 2 }),
@@ -103,8 +101,15 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.textContent).toContain('Favorite ★')
-            expect(result.textContent).not.toContain('Regular ★')
+            expect(
+                result.structuredContent.filters.map(({ name, isFavorite }) => ({
+                    name,
+                    isFavorite,
+                })),
+            ).toEqual([
+                { name: 'Favorite', isFavorite: true },
+                { name: 'Regular', isFavorite: false },
+            ])
         })
     })
 
@@ -124,7 +129,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({ search: 'TASKS' }, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(2)
+            expect(result.structuredContent.filters).toHaveLength(2)
             expect(result.structuredContent.filters.map((f) => f.id)).toEqual(['f-1', 'f-2'])
         })
 
@@ -134,11 +139,10 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({ search: 'nonexistent' }, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(0)
-            expect(result.textContent).toContain('0 found')
+            expect(result.structuredContent.filters).toHaveLength(0)
         })
 
-        it('should show filter query in text output', async () => {
+        it('should return the filter query', async () => {
             const mockFilters: Filter[] = [
                 createMockFilter({
                     id: 'f-1',
@@ -151,7 +155,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.textContent).toContain('today & p1')
+            expect(result.structuredContent.filters[0]?.query).toBe('today & p1')
         })
     })
 
@@ -191,7 +195,7 @@ describe(`${FIND_FILTERS} tool`, () => {
 
             const result = await findFilters.execute({}, mockTodoistApi)
 
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.filters).toHaveLength(1)
             expect(result.structuredContent.filters[0]?.color).toBeUndefined()
         })
     })

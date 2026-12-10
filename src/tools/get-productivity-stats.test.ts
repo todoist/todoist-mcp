@@ -125,45 +125,40 @@ describe(`${GET_PRODUCTIVITY_STATS} tool`, () => {
         expect(sc?.projectColors).toEqual({ proj1: 'berry_red', proj2: 'blue' })
     })
 
-    it('should include key stats in text content', async () => {
+    it('should return the daily completion totals', async () => {
         const mockStats = createMockStats()
         mockTodoistApi.getProductivityStats.mockResolvedValue(mockStats)
 
         const result = await getProductivityStats.execute({}, mockTodoistApi)
 
-        const text = result.textContent
-        expect(text).toContain('5,230')
-        expect(text).toContain('86,394')
-        expect(text).toContain('up')
-        expect(text).toContain('10 tasks/day')
-        expect(text).toContain('50 tasks/week')
-        expect(text).toContain('14 days')
-        expect(text).toContain('6 weeks')
-        expect(text).toContain('30 days')
-        expect(text).toContain('12 weeks')
+        expect(
+            result.structuredContent.daysItems.map(({ date, totalCompleted }) => ({
+                date,
+                totalCompleted,
+            })),
+        ).toEqual([
+            { date: '2026-03-17', totalCompleted: 12 },
+            { date: '2026-03-16', totalCompleted: 8 },
+            { date: '2026-03-15', totalCompleted: 5 },
+        ])
     })
 
-    it('should include daily completion breakdown in text content', async () => {
+    it('should return the weekly completion totals', async () => {
         const mockStats = createMockStats()
         mockTodoistApi.getProductivityStats.mockResolvedValue(mockStats)
 
         const result = await getProductivityStats.execute({}, mockTodoistApi)
 
-        const text = result.textContent
-        expect(text).toContain('2026-03-17: 12 tasks')
-        expect(text).toContain('2026-03-16: 8 tasks')
-        expect(text).toContain('2026-03-15: 5 tasks')
-    })
-
-    it('should include weekly completion breakdown in text content', async () => {
-        const mockStats = createMockStats()
-        mockTodoistApi.getProductivityStats.mockResolvedValue(mockStats)
-
-        const result = await getProductivityStats.execute({}, mockTodoistApi)
-
-        const text = result.textContent
-        expect(text).toContain('2026-03-11 to 2026-03-17: 45 tasks')
-        expect(text).toContain('2026-03-04 to 2026-03-10: 38 tasks')
+        expect(
+            result.structuredContent.weekItems.map(({ from, to, totalCompleted }) => ({
+                from,
+                to,
+                totalCompleted,
+            })),
+        ).toEqual([
+            { from: '2026-03-11', to: '2026-03-17', totalCompleted: 45 },
+            { from: '2026-03-04', to: '2026-03-10', totalCompleted: 38 },
+        ])
     })
 
     it('should handle empty days and weeks gracefully', async () => {
@@ -172,9 +167,6 @@ describe(`${GET_PRODUCTIVITY_STATS} tool`, () => {
 
         const result = await getProductivityStats.execute({}, mockTodoistApi)
 
-        const text = result.textContent
-        expect(text).not.toContain('Recent Daily Completions')
-        expect(text).not.toContain('Recent Weekly Completions')
         expect(result.structuredContent?.daysItems).toHaveLength(0)
         expect(result.structuredContent?.weekItems).toHaveLength(0)
     })

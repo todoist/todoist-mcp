@@ -54,9 +54,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
             content: 'Updated content here',
         })
 
-        // Verify result is a concise summary
-        expect(result.textContent).toMatchSnapshot()
-
         // Verify structured content
         const structuredContent = result.structuredContent
         expect(structuredContent).toEqual(
@@ -68,7 +65,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                         taskId: 'task456',
                     }),
                 ],
-                totalCount: 1,
                 updatedCommentIds: ['98765'],
                 failures: [],
                 appliedOperations: {
@@ -101,9 +97,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
             mockTodoistApi,
         )
 
-        // Verify result is a concise summary
-        expect(result.textContent).toMatchSnapshot()
-
         // Verify structured content
         const structuredContent = result.structuredContent
         expect(structuredContent).toEqual(
@@ -116,7 +109,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                         projectId: 'project789',
                     }),
                 ],
-                totalCount: 1,
                 updatedCommentIds: ['98767'],
                 failures: [],
                 appliedOperations: {
@@ -165,9 +157,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                 content: 'Updated project comment',
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -183,7 +172,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             projectId: 'project456',
                         }),
                     ],
-                    totalCount: 2,
                     updatedCommentIds: ['11111', '22222'],
                     failures: [],
                     appliedOperations: {
@@ -223,9 +211,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
 
             expect(mockTodoistApi.updateComment).toHaveBeenCalledTimes(2)
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -241,7 +226,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             taskId: 'task222',
                         }),
                     ]),
-                    totalCount: 2,
                     updatedCommentIds: ['33333', '44444'],
                     failures: [],
                     appliedOperations: {
@@ -287,9 +271,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                 content: 'Updated second comment on same task',
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -305,7 +286,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             taskId: 'task999',
                         }),
                     ]),
-                    totalCount: 2,
                     updatedCommentIds: ['55555', '66666'],
                     failures: [],
                     appliedOperations: {
@@ -347,9 +327,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
 
             expect(mockTodoistApi.updateComment).toHaveBeenCalledTimes(2)
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -365,7 +342,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                             projectId: 'project888',
                         }),
                     ]),
-                    totalCount: 2,
                     updatedCommentIds: ['77777', '88888'],
                     failures: [],
                     appliedOperations: {
@@ -401,8 +377,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
                 updateCount: 1,
                 failureCount: 1,
             })
-            expect(result.textContent).toContain('Updated 1 task comment')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('returns structured failures when every comment in the batch fails', async () => {
@@ -417,7 +391,6 @@ describe(`${UPDATE_COMMENTS} tool`, () => {
 
             expect(result.structuredContent.comments).toEqual([])
             expect(result.structuredContent.failures).toHaveLength(1)
-            expect(result.textContent).toContain('No comments updated')
         })
 
         it('retries a transient 5xx failure on a per-comment call', async () => {

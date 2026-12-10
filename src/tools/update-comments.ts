@@ -4,7 +4,6 @@ import { mapComment } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import { CommentSchema as CommentOutputSchema, FailureSchema } from '../utils/output-schemas.js'
-import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -23,7 +22,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     comments: z.array(CommentOutputSchema).describe('The updated comments.'),
-    totalCount: z.number().optional().describe('The total number of comments updated.'),
+    totalCount: z.number().optional(),
     updatedCommentIds: z.array(z.string()).describe('The IDs of the updated comments.'),
     failures: z
         .array(FailureSchema)
@@ -60,16 +59,9 @@ const updateComments = {
 
         logBatchFailures(ToolNames.UPDATE_COMMENTS, comments.length, failures)
 
-        const textContent = appendFailureSummary(
-            generateTextContent({ comments: mappedComments }),
-            failures,
-        )
-
         return {
-            textContent,
             structuredContent: {
                 comments: mappedComments,
-                totalCount: mappedComments.length,
                 updatedCommentIds: mappedComments.map((comment) => comment.id),
                 failures,
                 appliedOperations: {
@@ -80,24 +72,5 @@ const updateComments = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({ comments }: { comments: ReturnType<typeof mapComment>[] }): string {
-    // Group comments by entity type and count
-    const taskComments = comments.filter((c) => c.taskId).length
-    const projectComments = comments.filter((c) => c.projectId).length
-
-    const parts: string[] = []
-    if (taskComments > 0) {
-        const commentsLabel = taskComments > 1 ? 'comments' : 'comment'
-        parts.push(`${taskComments} task ${commentsLabel}`)
-    }
-    if (projectComments > 0) {
-        const commentsLabel = projectComments > 1 ? 'comments' : 'comment'
-        parts.push(`${projectComments} project ${commentsLabel}`)
-    }
-    const summary = parts.length > 0 ? `Updated ${parts.join(' and ')}` : 'No comments updated'
-
-    return summary
-}
 
 export { updateComments }

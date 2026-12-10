@@ -15,7 +15,6 @@ import {
     mockUnjoinedWorkspaceProject,
     TEST_IDS,
     type TaskCreateArgs,
-    TODAY,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { userResolver } from '../utils/user-resolver.js'
@@ -102,15 +101,11 @@ describe(`${ADD_TASKS} tool`, () => {
             // Verify API was called correctly for each task
             expect(createTask).toHaveBeenCalledTimes(2)
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent.tasks).toHaveLength(2)
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 2,
                     totalRequested: 2,
                     successCount: 2,
                     failureCount: 0,
@@ -163,14 +158,10 @@ describe(`${ADD_TASKS} tool`, () => {
                 autoReminder: true,
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 1,
                     successCount: 1,
                     failureCount: 0,
                     failures: [],
@@ -218,15 +209,11 @@ describe(`${ADD_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent.tasks).toHaveLength(2)
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 2,
                     successCount: 2,
                     failureCount: 0,
                     tasks: expect.arrayContaining([
@@ -343,15 +330,11 @@ describe(`${ADD_TASKS} tool`, () => {
                 autoReminder: true,
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content includes deadline
             const structuredContent = result.structuredContent
             expect(structuredContent.tasks).toHaveLength(1)
             expect(structuredContent).toEqual(
                 expect.objectContaining({
-                    totalCount: 1,
                     successCount: 1,
                     failureCount: 0,
                     tasks: expect.arrayContaining([
@@ -586,9 +569,6 @@ describe(`${ADD_TASKS} tool`, () => {
                     error: 'API Error: Second task failed (HTTP 400, code 0)',
                 }),
             )
-
-            // Text content should reflect partial success
-            expect(result.textContent).toContain('1/2 successful')
         })
 
         it('returns structured failures when every task in the batch fails', async () => {
@@ -613,7 +593,6 @@ describe(`${ADD_TASKS} tool`, () => {
                 { item: 'First task', error: 'API Error: First task failed (HTTP 400, code 0)' },
                 { item: 'Second task', error: 'API Error: Second task failed (HTTP 400, code 0)' },
             ])
-            expect(result.textContent).toContain('0/2 successful')
         })
 
         it.each([502, 503, 504])(
@@ -799,7 +778,6 @@ describe(`${ADD_TASKS} tool`, () => {
                     error: 'Premium only feature (HTTP 403, code 0, tag PREMIUM_ONLY). Same cause and fix as the first PREMIUM_ONLY failure in this list.',
                 },
             ])
-            expect(result.textContent).toContain('retry without `deadlineDate`')
         })
 
         it('returns dueString retry guidance for a partial invalid-date failure', async () => {
@@ -828,7 +806,6 @@ describe(`${ADD_TASKS} tool`, () => {
             expect(result.structuredContent.failures).toEqual([
                 { item: 'Lavendel abschneiden', error: expectedRecovery },
             ])
-            expect(result.textContent).toContain(expectedRecovery)
         })
 
         it('returns dueString retry guidance for the error Sync gives an unparseable due string', async () => {
@@ -884,69 +861,6 @@ describe(`${ADD_TASKS} tool`, () => {
         })
     })
 
-    describe('next steps logic', () => {
-        it('should suggest find-tasks-by-date for today when hasToday is true', async () => {
-            // Clear any leftover mocks from previous tests
-            createTask.mockClear()
-
-            const mockApiResponse: Task = createMockTask({
-                id: '8485093755',
-                content: 'Task due today',
-                url: 'https://todoist.com/showTask?id=8485093755',
-                addedAt: new Date('2025-08-13T22:09:56.123456Z'),
-                due: {
-                    date: TODAY,
-                    isRecurring: false,
-                    lang: 'en',
-                    string: 'today',
-                    timezone: null,
-                },
-            })
-
-            createTask.mockResolvedValue(mockApiResponse)
-
-            const result = await addTasks.execute(
-                {
-                    tasks: [
-                        {
-                            content: 'Task due today',
-                            dueString: 'today',
-                            projectId: '6cfCcrrCFg2xP94Q',
-                        },
-                    ],
-                },
-                mockTodoistApi,
-            )
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-        })
-
-        it('should suggest overview tool when no hasToday context', async () => {
-            // Clear any leftover mocks from previous tests
-            createTask.mockClear()
-
-            const mockApiResponse: Task = createMockTask({
-                id: '8485093756',
-                content: 'Regular task',
-                url: 'https://todoist.com/showTask?id=8485093756',
-                addedAt: new Date('2025-08-13T22:09:56.123456Z'),
-            })
-
-            createTask.mockResolvedValue(mockApiResponse)
-
-            const result = await addTasks.execute(
-                {
-                    tasks: [{ content: 'Regular task', projectId: '6cfCcrrCFg2xP94Q' }],
-                },
-                mockTodoistApi,
-            )
-
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-        })
-    })
-
     describe('tasks without project context', () => {
         it('should allow creating tasks with only content (goes to Inbox)', async () => {
             const mockApiResponse: Task = createMockTask({
@@ -978,9 +892,9 @@ describe(`${ADD_TASKS} tool`, () => {
                 autoReminder: true,
             })
 
-            const textContent = result.textContent
-            expect(textContent).toContain('Added 1 task')
-            expect(textContent).toContain('Simple inbox task')
+            expect(result.structuredContent.tasks).toEqual([
+                expect.objectContaining({ id: '8485093758', content: 'Simple inbox task' }),
+            ])
         })
 
         it('should prevent assignment without project context', async () => {
@@ -1169,7 +1083,7 @@ describe(`${ADD_TASKS} tool`, () => {
 
             // Verify result contains the task
             const structuredContent = result.structuredContent
-            expect(structuredContent.totalCount).toBe(1)
+            expect(structuredContent.tasks).toHaveLength(1)
             expect(structuredContent.tasks).toEqual(
                 expect.arrayContaining([expect.objectContaining({ id: '8485093760' })]),
             )
@@ -1423,7 +1337,7 @@ describe(`${ADD_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getProject).toHaveBeenCalledWith('6cfCcrrCFg2xP94Q')
             expect(createTask).toHaveBeenCalled()
-            expect(result.structuredContent.totalCount).toBe(1)
+            expect(result.structuredContent.tasks).toHaveLength(1)
         })
     })
 

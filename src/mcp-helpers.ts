@@ -45,22 +45,6 @@ type Feature = {
  */
 type Features = Feature[]
 
-/**
- * Whether to return the structured content directly, vs. in the `content` part of the output.
- *
- * The `structuredContent` part of the output is relatively new in the spec, and it's not yet
- * supported by all clients. This flag controls wether we return the structured content using this
- * new feature of the MCP protocol or not.
- *
- * If `false`, the `structuredContent` will also be returned as stringified JSON in one of the
- * `content` parts.
- *
- * Eventually we should be able to remove this, and change the code to always work with the
- * structured content returned directly, once most or all MCP clients support it.
- */
-const USE_STRUCTURED_CONTENT =
-    process.env.USE_STRUCTURED_CONTENT === 'true' || process.env.NODE_ENV === 'test'
-
 // Argument names whose values carry user content rather than identifiers, and so
 // must not reach server logs when a tool throws.
 const REDACTED_ARG_KEYS = new Set(['file', 'csvFileContent', 'content', 'description'])
@@ -216,7 +200,9 @@ function registerTools({
         titlePrefix: 'Todoist',
         createContext: () => client,
         formatError: formatToolExecutionError,
-        structuredContentAsText: !USE_STRUCTURED_CONTENT,
+        // Clients that ignore structuredContent read this JSON block. The MCP spec asks
+        // for it, and Cursor drops structured results that have no content block.
+        structuredContentAsText: true,
         wrapExecute: async (tool, run) => {
             const result = await runWithUsageTrackingContext(tool.name, () => executeWithRetry(run))
             if (!stripEmails || !exposesUserEmails(tool.name)) {

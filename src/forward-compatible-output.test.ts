@@ -101,6 +101,108 @@ const NEXT_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
     ],
 ]
 
+/**
+ * The other way round: during a deploy's overlap, or after a rollback, a client that cached these
+ * schemas gets results from the release before (23.0.1). Those still carry `totalCount`,
+ * `appliedFilters`, a task's `addedAt`, and `false` for `checked` and `recurring`.
+ */
+const PREVIOUS_TASK = {
+    id: '4',
+    content: 'Review the budget',
+    description: '',
+    recurring: false,
+    priority: 'p4',
+    projectId: 'p',
+    labels: [],
+    checked: false,
+    addedAt: '2026-12-01T10:30:00.000Z',
+}
+
+const PREVIOUS_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
+    [
+        'find-tasks',
+        {
+            tasks: [PREVIOUS_TASK],
+            totalCount: 1,
+            hasMore: false,
+            appliedFilters: { projectId: 'p', limit: 10 },
+        },
+    ],
+    [
+        'find-completed-tasks',
+        {
+            tasks: [{ ...PREVIOUS_TASK, checked: true, completedAt: '2026-12-02T09:00:00.000Z' }],
+            totalCount: 1,
+            hasMore: false,
+            appliedFilters: { since: '2026-12-01', until: '2026-12-10' },
+        },
+    ],
+    ['fetch-object', { type: 'task', id: '4', object: PREVIOUS_TASK }],
+    [
+        'add-tasks',
+        {
+            tasks: [PREVIOUS_TASK],
+            totalCount: 1,
+            failures: [],
+            totalRequested: 1,
+            successCount: 1,
+            failureCount: 0,
+        },
+    ],
+    [
+        'find-projects',
+        { projects: [], totalCount: 0, hasMore: false, appliedFilters: { searchText: 'Roadmap' } },
+    ],
+    [
+        'add-sections',
+        {
+            sections: [{ id: 's', name: 'Next', sectionOrder: 1 }],
+            totalCount: 1,
+            failures: [],
+            totalRequested: 1,
+            successCount: 1,
+            failureCount: 0,
+        },
+    ],
+]
+
+/** A value 23.0.1 sent for each of the fields below. */
+const PREVIOUS_RELEASE_VALUES: Record<string, unknown> = {
+    totalCount: 20,
+    appliedFilters: { searchText: 'budget', limit: 20, cursor: null },
+}
+
+/** Every top-level field 23.0.1 sent that this release leaves out: each stays declared, optional. */
+const PREVIOUS_RELEASE_FIELDS: Record<string, string[]> = {
+    'add-comments': ['totalCount'],
+    'add-filters': ['totalCount'],
+    'add-labels': ['totalCount'],
+    'add-projects': ['totalCount'],
+    'add-reminders': ['totalCount'],
+    'add-sections': ['totalCount'],
+    'add-tasks': ['totalCount'],
+    'find-activity': ['totalCount', 'appliedFilters'],
+    'find-comments': ['totalCount'],
+    'find-completed-tasks': ['totalCount'],
+    'find-filters': ['totalCount'],
+    'find-folders': ['totalCount'],
+    'find-labels': ['totalCount', 'appliedFilters'],
+    'find-project-collaborators': ['totalCount', 'appliedFilters'],
+    'find-projects': ['totalCount', 'appliedFilters'],
+    'find-reminders': ['totalCount'],
+    'find-sections': ['totalCount', 'appliedFilters'],
+    'find-tasks': ['totalCount', 'appliedFilters'],
+    'find-tasks-by-date': ['totalCount'],
+    'reschedule-tasks': ['totalCount'],
+    search: ['totalCount'],
+    'update-comments': ['totalCount'],
+    'update-filters': ['totalCount'],
+    'update-projects': ['totalCount'],
+    'update-reminders': ['totalCount'],
+    'update-sections': ['totalCount'],
+    'update-tasks': ['totalCount'],
+}
+
 describe('output schemas', () => {
     let tools: Awaited<ReturnType<typeof listAdvertisedTools>>
 
@@ -115,4 +217,32 @@ describe('output schemas', () => {
         const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(result)
         expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
     })
+
+    it.each(PREVIOUS_RELEASE_RESULTS)(
+        'should accept the previous release’s %s result',
+        (name, result) => {
+            const schema = tools.find((tool) => tool.name === name)?.outputSchema
+
+            expect(schema).toBeDefined()
+            const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(result)
+            expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
+        },
+    )
+
+    it.each(Object.entries(PREVIOUS_RELEASE_FIELDS))(
+        'should still declare %s’s previous-release fields as optional',
+        (name, fields) => {
+            const schema = tools.find((tool) => tool.name === name)?.outputSchema as
+                | { properties?: Record<string, unknown>; required?: string[] }
+                | undefined
+
+            for (const field of fields) {
+                expect(schema?.required ?? []).not.toContain(field)
+                const check = new AjvJsonSchemaValidator().getValidator(
+                    schema?.properties?.[field] ?? false,
+                )(PREVIOUS_RELEASE_VALUES[field])
+                expect(check).toEqual(expect.objectContaining({ valid: true }))
+            }
+        },
+    )
 })

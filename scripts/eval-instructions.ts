@@ -65,7 +65,6 @@ const EVAL_WORKSPACE_ID = '90210'
 const EVAL_FOLDER_ID = '6XFold001'
 const EVAL_FOLDERS = {
     folders: [{ id: EVAL_FOLDER_ID, name: 'Marketing', workspaceId: EVAL_WORKSPACE_ID }],
-    totalCount: 1,
 } satisfies StructuredOutput<typeof findFolders>
 
 /** The project the icon scenario resets, as fetch-object reports it. */
@@ -398,9 +397,7 @@ const SCENARIOS: Scenario[] = [
         context: {
             [ToolNames.FIND_PROJECTS]: {
                 projects: [],
-                totalCount: 0,
                 hasMore: false,
-                appliedFilters: { searchText: 'Sales Pipeline', includeUnjoined: true },
                 unjoinedProjects: [
                     {
                         id: '6XQ3Sales9',
@@ -518,9 +515,7 @@ const SCENARIOS: Scenario[] = [
             [ToolNames.FIND_FOLDERS]: EVAL_FOLDERS,
             [ToolNames.FIND_PROJECTS]: {
                 projects: [],
-                totalCount: 0,
                 hasMore: false,
-                appliedFilters: { folderId: EVAL_FOLDER_ID },
             } satisfies StructuredOutput<typeof findProjects>,
         },
         check: (input) =>

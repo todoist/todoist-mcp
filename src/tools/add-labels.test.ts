@@ -30,12 +30,8 @@ describe(`${ADD_LABELS} tool`, () => {
             expect(mockTodoistApi.addLabel).toHaveBeenCalledTimes(1)
             expect(mockTodoistApi.addLabel).toHaveBeenCalledWith({ name: 'Work', color: 'blue' })
             expect(result.structuredContent.labels).toHaveLength(1)
-            expect(result.structuredContent.totalCount).toBe(1)
             expect(result.structuredContent.labels[0]?.name).toBe('Work')
             expect(result.structuredContent.labels[0]?.id).toBe('label-1')
-            expect(result.textContent).toContain('Added 1 label')
-            expect(result.textContent).toContain('Work')
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should add multiple labels', async () => {
@@ -52,9 +48,6 @@ describe(`${ADD_LABELS} tool`, () => {
 
             expect(mockTodoistApi.addLabel).toHaveBeenCalledTimes(2)
             expect(result.structuredContent.labels).toHaveLength(2)
-            expect(result.structuredContent.totalCount).toBe(2)
-            expect(result.textContent).toContain('Added 2 labels')
-            expect(result.textContent).toMatchSnapshot()
         })
 
         it('should map label fields correctly including order and isFavorite', async () => {
@@ -98,8 +91,6 @@ describe(`${ADD_LABELS} tool`, () => {
             expect(structuredContent.failures).toEqual([
                 { item: 'Personal', error: 'Todoist API request failed (HTTP 401)' },
             ])
-            expect(result.textContent).toContain('Added 1 label:')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('returns structured failures when every label in the batch fails', async () => {
@@ -113,7 +104,6 @@ describe(`${ADD_LABELS} tool`, () => {
             expect(result.structuredContent.failures).toEqual([
                 { item: 'Work', error: 'Todoist API request failed (HTTP 401)' },
             ])
-            expect(result.textContent).toContain('Added 0 labels')
         })
 
         it('does not retry a label that failed with a 502, and says it may have been created', async () => {

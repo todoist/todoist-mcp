@@ -43,7 +43,6 @@ describe(`${UPDATE_FOLDERS} tool`, () => {
             successCount: 2,
             failureCount: 0,
         })
-        expect(result.textContent).toMatchSnapshot()
     })
 
     it('should keep the folders that were renamed when one is rejected', async () => {
@@ -67,6 +66,5 @@ describe(`${UPDATE_FOLDERS} tool`, () => {
         expect(result.structuredContent.failures).toEqual([
             { item: 'missing-folder', error: expect.stringContaining('Folder not found') },
         ])
-        expect(result.textContent).toMatchSnapshot()
     })
 })

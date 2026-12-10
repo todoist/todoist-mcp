@@ -1,19 +1,12 @@
-import {
-    ACTIVITY_EVENT_TYPES,
-    ACTIVITY_OBJECT_TYPES,
-    type CurrentUser,
-    type TodoistApi,
-} from '@todoist/sdk'
+import { ACTIVITY_EVENT_TYPES, ACTIVITY_OBJECT_TYPES, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
-import { summarizeList } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
-import { userResolver } from '../utils/user-resolver.js'
 
 const IsoDateOrDateTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
 
@@ -65,9 +58,9 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    events: z.array(ActivityEventSchema).describe('The activity events.'),
+    events: z.array(ActivityEventSchema),
     nextCursor: z.string().optional(),
-    totalCount: z.number().optional().describe('The total number of events in this page.'),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
     appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,
@@ -121,236 +114,29 @@ const findActivity = {
         // Fetch activity logs from API
         const { results, nextCursor } = await client.getActivityLogs(apiArgs)
         const events = results.map(mapActivityEvent)
-        // An initiator is named from the collaborators of the project the event
-        // happened in; events outside a project keep the bare user ID.
-        // One lookup of the current user serves both the time zone and the
-        // collaborator cache scope, so the user is not fetched twice.
-        const user = events.length > 0 ? await getCurrentUser(client) : undefined
-        const timeZone = getTimeZone(user)
-        const initiatorNames = await userResolver.getUserShortNames(
-            client,
-            events.flatMap((event) =>
-                event.initiatorId && event.parentProjectId ? [event.parentProjectId] : [],
-            ),
-            user?.id ?? null,
-        )
 
-        const textContent = generateTextContent({
-            events,
-            args,
-            nextCursor,
-            initiatorNames,
-            timeZone,
-        })
         return {
-            textContent,
             structuredContent: {
                 events,
                 nextCursor: nextCursor ?? undefined,
-                totalCount: events.length,
                 hasMore: Boolean(nextCursor),
-                appliedFilters: args,
+                notes: events.length
+                    ? [`Display event times in ${await getActivityTimeZone(client)}.`]
+                    : ['Activity logs only show recent events.'],
             },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
-const UTC = 'UTC'
-
-function isKnownTimeZone(timeZone: string): boolean {
+async function getActivityTimeZone(client: TodoistApi): Promise<string> {
     try {
-        new Intl.DateTimeFormat('en-US', { timeZone })
-        return true
+        const user = await executeWithRetry(() => client.getUser())
+        // Validate the zone before clients use it to interpret timestamps across DST.
+        return new Intl.DateTimeFormat('en', {
+            timeZone: user.tzInfo?.timezone || 'UTC',
+        }).resolvedOptions().timeZone
     } catch {
-        return false
-    }
-}
-
-/**
- * The current user, or null when the lookup fails: naming the time zone and the
- * initiators should never fail the call.
- */
-async function getCurrentUser(client: TodoistApi): Promise<CurrentUser | null> {
-    try {
-        return await executeWithRetry(() => client.getUser())
-    } catch (error) {
-        console.error(
-            `${ToolNames.FIND_ACTIVITY}: could not load the user's time zone, using UTC`,
-            error,
-        )
-        return null
-    }
-}
-
-/**
- * The user's IANA time zone, for showing event times as the user's own clock read.
- * No user or an unknown zone falls back to UTC; the text names the zone either way.
- */
-function getTimeZone(user: CurrentUser | null | undefined): string {
-    const timeZone = user?.tzInfo?.timezone
-    return timeZone && isKnownTimeZone(timeZone) ? timeZone : UTC
-}
-
-function generateTextContent({
-    events,
-    args,
-    nextCursor,
-    initiatorNames,
-    timeZone,
-}: {
-    events: ReturnType<typeof mapActivityEvent>[]
-    args: z.infer<z.ZodObject<typeof ArgsSchema>>
-    nextCursor: string | null
-    initiatorNames: ReadonlyMap<string, string>
-    timeZone: string
-}) {
-    // Generate subject description
-    let subject = 'Activity events'
-
-    // Build subject based on filters
-    const subjectParts: string[] = []
-    if (args.eventType) {
-        subjectParts.push(`${args.eventType}`)
-    }
-    if (args.objectType) {
-        const objectLabel = args.objectType === 'task' ? 'tasks' : `${args.objectType}s`
-        subjectParts.push(objectLabel)
-    }
-
-    if (subjectParts.length > 0) {
-        subject = `Activity: ${subjectParts.join(' ')}`
-    }
-
-    // Generate filter hints
-    const filterHints: string[] = []
-
-    if (args.objectId) {
-        filterHints.push(`object ID: ${args.objectId}`)
-    }
-    if (args.projectId) {
-        filterHints.push(`project: ${args.projectId}`)
-    }
-    if (args.taskId) {
-        filterHints.push(`task: ${args.taskId}`)
-    }
-    if (args.initiatorId) {
-        filterHints.push(`initiator: ${args.initiatorId}`)
-    }
-    if (args.dateFrom) {
-        filterHints.push(`from: ${args.dateFrom}`)
-    }
-    if (args.dateTo) {
-        filterHints.push(`until (exclusive): ${args.dateTo}`)
-    }
-
-    // Generate helpful suggestions for empty results
-    const zeroReasonHints: string[] = []
-    if (events.length === 0) {
-        zeroReasonHints.push('No activity events match the specified filters')
-        zeroReasonHints.push('Note: Activity logs only show recent events')
-
-        if (args.eventType) {
-            zeroReasonHints.push(`Try removing the eventType filter (${args.eventType})`)
-        }
-        if (args.objectType) {
-            zeroReasonHints.push(`Try removing the objectType filter (${args.objectType})`)
-        }
-        if (args.objectId || args.projectId || args.taskId) {
-            zeroReasonHints.push('Verify the object ID is correct')
-        }
-    }
-
-    return summarizeList({
-        subject,
-        count: events.length,
-        limit: args.limit,
-        nextCursor: nextCursor ?? undefined,
-        filterHints,
-        notes: events.length > 0 ? [`Times are in ${timeZone}.`] : undefined,
-        previewLines: previewActivityEvents(
-            events,
-            initiatorNames,
-            timeZone,
-            Math.min(events.length, args.limit),
-        ),
-        zeroReasonHints,
-    })
-}
-
-/**
- * Formats activity events into readable preview lines
- */
-function previewActivityEvents(
-    events: ReturnType<typeof mapActivityEvent>[],
-    initiatorNames: ReadonlyMap<string, string>,
-    timeZone: string,
-    limit = 10,
-): string {
-    const previewEvents = events.slice(0, limit)
-    const lines = previewEvents
-        .map((event) => formatActivityEventPreview(event, initiatorNames, timeZone))
-        .join('\n')
-
-    // If we're showing fewer events than the total, add an indicator
-    if (events.length > limit) {
-        const remaining = events.length - limit
-        return `${lines}\n    ... and ${remaining} more event${remaining === 1 ? '' : 's'}`
-    }
-
-    return lines
-}
-
-/**
- * Formats a single activity event into a readable preview line
- */
-function formatActivityEventPreview(
-    event: ReturnType<typeof mapActivityEvent>,
-    initiatorNames: ReadonlyMap<string, string>,
-    timeZone: string,
-): string {
-    const date = formatEventDate(event.eventDate, timeZone)
-    const eventLabel = `${event.eventType} ${event.objectType}`
-
-    // Extract useful content from extraData if available
-    let contentInfo = ''
-    if (event.extraData) {
-        const content =
-            event.extraData.content || event.extraData.name || event.extraData.last_content
-        if (content && typeof content === 'string') {
-            // Truncate long content
-            const truncated = content.length > 50 ? `${content.substring(0, 47)}...` : content
-            contentInfo = ` • "${truncated}"`
-        }
-    }
-
-    const objectId = event.objectId ? ` • id=${event.objectId}` : ''
-    let initiator = ' • system'
-    if (event.initiatorId) {
-        const initiatorName = initiatorNames.get(event.initiatorId)
-        initiator = initiatorName ? ` • by ${initiatorName}` : ` • by=${event.initiatorId}`
-    }
-    const projectInfo = event.parentProjectId ? ` • project=${event.parentProjectId}` : ''
-
-    return `    [${date}] ${eventLabel}${contentInfo}${objectId}${initiator}${projectInfo}`
-}
-
-/**
- * Formats an ISO date string as the user's clock read it, e.g. "Oct 23, 14:30"
- */
-function formatEventDate(isoDate: string, timeZone: string): string {
-    try {
-        const date = new Date(isoDate)
-        const month = date.toLocaleDateString('en-US', { month: 'short', timeZone })
-        const day = date.toLocaleDateString('en-US', { day: 'numeric', timeZone })
-        const time = date.toLocaleTimeString('en-US', {
-            hour: '2-digit',
-            minute: '2-digit',
-            hourCycle: 'h23',
-            timeZone,
-        })
-        return `${month} ${day}, ${time}`
-    } catch {
-        return isoDate
+        return 'UTC'
     }
 }
 

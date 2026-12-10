@@ -121,31 +121,29 @@ describe('get-project-health tool', () => {
         })
     })
 
-    it.each(HEALTH_STATUSES)('should handle %s health status in text output', async (status) => {
+    it.each(HEALTH_STATUSES)('should report the %s health status', async (status) => {
         mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
         mockTodoistApi.getProjectHealth.mockResolvedValue(createMockHealth({ status }))
 
         const result = await getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi)
 
-        expect(result.textContent).toContain(`**Status:** ${status}`)
         expect(result.structuredContent).toMatchObject({
             health: { status },
         })
     })
 
-    it('should indicate stale health data in text output', async () => {
+    it('should report stale health data', async () => {
         mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
         mockTodoistApi.getProjectHealth.mockResolvedValue(createMockHealth({ isStale: true }))
 
         const result = await getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi)
 
-        expect(result.textContent).toContain('Health data is stale')
         expect(result.structuredContent).toMatchObject({
             health: { isStale: true },
         })
     })
 
-    it('should indicate update in progress in text output', async () => {
+    it('should report an update in progress', async () => {
         mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
         mockTodoistApi.getProjectHealth.mockResolvedValue(
             createMockHealth({ updateInProgress: true }),
@@ -153,7 +151,6 @@ describe('get-project-health tool', () => {
 
         const result = await getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi)
 
-        expect(result.textContent).toContain('update is currently in progress')
         expect(result.structuredContent).toMatchObject({
             health: { updateInProgress: true },
         })

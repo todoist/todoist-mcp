@@ -63,12 +63,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 name: 'test-abc123def456-project',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 1 project:')
-            expect(textContent).toContain('test-abc123def456-project')
-            expect(textContent).toContain(`id=${TEST_IDS.PROJECT_TEST}`)
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -79,7 +73,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                             name: 'test-abc123def456-project',
                         }),
                     ],
-                    totalCount: 1,
                 }),
             )
         })
@@ -133,11 +126,9 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 viewStyle: undefined,
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 1 project:')
-            expect(textContent).toContain('My Blue Project')
-            expect(textContent).toContain('id=project-456')
+            expect(result.structuredContent.projects).toEqual([
+                expect.objectContaining({ id: 'project-456', name: 'My Blue Project' }),
+            ])
         })
 
         it('should create project with isFavorite and viewStyle options', async () => {
@@ -161,11 +152,9 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 viewStyle: 'board',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 1 project:')
-            expect(textContent).toContain('Board Project')
-            expect(textContent).toContain('id=project-789')
+            expect(result.structuredContent.projects).toEqual([
+                expect.objectContaining({ id: 'project-789', name: 'Board Project' }),
+            ])
         })
 
         it('should create project with parentId to create a sub-project', async () => {
@@ -187,11 +176,9 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 parentId: 'project-parent',
             })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 1 project:')
-            expect(textContent).toContain('Child Project')
-            expect(textContent).toContain('id=project-child')
+            expect(result.structuredContent.projects).toEqual([
+                expect.objectContaining({ id: 'project-child', name: 'Child Project' }),
+            ])
         })
     })
 
@@ -323,13 +310,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
             expect(mockTodoistApi.addProject).toHaveBeenNthCalledWith(2, { name: 'Second Project' })
             expect(mockTodoistApi.addProject).toHaveBeenNthCalledWith(3, { name: 'Third Project' })
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Added 3 projects:')
-            expect(textContent).toContain('First Project (id=project-1)')
-            expect(textContent).toContain('Second Project (id=project-2)')
-            expect(textContent).toContain('Third Project (id=project-3)')
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -339,7 +319,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                         expect.objectContaining({ id: 'project-2', name: 'Second Project' }),
                         expect.objectContaining({ id: 'project-3', name: 'Third Project' }),
                     ]),
-                    totalCount: 3,
                 }),
             )
         })
@@ -395,7 +374,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 expect(mockTodoistApi.getPersonalProjectCapacity).toHaveBeenCalledTimes(1)
                 expect(result.structuredContent).toEqual({
                     projects: [expect.objectContaining({ id: 'created', name: 'First' })],
-                    totalCount: 1,
                     totalRequested: 3,
                     successCount: 1,
                     failureCount: 2,
@@ -406,7 +384,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                         ),
                     })),
                 })
-                expect(result.textContent).toContain('Failed (2)')
             },
         )
 
@@ -780,7 +757,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 expect(mockTodoistApi.getPersonalProjectCapacity).toHaveBeenCalledTimes(1)
                 expect(result.structuredContent).toEqual({
                     projects: [expect.objectContaining({ id: 'ws-1' })],
-                    totalCount: 1,
                     totalRequested: 4,
                     successCount: 1,
                     failureCount: 3,
@@ -1204,7 +1180,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
             expect(structuredContent.projects).toEqual([
                 expect.objectContaining({ id: 'project-1' }),
             ])
-            expect(structuredContent.totalCount).toBe(1)
             expect(structuredContent.successCount).toBe(1)
             expect(structuredContent.totalRequested).toBe(3)
             expect(structuredContent.failureCount).toBe(2)
@@ -1215,10 +1190,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 },
                 { item: 'Over limit', error: expect.stringContaining('limit of 5') },
             ])
-
-            expect(result.textContent).toContain('Added 1 project:')
-            expect(result.textContent).toContain('Failed (2)')
-            expect(result.textContent).toContain('address or drop these items')
         })
 
         it('returns structured failures when every project in the batch fails', async () => {
@@ -1310,7 +1281,6 @@ describe(`${ADD_PROJECTS} tool`, () => {
                 failures: [],
                 successCount: 1,
             })
-            expect(result.textContent).toContain('Product Launch (id=new-project)')
         })
 
         it('reduces a template URL to its ID', async () => {

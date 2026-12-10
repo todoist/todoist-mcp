@@ -53,9 +53,6 @@ describe(`${PROJECT_MOVE} tool`, () => {
             })
             expect(mockTodoistApi.moveProjectToPersonal).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Moved to workspace: My Project (id=6cfCcrrCFg2xP94Q)')
             expect(result.structuredContent).toEqual({
                 project: expect.objectContaining({
                     id: '6cfCcrrCFg2xP94Q',
@@ -184,9 +181,6 @@ describe(`${PROJECT_MOVE} tool`, () => {
             })
             expect(mockTodoistApi.moveProjectToWorkspace).not.toHaveBeenCalled()
 
-            const textContent = result.textContent
-            expect(textContent).toMatchSnapshot()
-            expect(textContent).toContain('Moved to personal: My Project (id=6cfCcrrCFg2xP94Q)')
             expect(result.structuredContent).toEqual({
                 project: expect.objectContaining({
                     id: '6cfCcrrCFg2xP94Q',

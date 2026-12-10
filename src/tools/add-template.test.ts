@@ -66,10 +66,11 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                     projectComments: [],
                     projectViewOptionsDefaults: [],
                 },
+                notes: [
+                    'Blank template draft, not saved.',
+                    'Add sections and tasks to its `content`. Before saving, show the user the draft and ask whether to change anything. Then call add-template again with preview: false, a name and description, and the `content`.',
+                ],
             })
-            expect(result.textContent).toBe(
-                'Blank template draft, not saved: list layout, 0 sections, 0 tasks.\nAdd sections and tasks to its `content`. Before saving, show the user the draft and ask whether to change anything. Then call add-template again with preview: false, a name and description, and the `content`.',
-            )
         })
 
         it("returns a project's draft without saving anything", async () => {
@@ -108,10 +109,11 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                     projectComments: [],
                     projectViewOptionsDefaults: [],
                 },
+                notes: [
+                    'Draft of project (id=project-1) as a template, not saved.',
+                    'Before saving, show the user the draft and ask whether to change anything. Then call add-template again with preview: false, a name and description, and the edited `content` if it changed.',
+                ],
             })
-            expect(result.textContent).toBe(
-                'Draft of project (id=project-1) as a template, not saved: board layout, 1 section, 2 tasks.\n- Plan [Week 1]\n    - Details\nBefore saving, show the user the draft and ask whether to change anything. Then call add-template again with preview: false, a name and description, and the edited `content` if it changed.',
-            )
         })
 
         // Dates and comments go back as they came, so a recurring due keeps its time and timezone.
@@ -137,7 +139,8 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             })
 
             const draft = await addTemplate.execute({ projectId: 'project-1' }, mockTodoistApi)
-            const content = (draft.structuredContent as { content: typeof EDITED }).content
+            if (!('content' in draft.structuredContent)) throw new Error('Expected a draft')
+            const { content } = draft.structuredContent
             await addTemplate.execute(
                 { projectId: 'project-1', ...SAVE, color: 'blue', content },
                 mockTodoistApi,
@@ -180,20 +183,24 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             expect(file).toBeInstanceOf(Blob)
             expect(await (file as Blob).text()).toBe('TYPE,CONTENT\ntask,Plan')
             expect(mockTodoistApi.addTemplate).not.toHaveBeenCalled()
-            expect(result.textContent).toContain(
-                'Draft of the CSV as a template, not saved: list layout, 0 sections, 1 task.',
-            )
+            expect(result.structuredContent.notes).toEqual([
+                'Draft of the CSV as a template, not saved.',
+                'Before saving, show the user the draft and ask whether to change anything. Then call add-template again with preview: false, a name and description, and either the CSV or the edited `content`.',
+            ])
         })
 
-        it('outlines given content without saving it', async () => {
+        it('returns given content as a draft without saving it', async () => {
             const result = await addTemplate.execute({ content: EDITED }, mockTodoistApi)
 
             expect(mockTodoistApi.addTemplate).not.toHaveBeenCalled()
             expect(mockTodoistApi.saveProjectAsTemplate).not.toHaveBeenCalled()
-            expect(result.structuredContent).toEqual({ content: EDITED })
-            expect(result.textContent).toContain(
-                'Template draft, not saved: list layout, 0 sections, 1 task.\n- Plan',
-            )
+            expect(result.structuredContent).toEqual({
+                content: EDITED,
+                notes: [
+                    'Template draft, not saved.',
+                    'Before saving, show the user the draft and ask whether to change anything. Then call add-template again with preview: false, a name and description, and this `content`.',
+                ],
+            })
         })
     })
 
@@ -217,9 +224,6 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 templateId: 'UT_28Ex1',
                 name: 'Launch plan',
             })
-            expect(result.textContent).toBe(
-                'Created template "Launch plan" (id=UT_28Ex1) from project (id=project-1). It is in your personal templates. Use add-projects with this templateId to start a new project from it.',
-            )
         })
 
         it('uses the given color without reading the project', async () => {
@@ -354,9 +358,9 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({ workspaceId: TEST_IDS.WORKSPACE_1 }),
             )
-            expect(result.textContent).toContain(
-                `It is in the workspace's templates (workspace id=${TEST_IDS.WORKSPACE_1}), not yet shared with members.`,
-            )
+            expect(result.structuredContent.notes).toEqual([
+                "It is in the workspace's templates, not yet shared with members.",
+            ])
         })
 
         it('explains a project it cannot find, without saving', async () => {
@@ -445,6 +449,12 @@ describe(`${ADD_TEMPLATE} tool`, () => {
         it('saves content written from scratch as a personal template, in charcoal', async () => {
             const result = await addTemplate.execute({ ...SAVE, content: EDITED }, mockTodoistApi)
 
+            // Personal: no workspace and nothing to note
+            expect(result.structuredContent).toEqual({
+                templateId: 'UT_28Ex1',
+                name: 'Launch plan',
+            })
+
             const [args] = mockTodoistApi.addTemplate.mock.calls[0] ?? []
             expect(args).not.toHaveProperty('file')
             expect(args).toEqual(
@@ -458,9 +468,6 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 }),
             )
             expect(mockTodoistApi.saveProjectAsTemplate).not.toHaveBeenCalled()
-            expect(result.textContent).toContain(
-                'Created template "Launch plan" (id=UT_28Ex1) from the draft. It is in your personal templates.',
-            )
         })
 
         it('uploads the CSV as a file', async () => {
@@ -469,13 +476,17 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 mockTodoistApi,
             )
 
+            expect(result.structuredContent).toEqual({
+                templateId: 'UT_28Ex1',
+                name: 'Launch plan',
+            })
+
             const [args] = mockTodoistApi.addTemplate.mock.calls[0] ?? []
             expect(args?.fileName).toBe('template.csv')
             const file = args?.file
             expect(file).toBeInstanceOf(Blob)
             expect(await (file as Blob).text()).toBe('TYPE,CONTENT\ntask,Plan')
             expect(args?.color).toBe('blue')
-            expect(result.textContent).toContain('from CSV content')
         })
 
         it('moves the new template into a workspace and shares it, as the app does', async () => {
@@ -504,10 +515,8 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 templateId: 'UT_28Ex1',
                 name: 'Launch plan',
                 workspaceId: TEST_IDS.WORKSPACE_1,
+                notes: ["It is in the workspace's templates, shared with members."],
             })
-            expect(result.textContent).toContain(
-                `It is in the workspace's templates (workspace id=${TEST_IDS.WORKSPACE_1}), shared with members.`,
-            )
         })
 
         it("keeps the API's status and tag when moving the new template fails", async () => {
@@ -537,10 +546,10 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 templateId: 'UT_28Ex1',
                 name: 'Launch plan',
                 workspaceError: 'Forbidden',
+                notes: [
+                    'Moving it into the workspace or sharing it failed: Forbidden. Retry with update-template.',
+                ],
             })
-            expect(result.textContent).toBe(
-                'Created template "Launch plan" (id=UT_28Ex1) from the draft. It is in your personal templates. Moving it into the workspace or sharing it failed: Forbidden. Retry with update-template. Use add-projects with this templateId to start a new project from it.',
-            )
         })
     })
 

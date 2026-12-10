@@ -19,7 +19,6 @@ const mockTodoistApi = {
     getUser: vi.fn(),
     getComments: vi.fn(),
     getTask: vi.fn(),
-    getProjectCollaborators: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
 const { ADD_COMMENTS } = ToolNames
@@ -60,7 +59,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
         // nobody is notified unless a test says otherwise.
         mockTodoistApi.getComments.mockResolvedValue({ results: [], nextCursor: null })
         mockTodoistApi.getTask.mockResolvedValue(createMockTaskWithUids())
-        mockTodoistApi.getProjectCollaborators.mockResolvedValue({ results: [], nextCursor: null })
         userResolver.clearCache()
     })
 
@@ -84,8 +82,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 taskId: 'task456',
             })
 
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -96,7 +92,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             taskId: 'task456',
                         }),
                     ],
-                    totalCount: 1,
                     addedCommentIds: ['98765'],
                 }),
             )
@@ -124,9 +119,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 projectId: 'project789',
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             // Verify structured content
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
@@ -139,7 +131,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             projectId: 'project789',
                         }),
                     ],
-                    totalCount: 1,
                     addedCommentIds: ['98767'],
                 }),
             )
@@ -186,9 +177,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 projectId: 'project456',
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -204,7 +192,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             projectId: 'project456',
                         }),
                     ],
-                    totalCount: 2,
                     addedCommentIds: ['11111', '22222'],
                 }),
             )
@@ -239,9 +226,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
 
             expect(mockTodoistApi.addComment).toHaveBeenCalledTimes(2)
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -257,7 +241,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             taskId: 'task222',
                         }),
                     ]),
-                    totalCount: 2,
                     addedCommentIds: ['33333', '44444'],
                 }),
             )
@@ -300,9 +283,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 taskId: 'task999',
             })
 
-            // Verify result is a concise summary
-            expect(result.textContent).toMatchSnapshot()
-
             const structuredContent = result.structuredContent
             expect(structuredContent).toEqual(
                 expect.objectContaining({
@@ -318,7 +298,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                             taskId: 'task999',
                         }),
                     ]),
-                    totalCount: 2,
                     addedCommentIds: ['55555', '66666'],
                 }),
             )
@@ -365,62 +344,13 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 taskId: 'task456',
                 uidsToNotify: ['111', '222', '333'],
             })
+            expect(result.structuredContent.comments[0]?.notifiedUserIds).toEqual([
+                '111',
+                '222',
+                '333',
+            ])
             // Explicit recipients mean the thread never needs reading.
             expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
-            expect(result.textContent).toContain('Notified: 111, 222, 333')
-        })
-
-        it('should name notified collaborators by short name, falling back to the user ID', async () => {
-            mockResolveUserRefs.mockResolvedValue([
-                { userId: '111', displayName: '111', email: '111' },
-                { userId: '222', displayName: '222', email: '222' },
-                { userId: '333', displayName: '333', email: '333' },
-            ])
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [
-                    { id: '111', name: 'Ana Silva', email: 'ana@example.com' },
-                    { id: '222', name: 'Bo Berg (OOO Friday)', email: 'bo@example.com' },
-                ],
-                nextCursor: null,
-            })
-            mockAddedComment(['111', '222', '333'])
-
-            const result = await addComments.execute(
-                {
-                    comments: [
-                        {
-                            taskId: 'task456',
-                            content: 'Please review',
-                            notifyUsers: ['111', '222', '333'],
-                        },
-                    ],
-                },
-                mockTodoistApi,
-            )
-
-            // A task comment has no project of its own, so the task is read to find it.
-            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task456')
-            expect(mockTodoistApi.getProjectCollaborators).toHaveBeenCalledWith(
-                createMockTask().projectId,
-                expect.objectContaining({ cursor: null }),
-            )
-            expect(result.textContent).toContain('Notified: Ana S., Bo B., 333')
-        })
-
-        it('should still report a posted comment when its recipients cannot be named', async () => {
-            mockResolveUserRefs.mockResolvedValue([
-                { userId: '111', displayName: '111', email: '111' },
-            ])
-            mockTodoistApi.getTask.mockRejectedValue(new Error('Task lookup failed'))
-            mockAddedComment(['111'])
-
-            const result = await addComments.execute(
-                { comments: [{ taskId: 'task456', content: 'Ping', notifyUsers: ['111'] }] },
-                mockTodoistApi,
-            )
-
-            expect(result.structuredContent.successCount).toBe(1)
-            expect(result.textContent).toContain('Added 1 task comment. Notified: 111')
         })
 
         it('reports every person an ambiguous recipient fits, uncut', async () => {
@@ -505,90 +435,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 taskId: 'task456',
                 uidsToNotify: ['assignee', 'assigner', 'creator'],
             })
-        })
-
-        it('should read a task once to find both its default recipients and their names', async () => {
-            mockTodoistApi.getTask.mockResolvedValue(
-                createMockTaskWithUids({ responsibleUid: 'assignee' }),
-            )
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [{ id: 'assignee', name: 'Ada Lovelace', email: 'ada@example.com' }],
-                nextCursor: null,
-            })
-            mockAddedComment(['assignee'])
-
-            const result = await addComments.execute(
-                { comments: [{ taskId: 'task456', content: 'First comment' }] },
-                mockTodoistApi,
-            )
-
-            expect(mockTodoistApi.getTask).toHaveBeenCalledTimes(1)
-            // The current user was already fetched, so it is not fetched again to name people.
-            expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
-            expect(result.textContent).toContain('Notified: Ada L.')
-        })
-
-        it('should name the recipients of a project comment without reading any task', async () => {
-            mockResolveUserRefs.mockResolvedValue([
-                { userId: '111', displayName: '111', email: '111' },
-            ])
-            mockTodoistApi.addComment.mockResolvedValue(
-                createMockComment({
-                    taskId: undefined,
-                    projectId: 'project789',
-                    uidsToNotify: ['111'],
-                }),
-            )
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [{ id: '111', name: 'Ana Silva', email: 'ana@example.com' }],
-                nextCursor: null,
-            })
-
-            const result = await addComments.execute(
-                { comments: [{ projectId: 'project789', content: 'Ping', notifyUsers: ['111'] }] },
-                mockTodoistApi,
-            )
-
-            expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
-            expect(mockTodoistApi.getProjectCollaborators).toHaveBeenCalledWith(
-                'project789',
-                expect.objectContaining({ cursor: null }),
-            )
-            expect(result.textContent).toContain('Notified: Ana S.')
-        })
-
-        it('should still name the other comments when one task cannot be read', async () => {
-            mockResolveUserRefs.mockImplementation(async (_client, refs) =>
-                refs.map((ref) => ({ userId: ref, displayName: ref, email: ref })),
-            )
-            mockTodoistApi.getTask.mockRejectedValue(new Error('Task lookup failed'))
-            mockTodoistApi.addComment
-                .mockResolvedValueOnce(createMockComment({ taskId: 'gone', uidsToNotify: ['111'] }))
-                .mockResolvedValueOnce(
-                    createMockComment({
-                        id: '67890',
-                        taskId: undefined,
-                        projectId: 'project789',
-                        uidsToNotify: ['222'],
-                    }),
-                )
-            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
-                results: [{ id: '222', name: 'Bo Berg', email: 'bo@example.com' }],
-                nextCursor: null,
-            })
-
-            const result = await addComments.execute(
-                {
-                    comments: [
-                        { taskId: 'gone', content: 'First', notifyUsers: ['111'] },
-                        { projectId: 'project789', content: 'Second', notifyUsers: ['222'] },
-                    ],
-                },
-                mockTodoistApi,
-            )
-
-            expect(result.structuredContent.successCount).toBe(2)
-            expect(result.textContent).toContain('Notified: 111, Bo B.')
         })
 
         it('should exclude the comment author and drop unset uids from the defaults', async () => {
@@ -809,8 +655,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                     error: 'Invalid argument value (HTTP 400, code 20, tag INVALID_ARGUMENT_VALUE)',
                 },
             ])
-            expect(result.textContent).toContain('Added 1 task comment')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('returns structured failures when every comment in the batch fails', async () => {
@@ -831,7 +675,6 @@ describe(`${ADD_COMMENTS} tool`, () => {
                 'First',
                 'Second',
             ])
-            expect(result.textContent).toContain('No comments added')
         })
 
         it('fails only the comments that need the current user when it cannot be fetched', async () => {

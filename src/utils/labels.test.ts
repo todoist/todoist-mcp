@@ -1,9 +1,4 @@
-import {
-    findLabelName,
-    formatLabelsForDisplay,
-    generateLabelsFilter,
-    matchesLabels,
-} from './labels.js'
+import { findLabelName, generateLabelsFilter, matchesLabels } from './labels.js'
 
 describe('generateLabelsFilter', () => {
     it('returns an empty string when there are no labels', () => {
@@ -42,21 +37,6 @@ describe('generateLabelsFilter', () => {
         expect(generateLabelsFilter(['R&D', 'home,office'], 'and')).toBe(
             '(@R\\&D  &  @home\\,office)',
         )
-    })
-})
-
-describe('formatLabelsForDisplay', () => {
-    it('adds @ only to labels that do not already start with it', () => {
-        expect(formatLabelsForDisplay(['@work', 'personal'])).toBe('@work | @personal')
-    })
-
-    it('joins labels with the chosen operator', () => {
-        expect(formatLabelsForDisplay(['work', 'urgent'], 'and')).toBe('@work & @urgent')
-        expect(formatLabelsForDisplay(['work', 'urgent'], 'or')).toBe('@work | @urgent')
-    })
-
-    it('trims whitespace and leaves filter operators unescaped', () => {
-        expect(formatLabelsForDisplay([' R&D ', ' @Errands (car)'])).toBe('@R&D | @Errands (car)')
     })
 })
 

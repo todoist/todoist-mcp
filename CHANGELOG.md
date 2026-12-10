@@ -1,3 +1,13 @@
+## [24.0.0](https://github.com/todoist/todoist-mcp/compare/v23.0.1...v24.0.0) (2026-12-10)
+
+### ⚠ BREAKING CHANGES
+
+* tool results leave out default and empty task fields (`description`, `labels`, `recurring`, `checked`) and `addedAt`, most `appliedFilters` and `totalCount`, and `sharedLabels` on continuation pages; default page sizes drop to 30. Text content is the structured result as JSON, with warnings in `notes`. Task lists send `descriptionPreview` instead of a `description` longer than 200 characters.
+
+### Features
+
+* trim tool results and return them as structured data only ([#840](https://github.com/todoist/todoist-mcp/issues/840)) ([5c2c5b4](https://github.com/todoist/todoist-mcp/commit/5c2c5b408aa920149697117dd725b9b7f7943f87)), closes [#841](https://github.com/todoist/todoist-mcp/issues/841) [#841](https://github.com/todoist/todoist-mcp/issues/841) [#843](https://github.com/todoist/todoist-mcp/issues/843) [#849](https://github.com/todoist/todoist-mcp/issues/849) [#845](https://github.com/todoist/todoist-mcp/issues/845) [#841](https://github.com/todoist/todoist-mcp/issues/841) [#843](https://github.com/todoist/todoist-mcp/issues/843)
+
 ## [23.0.1](https://github.com/todoist/todoist-mcp/compare/v23.0.0...v23.0.1) (2026-12-10)
 
 ### Bug Fixes

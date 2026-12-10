@@ -101,7 +101,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                 service: undefined,
             })
 
-            expect(result.textContent).toBe('Added 1 time-based reminder')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -112,7 +111,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                             minuteOffset: 30,
                         }),
                     ],
-                    totalCount: 1,
                     addedReminderIds: ['reminder-1'],
                 }),
             )
@@ -196,7 +194,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                 service: undefined,
             })
 
-            expect(result.textContent).toBe('Added 1 time-based reminder')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -210,7 +207,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                             }),
                         }),
                     ],
-                    totalCount: 1,
                     addedReminderIds: ['reminder-2'],
                 }),
             )
@@ -281,7 +277,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                 radius: 100,
             })
 
-            expect(result.textContent).toBe('Added 1 location reminder')
             expect(result.structuredContent).toEqual(
                 expect.objectContaining({
                     reminders: [
@@ -296,7 +291,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
                             radius: 100,
                         }),
                     ],
-                    totalCount: 1,
                     addedReminderIds: ['reminder-3'],
                 }),
             )
@@ -335,8 +329,7 @@ describe(`${ADD_REMINDERS} tool`, () => {
             expect(mockTodoistApi.addReminder).toHaveBeenCalledTimes(2)
             expect(mockTodoistApi.addLocationReminder).toHaveBeenCalledTimes(1)
 
-            expect(result.textContent).toBe('Added 2 time-based reminders and 1 location reminder')
-            expect(result.structuredContent.totalCount).toBe(3)
+            expect(result.structuredContent.reminders).toHaveLength(3)
             expect(result.structuredContent.addedReminderIds).toEqual(['r-1', 'r-2', 'r-3'])
         })
     })
@@ -413,7 +406,7 @@ describe(`${ADD_REMINDERS} tool`, () => {
                 'user-2',
                 'user-1',
             ])
-            expect(result.textContent).toBe('Added 2 time-based reminders and 1 location reminder')
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('should not create a reminder whose notifyUser cannot be resolved', async () => {
@@ -463,9 +456,9 @@ describe(`${ADD_REMINDERS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.textContent).toBe(
-                'Added 1 time-based reminder\nWarning: reminder r-1 notifies user user-1, not the requested user user-2. Todoist did not apply notifyUser.',
-            )
+            expect(result.structuredContent.notes).toEqual([
+                'Warning: reminder r-1 notifies user user-1, not the requested user user-2. Todoist did not apply notifyUser.',
+            ])
         })
     })
 
@@ -495,8 +488,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
             expect(structuredContent.failures).toEqual([
                 { item: 'Reminder 2 on task task-2', error: 'Task has no due date (HTTP 400)' },
             ])
-            expect(result.textContent).toContain('Added 1 time-based reminder')
-            expect(result.textContent).toContain('Failed (1) - address or drop these items')
         })
 
         it('checks the recipient of each created reminder against the user it asked for', async () => {
@@ -527,7 +518,7 @@ describe(`${ADD_REMINDERS} tool`, () => {
             )
 
             expect(result.structuredContent.addedReminderIds).toEqual(['r-2'])
-            expect(result.textContent).not.toContain('Warning')
+            expect(result.structuredContent.notes).toBeUndefined()
         })
 
         it('returns structured failures when every reminder in the batch fails', async () => {
@@ -540,7 +531,6 @@ describe(`${ADD_REMINDERS} tool`, () => {
 
             expect(result.structuredContent.reminders).toEqual([])
             expect(result.structuredContent.failures).toHaveLength(1)
-            expect(result.textContent).toContain('No reminders added')
         })
 
         it('does not retry a reminder that failed with a 502, and says it may have been created', async () => {

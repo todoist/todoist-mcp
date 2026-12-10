@@ -488,22 +488,21 @@ export function createMappedTask(overrides: Partial<MappedTask> = {}): MappedTas
     return {
         id: TEST_IDS.TASK_1,
         content: 'Test task content',
-        description: '',
+        description: undefined,
         dueDate: undefined,
-        recurring: false,
+        recurring: undefined,
         deadlineDate: undefined,
         priority: 'p4',
         projectId: TEST_IDS.PROJECT_TEST,
         sectionId: undefined,
         parentId: undefined,
-        labels: [],
+        labels: undefined,
         duration: undefined,
         responsibleUid: undefined,
         assignedByUid: undefined,
         isDeleted: undefined,
-        checked: false,
+        checked: undefined,
         completedAt: undefined,
-        addedAt: undefined,
         ...overrides,
     }
 }
@@ -587,6 +586,10 @@ export function createTestCases<T, E = unknown>(
 /**
  * Common mock IDs used across tests for consistency.
  */
+/** The note a task list carries when it replaced a long description with a preview. */
+export const LISTED_DESCRIPTION_NOTE =
+    'For tasks with descriptionPreview, use fetch-object before quoting or editing the description.'
+
 export const TEST_IDS = {
     TASK_1: '8485093748',
     TASK_2: '8485093749',

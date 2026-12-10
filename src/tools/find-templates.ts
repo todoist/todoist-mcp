@@ -1,9 +1,7 @@
-import type { Template } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ApiLimits } from '../utils/constants.js'
 import { TemplateOriginFields } from '../utils/output-schemas.js'
-import { formatNextSteps } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const TEMPLATE_SOURCES = ['all', 'todoist', 'user', 'workspace'] as const
@@ -69,7 +67,6 @@ const findTemplates = {
         })
 
         return {
-            textContent: generateTextContent({ templates: results, query, nextCursor }),
             structuredContent: {
                 templates: results.map((template) => ({
                     templateId: template.id,
@@ -83,33 +80,5 @@ const findTemplates = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
-
-function generateTextContent({
-    templates,
-    query,
-    nextCursor,
-}: {
-    templates: Template[]
-    query: string | undefined
-    nextCursor: string | null
-}) {
-    const matching = query ? ` matching "${query}"` : ''
-    if (templates.length === 0) {
-        return `No templates found${matching}.`
-    }
-
-    const lines = templates.map(
-        (template) =>
-            `- ${template.name} (id=${template.id}, ${describeSource(template)}): ${template.shortDescription}`,
-    )
-    const more = nextCursor ? `\n${formatNextSteps([], nextCursor)}` : ''
-
-    return `Found ${templates.length} template${templates.length === 1 ? '' : 's'}${matching}:\n${lines.join('\n')}${more}`
-}
-
-function describeSource(template: Template): string {
-    if (template.templateSource === 'todoist') return 'gallery'
-    return template.workspaceId ? `workspace ${template.workspaceId}` : 'personal'
-}
 
 export { findTemplates }
