@@ -10,7 +10,7 @@ import {
     shiftDateStringByDays,
 } from '../utils/date.js'
 import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
-import { NotesSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { FIND_ACTIVITY } = ToolNames
@@ -102,10 +102,10 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    tasks: z.array(TaskOutputSchema).describe('The found completed tasks.'),
+    tasks: z.array(ListedTaskSchema).describe('The found completed tasks.'),
     nextCursor: z.string().optional(),
     hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,
 }
 

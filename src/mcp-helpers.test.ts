@@ -229,7 +229,7 @@ describe('registerTools config', () => {
 })
 
 describe('registerTools strip_emails', () => {
-    // The schema `find-project-collaborators` advertises, which requires `email`.
+    // The schema `find-project-collaborators` advertises.
     const collaboratorOutputSchema = { collaborators: z.array(CollaboratorSchema) }
     const collaboratorResult = {
         structuredContent: { collaborators: [{ id: '1', name: 'Ada', email: 'ada@example.com' }] },
