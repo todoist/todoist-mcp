@@ -14,8 +14,11 @@ import { ToolNames } from '../utils/tool-names.js'
 
 const SectionUpdateSchema = z
     .object({
-        id: z.string().min(1).describe('The ID of the section to update.'),
-        name: z.string().min(1).optional().describe('The new name of the section.'),
+        id: z
+            .string()
+            .min(1)
+            .describe('The ID of the section, as returned when finding or adding sections.'),
+        name: z.string().min(1).optional().describe("The section's new name."),
         description: z
             .preprocess(
                 // An empty string clears it. `null` is still accepted from callers
@@ -26,7 +29,7 @@ const SectionUpdateSchema = z
                 z
                     .string()
                     .describe(
-                        'The description of the section (Markdown). Pass an empty string to clear it.',
+                        "The section's new description, in Markdown. An empty string clears it.",
                     ),
             )
             .optional(),
@@ -48,7 +51,7 @@ const ArgsSchema = {
         .array(SectionUpdateSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(`The sections to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
+        .describe('The sections to update.'),
 }
 
 const OutputSchema = {
@@ -66,7 +69,8 @@ const OutputSchema = {
 
 const updateSections = {
     name: ToolNames.UPDATE_SECTIONS,
-    description: 'Update, archive or unarchive multiple existing sections.',
+    description:
+        'Rename, re-describe, archive or unarchive existing sections; each field sent overwrites the current value. Archiving hides a section with its tasks until unarchived. Returns the updated sections and the reason for each failure.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

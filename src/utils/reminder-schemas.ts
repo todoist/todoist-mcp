@@ -16,10 +16,16 @@ export const ReminderServiceSchema = z.enum(REMINDER_DELIVERY_SERVICES)
  * Shared schema for reminder due date input.
  */
 export const ReminderDueInputSchema = z.object({
-    date: z.string().optional().describe('Due date in YYYY-MM-DD format.'),
+    date: z.string().optional().describe('The day to remind on, as YYYY-MM-DD.'),
     string: z.string().optional().describe('Natural language due string, e.g. "tomorrow at 3pm".'),
-    timezone: z.string().optional().describe('Timezone for the reminder, e.g. "America/New_York".'),
-    lang: z.string().optional().describe('Language for parsing the due string, e.g. "en".'),
+    timezone: z
+        .string()
+        .optional()
+        .describe('The IANA time zone the date and time are in, e.g. "America/New_York".'),
+    lang: z
+        .string()
+        .optional()
+        .describe('The language the natural-language string is written in, e.g. "de".'),
 })
 
 /**
@@ -33,7 +39,7 @@ export const LocationTriggerSchema = z.enum(LOCATION_TRIGGERS)
 export const ReminderIsUrgentSchema = z
     .boolean()
     .optional()
-    .describe('Whether this is an urgent reminder. Applies to relative and absolute reminders.')
+    .describe('Whether Todoist treats this as an urgent reminder. Not urgent when omitted.')
 
 const NOTIFY_USER_DESCRIPTION =
     'Who to remind: user ID, email, name, or "me". Must collaborate on the task\'s project.'

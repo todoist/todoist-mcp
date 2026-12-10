@@ -15,7 +15,7 @@ const ArgsSchema = {
         .string()
         .min(1)
         .describe(
-            'The ID of the project to search sections in. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
+            'The ID of the project whose sections to list, as returned when finding projects. Use "inbox" for the inbox.',
         ),
     searchText: z
         .string()
@@ -26,7 +26,9 @@ const ArgsSchema = {
     archivedStatus: z
         .enum(['active', 'archived', 'all'])
         .optional()
-        .describe("Default 'active'. 'archived' returns only archived sections, 'all' both."),
+        .describe(
+            "Whether to return active sections ('active', used when omitted), archived ones ('archived'), or both ('all').",
+        ),
 }
 
 const FoundSectionSchema = SectionOutputSchema.extend({ isArchived: z.boolean() })
@@ -42,7 +44,7 @@ const OutputSchema = {
 const findSections = {
     name: ToolNames.FIND_SECTIONS,
     description:
-        'Search for sections by name or other criteria in a project. When searching, uses server-side search to avoid fetching all sections. Archived sections are left out unless archivedStatus is set.',
+        "List a project's sections, or search them by name. Returns each section's ID, name, order, description and whether it is archived. Archived sections are left out unless archivedStatus is set.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

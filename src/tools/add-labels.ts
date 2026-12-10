@@ -8,13 +8,21 @@ import { executeCreateWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const LabelSchema = z.object({
-    name: z.string().min(1).max(128).describe('The name of the label.'),
+    name: z
+        .string()
+        .min(1)
+        .max(128)
+        .describe("The label's name, used to tag tasks and to filter them."),
     color: ColorSchema,
-    order: z.number().int().optional().describe('The position of the label in the label list.'),
+    order: z
+        .number()
+        .int()
+        .optional()
+        .describe("Where the label sits in the user's label list; lower comes first."),
     isFavorite: z
         .boolean()
         .optional()
-        .describe('Whether the label is a favorite. Defaults to false.'),
+        .describe("Whether to add the label to the user's favorites. Not a favorite when omitted."),
 })
 
 const ArgsSchema = {
@@ -22,9 +30,7 @@ const ArgsSchema = {
         .array(LabelSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(
-            `The array of labels to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`,
-        ),
+        .describe('The array of labels to add.'),
 }
 
 const OutputSchema = {
@@ -40,7 +46,8 @@ const OutputSchema = {
 
 const addLabels = {
     name: ToolNames.ADD_LABELS,
-    description: 'Add one or more new personal labels.',
+    description:
+        'Create personal labels, tags the user can put on any of their tasks to group and filter them across projects. Returns each created label with its ID, name, color, order and favorite status, and the reason for each label that could not be created.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

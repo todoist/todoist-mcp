@@ -6,7 +6,10 @@ import { ToolNames } from '../utils/tool-names.js'
 const TEMPLATE_FORMATS = ['file', 'url'] as const
 
 const ArgsSchema = {
-    projectId: z.string().min(1).describe('The ID of the project to export as CSV.'),
+    projectId: z
+        .string()
+        .min(1)
+        .describe('The ID of the project to export, as returned when finding projects.'),
     format: z
         .enum(TEMPLATE_FORMATS)
         .default('file')

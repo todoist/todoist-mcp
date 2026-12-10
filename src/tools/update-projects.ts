@@ -15,10 +15,21 @@ import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ProjectUpdateSchema = z.object({
-    id: z.string().min(1).describe('The ID of the project to update.'),
-    name: z.string().min(1).optional().describe('The new name of the project.'),
-    isFavorite: z.boolean().optional().describe('Whether the project is a favorite.'),
-    viewStyle: z.enum(PROJECT_VIEW_STYLES).optional().describe('The project view style.'),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the project to update, as returned when finding or adding projects.'),
+    name: z.string().min(1).optional().describe("The project's new name."),
+    isFavorite: z
+        .boolean()
+        .optional()
+        .describe(
+            'Add the project to favorites (true) or remove it (false). Omit to leave it as is.',
+        ),
+    viewStyle: z
+        .enum(PROJECT_VIEW_STYLES)
+        .optional()
+        .describe("How Todoist displays the project's tasks."),
     description: z
         .preprocess(
             // An empty string clears it. `null` is still accepted from callers
@@ -53,7 +64,7 @@ const ArgsSchema = {
         .array(ProjectUpdateSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(`The projects to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
+        .describe('The projects to update.'),
 }
 
 const OutputSchema = {
@@ -74,7 +85,8 @@ const OutputSchema = {
 
 const updateProjects = {
     name: ToolNames.UPDATE_PROJECTS,
-    description: 'Update multiple existing projects with new values.',
+    description:
+        "Change existing projects' name, description, color, icon, view, favorite status or folder. Send only the fields that change; each overwrites the current value. Returns the updated projects, skips a project sent with no changes, and gives the reason for each project that could not be updated.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

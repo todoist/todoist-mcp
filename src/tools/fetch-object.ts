@@ -25,12 +25,12 @@ import { ToolNames } from '../utils/tool-names.js'
 const ObjectTypes = ['task', 'project', 'comment', 'section', 'template'] as const
 
 const ArgsSchema = {
-    type: z.enum(ObjectTypes).describe('The type of object to fetch.'),
+    type: z.enum(ObjectTypes).describe('What kind of object the ID belongs to.'),
     id: z
         .string()
         .regex(TEMPLATE_ID_PATTERN)
         .describe(
-            'The unique ID of the object to fetch. For a template, also a gallery slug ("product-launch") or a Todoist template URL.',
+            'The object\'s ID, as returned when finding or adding it. A template can also be named by its gallery slug ("product-launch") or its Todoist template URL.',
         ),
     includeChildren: z
         .boolean()

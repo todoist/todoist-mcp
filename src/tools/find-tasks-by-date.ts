@@ -56,13 +56,13 @@ export const ArgsSchema = {
         .regex(/^(\d{4}-\d{2}-\d{2}|today)$/)
         .optional()
         .describe(
-            "The start date to get the tasks for. Format: YYYY-MM-DD, or 'today', which by default also includes overdue tasks. Defaults to 'today' when omitted, except with overdueOption='overdue-only'.",
+            "The first day to list tasks for, as a date or 'today' (the user's today, which by default also brings in overdue tasks). When omitted, today, except with overdueOption 'overdue-only'.",
         ),
     overdueOption: z
         .enum(['overdue-only', 'include-overdue', 'exclude-overdue'])
         .optional()
         .describe(
-            "How to handle overdue tasks. 'overdue-only' to get only overdue tasks, 'include-overdue' to include overdue tasks along with tasks for the specified date(s), and 'exclude-overdue' to exclude overdue tasks. Default is 'include-overdue'.",
+            "Whether to return only overdue tasks ('overdue-only'), overdue tasks alongside the days asked for ('include-overdue', used when omitted), or none of them ('exclude-overdue').",
         ),
     daysCount: z
         .number()
@@ -71,7 +71,7 @@ export const ArgsSchema = {
         .max(30)
         .default(1)
         .describe(
-            'The number of days to get the tasks for, starting from the start date. Default is 1 which means only tasks for the start date.',
+            'How many days to cover, counting the start date as the first, so 7 lists a week.',
         ),
     limit: z
         .number()
@@ -79,7 +79,7 @@ export const ArgsSchema = {
         .min(1)
         .max(ApiLimits.TASKS_MAX)
         .default(ApiLimits.TASKS_DEFAULT)
-        .describe('The maximum number of tasks to return. Default is 10.'),
+        .describe('How many tasks to return in one page. Pass the returned cursor to get more.'),
     cursor: z
         .string()
         .optional()
@@ -96,7 +96,7 @@ export const ArgsSchema = {
         .enum(RESPONSIBLE_USER_FILTERING)
         .optional()
         .describe(
-            "Filter when responsibleUser is omitted. 'assigned'=assigned to others; 'unassignedOrMe'=unassigned+mine; 'all'=everyone. Default: 'unassignedOrMe'.",
+            "Whose tasks to include when responsibleUser is not set: tasks assigned to someone else ('assigned'), unassigned tasks and tasks assigned to the user ('unassignedOrMe', used when omitted), or all tasks ('all').",
         ),
     ...LabelsSchema,
 }

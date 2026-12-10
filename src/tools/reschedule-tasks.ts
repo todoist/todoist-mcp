@@ -23,8 +23,8 @@ const TaskRescheduleSchema = z.object({
         .string()
         .min(1)
         .describe(
-            'The new date for the task. Use YYYY-MM-DD for date-only, or YYYY-MM-DDTHH:MM:SS for datetime. ' +
-                'If date-only is provided and the task already has a specific time, the existing time is preserved.',
+            'The new date, as YYYY-MM-DD, or YYYY-MM-DDTHH:MM:SS for a date and time. ' +
+                'A date alone keeps the time the task already has.',
         ),
     duration: z
         .string()
@@ -55,8 +55,7 @@ const rescheduleTasks = {
         'Only the date (and duration, if given) changes, so recurrence patterns stay intact, ' +
         'where replacing the whole due string would wipe them. ' +
         'Use this when moving recurring tasks to a different date or time without altering their repeat pattern. ' +
-        'Without a due date, the deadline moves. ' +
-        `Send at most ${BatchLimits.BULK_ACTIONS_PER_OPERATION} tasks per call. Split larger lists into sequential batches and combine the results.`,
+        'Without a due date, the deadline moves.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

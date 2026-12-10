@@ -43,7 +43,7 @@ const OutputSchema = {
 const findReminders = {
     name: ToolNames.FIND_REMINDERS,
     description:
-        'Find reminders by task ID (returns all reminder types), or get a specific reminder by its ID. Use reminderId for time-based reminders and locationReminderId for location reminders.',
+        "Find reminders by task ID (returns all reminder types), or get a specific reminder by its ID. Use reminderId for time-based reminders and locationReminderId for location reminders. Returns each reminder's ID, type, task, recipient, and its timing or place.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

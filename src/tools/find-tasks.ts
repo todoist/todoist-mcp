@@ -39,10 +39,11 @@ const ArgsSchema = {
     projectId: z
         .string()
         .optional()
-        .describe(
-            'Find tasks in this project. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
-        ),
-    sectionId: z.string().optional().describe('Find tasks in this section.'),
+        .describe('Find tasks in this project. Use "inbox" for the inbox.'),
+    sectionId: z
+        .string()
+        .optional()
+        .describe('The ID of a section; only tasks in that section are returned.'),
     parentId: z.string().optional().describe('Find subtasks of this parent task.'),
     responsibleUser: z
         .string()
@@ -54,7 +55,7 @@ const ArgsSchema = {
         .enum(RESPONSIBLE_USER_FILTERING)
         .optional()
         .describe(
-            'How to filter by responsible user when responsibleUser is not provided. "assigned" = only tasks assigned to others; "unassignedOrMe" = only unassigned tasks or tasks assigned to me; "all" = all tasks regardless of assignment. Default value will be `unassignedOrMe`.',
+            'Whose tasks to include when responsibleUser is not set: tasks assigned to someone else ("assigned"), unassigned tasks and tasks assigned to the user ("unassignedOrMe", used when omitted), or all tasks ("all").',
         ),
     limit: z
         .number()
@@ -62,7 +63,7 @@ const ArgsSchema = {
         .min(1)
         .max(ApiLimits.TASKS_MAX)
         .default(ApiLimits.TASKS_DEFAULT)
-        .describe('The maximum number of tasks to return.'),
+        .describe('How many tasks to return in one page. Pass the returned cursor to get more.'),
     cursor: z
         .string()
         .optional()

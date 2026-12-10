@@ -35,7 +35,7 @@ const TaskSchema = z.object({
         .string()
         .min(1)
         .describe(
-            'The task name/title. Should be concise and actionable (e.g., "Review PR #123", "Call dentist"). For longer content, use the description field instead. Supports Markdown.',
+            'The task name shown in task lists. Keep it short and actionable, e.g. "Call dentist"; put longer detail in description. Supports Markdown.',
         ),
     description: optionalString(
         'Additional details, notes, or context for the task. Use this for longer content rather than putting it in the task name. Supports Markdown.',
@@ -52,16 +52,20 @@ const TaskSchema = z.object({
         .array(z.string())
         .max(BatchLimits.LABELS_PER_TASK)
         .optional()
-        .describe('The labels to attach to the task.'),
+        .describe('Label names (not IDs) to tag the task with.'),
     projectId: optionalString(
-        'The project ID to add this task to. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
+        'The ID of the project to add the task to, or "inbox". When omitted, the task goes to the project of its section or parent, or else to the inbox.',
     ),
-    sectionId: optionalString('The section ID to add this task to.'),
+    sectionId: optionalString(
+        'The ID of a section to place the task in, which also sets its project. Omit to add the task outside any section.',
+    ),
     parentId: optionalString('The parent task ID (for subtasks).'),
     order: z
         .number()
         .optional()
-        .describe('Position of the task among sibling tasks under the same parent/section.'),
+        .describe(
+            'Position among the tasks under the same parent or section; lower comes first. When omitted, the task goes at the end.',
+        ),
     responsibleUser: optionalString(
         'Assign task to this user. Can be "me" (assigns to current user), a user ID, name, or email address. User must be a collaborator on the target project.',
     ),
@@ -74,11 +78,7 @@ const TaskSchema = z.object({
 })
 
 const ArgsSchema = {
-    tasks: z
-        .array(TaskSchema)
-        .min(1)
-        .max(MAX_TASKS_PER_OPERATION)
-        .describe(`The array of tasks to add (max ${MAX_TASKS_PER_OPERATION}).`),
+    tasks: z.array(TaskSchema).min(1).max(MAX_TASKS_PER_OPERATION).describe('The tasks to add.'),
 }
 
 const OutputSchema = {
@@ -95,7 +95,7 @@ const OutputSchema = {
 const addTasks = {
     name: ToolNames.ADD_TASKS,
     description:
-        'Add one or more tasks to a project, section, or parent. Supports assignment to project collaborators.',
+        'Add one or more tasks to a project, section, or parent. Supports assignment to project collaborators. Returns each created task with its ID, and the reason for each task that could not be added.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: assigning a task notifies the new assignee.

@@ -23,38 +23,61 @@ import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const RelativeReminderUpdateSchema = z.object({
-    type: z.literal('relative'),
-    id: z.string().min(1).describe('The ID of the relative reminder to update.'),
+    type: z.literal('relative').describe("Must match the reminder's type."),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the relative reminder, as returned when finding or adding reminders.'),
     minuteOffset: z
         .number()
         .int()
         .min(0)
         .optional()
-        .describe('New minute offset before task due time.'),
-    service: ReminderServiceSchema.optional().describe('New delivery method: "email" or "push".'),
+        .describe('How many minutes before the task is due the reminder fires.'),
+    service: ReminderServiceSchema.optional().describe(
+        'How the reminder reaches the person: by email or as a push notification.',
+    ),
     isUrgent: ReminderIsUrgentSchema,
     notifyUser: ReminderNotifyUserUpdateSchema,
 })
 
 const AbsoluteReminderUpdateSchema = z.object({
-    type: z.literal('absolute'),
-    id: z.string().min(1).describe('The ID of the absolute reminder to update.'),
+    type: z.literal('absolute').describe("Must match the reminder's type."),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the absolute reminder, as returned when finding or adding reminders.'),
     due: ReminderDueInputSchema.optional().describe('New due date/time for the reminder.'),
-    service: ReminderServiceSchema.optional().describe('New delivery method: "email" or "push".'),
+    service: ReminderServiceSchema.optional().describe(
+        'How the reminder reaches the person: by email or as a push notification.',
+    ),
     isUrgent: ReminderIsUrgentSchema,
     notifyUser: ReminderNotifyUserUpdateSchema,
 })
 
 const LocationReminderUpdateSchema = z.object({
-    type: z.literal('location'),
-    id: z.string().min(1).describe('The ID of the location reminder to update.'),
-    name: z.string().optional().describe('New location name.'),
-    locLat: z.string().optional().describe('New latitude.'),
-    locLong: z.string().optional().describe('New longitude.'),
+    type: z.literal('location').describe("Must match the reminder's type."),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the location reminder, as returned when finding or adding reminders.'),
+    name: z.string().optional().describe('The place name shown with the reminder.'),
+    locLat: z
+        .string()
+        .optional()
+        .describe('The place\'s latitude in decimal degrees, as a string, e.g. "37.7749".'),
+    locLong: z
+        .string()
+        .optional()
+        .describe('The place\'s longitude in decimal degrees, as a string, e.g. "-122.4194".'),
     locTrigger: LocationTriggerSchema.optional().describe(
-        'New trigger condition: "on_enter" or "on_leave".',
+        'Whether to remind on arriving at the place ("on_enter") or on leaving it ("on_leave").',
     ),
-    radius: z.number().int().optional().describe('New radius in meters.'),
+    radius: z
+        .number()
+        .int()
+        .optional()
+        .describe('How close to the place, in meters, counts as arriving or leaving.'),
     notifyUser: ReminderNotifyUserUpdateSchema,
 })
 
@@ -70,7 +93,7 @@ const ArgsSchema = {
         .min(1)
         .max(MAX_REMINDERS_PER_OPERATION)
         .describe(
-            `Array of reminders to update (max ${MAX_REMINDERS_PER_OPERATION}). Each must include the reminder type and ID. Only include fields that need to change.`,
+            'The reminders to change, each with its type and ID and only the fields that change.',
         ),
 }
 
@@ -91,7 +114,7 @@ const OutputSchema = {
 const updateReminders = {
     name: ToolNames.UPDATE_REMINDERS,
     description:
-        'Update existing reminders. Each reminder must specify its type ("relative", "absolute", or "location") and ID. Only include fields that need to change.',
+        "Change when, how or whom existing reminders remind. Send each reminder's type and ID with only the fields that change; each overwrites the current value, and a new notifyUser hands the reminder to that person. Returns the updated reminders and the reason for each reminder that could not be updated.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {

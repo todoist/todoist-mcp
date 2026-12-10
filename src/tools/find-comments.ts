@@ -11,18 +11,21 @@ const ArgsSchema = {
     projectId: z
         .string()
         .optional()
-        .describe(
-            'Find comments for a specific project. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
-        ),
+        .describe('Find comments for a specific project. Use "inbox" for the inbox.'),
     commentId: z.string().optional().describe('Get a specific comment by ID.'),
-    cursor: z.string().optional().describe('Pagination cursor for retrieving more results.'),
+    cursor: z
+        .string()
+        .optional()
+        .describe(
+            'The nextCursor from the previous call with the same taskId or projectId, to get the next page.',
+        ),
     limit: z
         .number()
         .int()
         .min(1)
         .max(ApiLimits.COMMENTS_MAX)
         .optional()
-        .describe('Maximum number of comments to return'),
+        .describe('How many comments to return in one page.'),
 }
 
 const OutputSchema = {

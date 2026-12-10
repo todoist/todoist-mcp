@@ -11,12 +11,14 @@ export const LabelsSchema = {
         .array()
         .max(ApiLimits.FILTER_VALUES_MAX)
         .optional()
-        .describe('The labels to filter the tasks by'),
+        .describe(
+            'Label names to match, as shown in Todoist (not label IDs). A task matches by the operator below.',
+        ),
     labelsOperator: z
         .enum(LABELS_OPERATORS)
         .optional()
         .describe(
-            'The operator to use when filtering by labels. This will dictate whether a task has all labels, or some of them. Default is "or".',
+            'Whether a task must carry all the labels ("and") or any one of them ("or", used when omitted).',
         ),
 }
 

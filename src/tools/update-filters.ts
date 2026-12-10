@@ -13,14 +13,17 @@ import { ToolNames } from '../utils/tool-names.js'
 import { FilterOutputSchema } from './find-filters.js'
 
 const FilterUpdateSchema = z.object({
-    id: z.string().min(1).describe('The ID of the filter to update.'),
-    name: z.string().min(1).optional().describe('The new name of the filter.'),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the filter, as returned when finding or adding filters.'),
+    name: z.string().min(1).optional().describe("The filter's new name."),
     query: z
         .string()
         .min(1)
         .optional()
         .describe(
-            'The new filter query string. Examples: "today & p1", "#Work & overdue", "@email & today".',
+            'Which tasks the filter shows, in Todoist filter syntax, e.g. "today & p1" or "#Work & overdue". Replaces the current query.',
         ),
     description: z
         .preprocess(
@@ -29,12 +32,17 @@ const FilterUpdateSchema = z.object({
             z
                 .string()
                 .describe(
-                    'A markdown description explaining what the filter is for. Use "remove" to clear the description; omit the field to leave it unchanged.',
+                    'What the filter is for, in Markdown. "remove" clears it; omit it to leave it unchanged.',
                 ),
         )
         .optional(),
     color: ColorSchema,
-    isFavorite: z.boolean().optional().describe('Whether to mark the filter as a favorite.'),
+    isFavorite: z
+        .boolean()
+        .optional()
+        .describe(
+            'Add the filter to favorites (true) or remove it (false). Omit to leave it as is.',
+        ),
 })
 
 type FilterUpdate = z.infer<typeof FilterUpdateSchema>
@@ -45,7 +53,7 @@ const ArgsSchema = {
         .array(FilterUpdateSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(`The filters to update (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`),
+        .describe('The filters to update.'),
 }
 
 const OutputSchema = {
@@ -71,7 +79,8 @@ const OutputSchema = {
 
 const updateFilters = {
     name: ToolNames.UPDATE_FILTERS,
-    description: 'Update one or more existing personal filters with new values.',
+    description:
+        'Change existing personal filters: name, query, description, color or favorite status. Send only the fields that change; each overwrites the current value, so a new query changes which tasks the filter shows. Returns the updated filters, skips a filter sent with no changes, and gives the reason for each filter that could not be updated.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false },

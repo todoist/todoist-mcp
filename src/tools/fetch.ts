@@ -9,7 +9,7 @@ const ArgsSchema = {
         .string()
         .min(1)
         .describe(
-            'A unique identifier for the document in the format "task:{id}" or "project:{id}".',
+            'Which task or project to fetch, as "task:{id}" or "project:{id}", the form search results use.',
         ),
 }
 
@@ -41,7 +41,7 @@ const OutputSchema = {
 const fetch = {
     name: ToolNames.FETCH,
     description:
-        'Fetch the full contents of a task or project by its ID. The ID should be in the format "task:{id}" or "project:{id}". Comments are not included.',
+        'Fetch the full contents of a task or project by its ID. Returns its id, title, the details as text, its Todoist URL, and metadata. Comments are not included.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

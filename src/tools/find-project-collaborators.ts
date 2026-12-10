@@ -14,7 +14,7 @@ const ArgsSchema = {
         .min(1)
         .optional()
         .describe(
-            'Optional. If provided, searches only collaborators of this project. If omitted, searches the collaborators of every shared project the user can access, plus the user themselves.',
+            'The ID of a shared project, as returned when finding projects; only its collaborators are searched. Omit to search every shared project the user can access, plus the user themselves.',
         ),
     searchTerm: z
         .string()
@@ -46,10 +46,11 @@ const OutputSchema = {
 const findProjectCollaborators = {
     name: ToolNames.FIND_PROJECT_COLLABORATORS,
     description:
-        'Find people who share Todoist projects with the user (collaborators, teammates) by name or email, to get their user ID, for example to assign them a task. When projectId is omitted, searches the collaborators of every shared project the user can access, plus the user themselves; an empty result means the person shares none of those projects, not that they have no Todoist account. When projectId is provided, searches only that project. Partial, case-insensitive match on name and email.',
+        "Find people who share Todoist projects with the user (collaborators, teammates) by name or email, to get their user ID, for example to assign them a task. When projectId is omitted, searches the collaborators of every shared project the user can access, plus the user themselves; an empty result means the person shares none of those projects, not that they have no Todoist account. When projectId is provided, searches only that project. Partial, case-insensitive match on name and email. Returns each person's user ID, name and, unless the client hides emails, email; with projectId, also the project's name and whether it is shared.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
+        title: 'Todoist: Find People by Name or Email',
         readOnlyHint: true,
         destructiveHint: false,
         idempotentHint: true,

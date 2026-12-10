@@ -27,8 +27,13 @@ import { ToolNames } from '../utils/tool-names.js'
 const CREATED_REMINDER: CreatedItem = { noun: 'reminder', findWith: ToolNames.FIND_REMINDERS }
 
 const RelativeReminderInputSchema = z.object({
-    type: z.literal('relative'),
-    taskId: z.string().min(1).describe('The ID of the task to set a reminder for.'),
+    type: z
+        .literal('relative')
+        .describe('A reminder that fires a set number of minutes before the task is due.'),
+    taskId: z
+        .string()
+        .min(1)
+        .describe('The ID of the task to remind about, as returned when finding or adding tasks.'),
     minuteOffset: z
         .number()
         .int()
@@ -37,37 +42,51 @@ const RelativeReminderInputSchema = z.object({
             'Minutes before the task due time to trigger the reminder. E.g., 30 for 30 minutes before, 60 for 1 hour before, 1440 for 1 day before.',
         ),
     service: ReminderServiceSchema.optional().describe(
-        'Delivery method: "email" or "push" notification. Defaults to push.',
+        'How the reminder reaches the person: by email, or as a push notification when omitted.',
     ),
     isUrgent: ReminderIsUrgentSchema,
     notifyUser: ReminderNotifyUserSchema,
 })
 
 const AbsoluteReminderInputSchema = z.object({
-    type: z.literal('absolute'),
-    taskId: z.string().min(1).describe('The ID of the task to set a reminder for.'),
+    type: z.literal('absolute').describe('A reminder that fires at a fixed date and time.'),
+    taskId: z
+        .string()
+        .min(1)
+        .describe('The ID of the task to remind about, as returned when finding or adding tasks.'),
     due: ReminderDueInputSchema.describe('The specific date/time for the reminder.'),
     service: ReminderServiceSchema.optional().describe(
-        'Delivery method: "email" or "push" notification. Defaults to push.',
+        'How the reminder reaches the person: by email, or as a push notification when omitted.',
     ),
     isUrgent: ReminderIsUrgentSchema,
     notifyUser: ReminderNotifyUserSchema,
 })
 
 const LocationReminderInputSchema = z.object({
-    type: z.literal('location'),
-    taskId: z.string().min(1).describe('The ID of the task to set a reminder for.'),
-    name: z.string().min(1).describe('Name of the location, e.g. "Office", "Home".'),
-    locLat: z.string().describe('Latitude of the location as a string, e.g. "37.7749".'),
-    locLong: z.string().describe('Longitude of the location as a string, e.g. "-122.4194".'),
+    type: z
+        .literal('location')
+        .describe('A reminder that fires on arriving at or leaving a place.'),
+    taskId: z
+        .string()
+        .min(1)
+        .describe('The ID of the task to remind about, as returned when finding or adding tasks.'),
+    name: z.string().min(1).describe('The place name shown with the reminder, e.g. "Office".'),
+    locLat: z
+        .string()
+        .describe('The place\'s latitude in decimal degrees, as a string, e.g. "37.7749".'),
+    locLong: z
+        .string()
+        .describe('The place\'s longitude in decimal degrees, as a string, e.g. "-122.4194".'),
     locTrigger: LocationTriggerSchema.describe(
-        'When to trigger: "on_enter" (arriving) or "on_leave" (departing).',
+        'Whether to remind on arriving at the place ("on_enter") or on leaving it ("on_leave").',
     ),
     radius: z
         .number()
         .int()
         .optional()
-        .describe('Radius in meters for the geofence. Defaults to server default.'),
+        .describe(
+            "How close to the place, in meters, counts as arriving or leaving. Todoist's default when omitted.",
+        ),
     notifyUser: ReminderNotifyUserSchema,
 })
 
@@ -83,7 +102,7 @@ const ArgsSchema = {
         .min(1)
         .max(MAX_REMINDERS_PER_OPERATION)
         .describe(
-            `Array of reminders to create (max ${MAX_REMINDERS_PER_OPERATION}). Each reminder must specify a type: "relative" (minutes before due), "absolute" (specific date/time), or "location" (geofence trigger).`,
+            'The reminders to create, each of one type: before the task is due, at a fixed time, or at a place.',
         ),
 }
 
@@ -103,7 +122,7 @@ const OutputSchema = {
 const addReminders = {
     name: ToolNames.ADD_REMINDERS,
     description:
-        'Add reminders to tasks. Supports three types: "relative" (minutes before due), "absolute" (specific date/time), or "location" (geofence-triggered). Each reminder must specify a taskId. Reminders notify their creator unless notifyUser says otherwise.',
+        'Add reminders to tasks: a set time before the task is due ("relative"), a fixed date and time ("absolute"), or on arriving at or leaving a place ("location"). A reminder notifies its creator unless notifyUser names someone else. Returns each created reminder with its ID, type, task and timing, and the reason for each reminder that could not be added.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {

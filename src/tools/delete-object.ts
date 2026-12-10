@@ -21,8 +21,15 @@ const entityTypes = [
 ] as const
 
 const ArgsSchema = {
-    type: z.enum(entityTypes).describe('The type of entity to delete.'),
-    id: z.string().min(1).describe('The ID of the entity to delete.'),
+    type: z
+        .enum(entityTypes)
+        .describe(
+            'What kind of object the ID belongs to. A reminder at a place is a location_reminder; a saved template is a template.',
+        ),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the object, as returned when finding, fetching or adding it.'),
 }
 
 const OutputSchema = {

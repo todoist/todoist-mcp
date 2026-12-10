@@ -60,28 +60,34 @@ const ArgsSchema = {
         .enum(['completion', 'due'])
         .default('completion')
         .describe(
-            'The method to use to get the tasks: "completion" to get tasks by completion date (ie, when the task was actually completed), "due" to get tasks by due date (ie, when the task was due to be completed by).',
+            'Which date since and until apply to: the day each task was completed ("completion") or the day it was due ("due").',
         ),
     since: z.iso
         .date()
         .optional()
         .describe(
-            'Optional start date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days before until (or today if until is omitted), resulting in a 7-day window.',
+            'First day of the range. When omitted, 6 days before until (or before today), giving a 7-day range.',
         ),
     until: z.iso
         .date()
         .optional()
         .describe(
-            'Optional end date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.',
+            'Last day of the range. When omitted, 6 days after since, or today when since is omitted too.',
         ),
-    workspaceId: z.string().optional().describe('The ID of the workspace to get the tasks for.'),
-    projectId: z
+    workspaceId: z
         .string()
         .optional()
         .describe(
-            'The ID of the project to get the tasks for. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
+            "The ID of a workspace, as listed among the user's workspaces; only tasks completed in its projects are returned.",
         ),
-    sectionId: z.string().optional().describe('The ID of the section to get the tasks for.'),
+    projectId: z
+        .string()
+        .optional()
+        .describe('The ID of the project to get the tasks for. Use "inbox" for the inbox.'),
+    sectionId: z
+        .string()
+        .optional()
+        .describe('The ID of a section; only tasks completed in that section are returned.'),
     parentId: z.string().optional().describe('The ID of the parent task to get the tasks for.'),
     responsibleUser: z
         .string()
@@ -96,7 +102,7 @@ const ArgsSchema = {
         .min(1)
         .max(ApiLimits.COMPLETED_TASKS_MAX)
         .default(ApiLimits.COMPLETED_TASKS_DEFAULT)
-        .describe('The maximum number of tasks to return.'),
+        .describe('How many tasks to return in one page. Pass the returned cursor to get more.'),
     cursor: z
         .string()
         .optional()

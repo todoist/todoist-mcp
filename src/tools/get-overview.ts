@@ -336,7 +336,7 @@ async function generateProjectOverview(
 const getOverview = {
     name: ToolNames.GET_OVERVIEW,
     description:
-        'Get an overview. Called without a projectId, returns the account\'s project and section structure only — no tasks — for navigation. Pass a projectId (or "inbox" for the Inbox) to get that project\'s sections and tasks, each task naming its section by sectionId.',
+        'Get an overview. Called without a projectId, returns the account\'s project and section structure only — no tasks — for navigation: the projects as a tree with their folders, the inbox and its sections, and the project count. Pass a projectId (or "inbox" for the Inbox) to get that project\'s name, sections and tasks, each task naming its section by sectionId, with task and section counts.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },

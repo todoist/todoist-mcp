@@ -12,13 +12,11 @@ import { executeCreateWithRetry, executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const SectionSchema = z.object({
-    name: z.string().min(1).describe('The name of the section.'),
+    name: z.string().min(1).describe("The section's name, shown as a heading over its tasks."),
     projectId: z
         .string()
         .min(1)
-        .describe(
-            'The ID of the project to add the section to. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
-        ),
+        .describe('The ID of the project to add the section to. Use "inbox" for the inbox.'),
     description: z
         .string()
         .optional()
@@ -30,9 +28,7 @@ const ArgsSchema = {
         .array(SectionSchema)
         .min(1)
         .max(BatchLimits.ITEMS_PER_OPERATION)
-        .describe(
-            `The array of sections to add (up to ${BatchLimits.ITEMS_PER_OPERATION} per call).`,
-        ),
+        .describe('The array of sections to add.'),
 }
 
 const OutputSchema = {
@@ -50,7 +46,8 @@ const OutputSchema = {
 
 const addSections = {
     name: ToolNames.ADD_SECTIONS,
-    description: 'Add one or more new sections to projects.',
+    description:
+        'Create sections, the headings that group tasks within a project. Returns each created section with its ID, and the reason for each section that could not be created.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },

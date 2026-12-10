@@ -15,21 +15,24 @@ import { ToolNames } from '../utils/tool-names.js'
 const reorderableTypes = ['project', 'section'] as const
 
 const ReorderItemSchema = z.object({
-    id: z.string().min(1).describe('The ID of the entity.'),
+    id: z
+        .string()
+        .min(1)
+        .describe('The ID of the project or section, as returned when finding them.'),
     order: z
         .number()
         .int()
         .min(0)
         .optional()
         .describe(
-            '0-based position among its siblings after the reorder: 0 is first, past the end is last. Unlisted siblings keep their relative order.',
+            '0-based position among its siblings after the reorder: 0 is first, past the end is last. Unlisted siblings keep their relative order. Omit to only move a project under parentId.',
         ),
     parentId: z
         .string()
         .min(1)
         .optional()
         .describe(
-            'Move a personal project under this parent project ID, or "root" for the top level. Personal projects only.',
+            'The ID of the personal project to nest this personal project under, or "root" for the top level. Omit to keep its parent.',
         ),
 })
 
@@ -44,7 +47,7 @@ const ArgsSchema = {
         .min(1)
         .max(BatchLimits.BULK_ACTIONS_PER_OPERATION)
         .describe(
-            `Up to ${BatchLimits.BULK_ACTIONS_PER_OPERATION} items per call. Each item needs order and/or parentId. Moves happen first, so order is a position under the new parent.`,
+            'The projects or sections to place, each with order, parentId or both. Moves happen first, so order is a position under the new parent.',
         ),
 }
 
