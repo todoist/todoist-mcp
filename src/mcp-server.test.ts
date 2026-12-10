@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { type ColorKey, TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -15,6 +16,10 @@ import {
 // many characters, and the model sees only the text before the cut:
 // https://code.claude.com/docs/en/mcp#scale-with-mcp-tool-search
 const CLAUDE_CODE_DESCRIPTION_LIMIT = 4_096
+
+// Platform compatibility checks warn past 2 KB of UTF-8, the truncation point they hold Claude Code
+// clients to, so the instructions stay under it with the rules that matter most first.
+const INSTRUCTIONS_BYTE_LIMIT = 2_048
 
 /**
  * Connects `client` to a fresh server, hands it to `use`, and closes both once `use` settles.
@@ -67,6 +72,23 @@ describe('server instructions', () => {
 
         expect(instructions.length).toBeGreaterThan(0)
         expect(instructions.length).toBeLessThanOrEqual(CLAUDE_CODE_DESCRIPTION_LIMIT)
+    })
+
+    it('should fit within 2 KB of UTF-8', async () => {
+        const { instructions } = await readServerCatalogue()
+
+        expect(Buffer.byteLength(instructions, 'utf8')).toBeLessThanOrEqual(INSTRUCTIONS_BYTE_LIMIT)
+    })
+
+    // A client that truncates anyway keeps the start, so the rules a model most often gets wrong
+    // come before any routing detail.
+    it('should open with the rules a model must not get wrong', async () => {
+        const { instructions } = await readServerCatalogue()
+
+        expect(instructions.indexOf('**Never get these wrong**')).toBeLessThan(
+            instructions.indexOf('**Finding things**'),
+        )
+        expect(instructions.indexOf('**reschedule-tasks**')).toBeLessThan(200)
     })
 
     // A model with only this server connected otherwise tells the user the other apps have no MCP
@@ -126,6 +148,25 @@ describe('productivity-analysis prompt', () => {
 })
 
 describe('server info', () => {
+    // Directories show the icon beside the server's name and want a vector or at least 128px.
+    // The icon is the plugin's own, served from this repository, so moving it breaks the link.
+    it('should advertise a high-resolution icon that this repository serves', async () => {
+        const { icons } = (await withClient(async (client) => client.getServerVersion())) ?? {}
+        const repoPrefix = 'https://raw.githubusercontent.com/todoist/todoist-mcp/main/'
+
+        expect(icons).toEqual([
+            {
+                src: `${repoPrefix}plugins/todoist/.claude-plugin/icon.png`,
+                mimeType: 'image/png',
+                sizes: ['512x512'],
+            },
+        ])
+        const iconPath = icons?.[0]?.src.slice(repoPrefix.length) ?? ''
+        const png = readFileSync(new URL(`../${iconPath}`, import.meta.url))
+        // A PNG's IHDR chunk holds its width and height at bytes 16 and 20.
+        expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([512, 512])
+    })
+
     // The description tells the people using a client what the server is for, in a server list
     // or a connector directory, before any tool is listed or called.
     it('should describe what the server does', async () => {
@@ -134,8 +175,10 @@ describe('server info', () => {
         expect(serverVersion).toEqual(
             expect.objectContaining({
                 name: 'todoist-mcp-server',
+                title: 'Todoist',
+                websiteUrl: 'https://github.com/todoist/todoist-mcp',
                 description:
-                    'The official Todoist MCP server. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.',
+                    "The official Todoist MCP server: lets an agent work in a person's Todoist account. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.",
             }),
         )
     })

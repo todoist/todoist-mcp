@@ -365,4 +365,18 @@ describe('MCP App metadata', () => {
         expect(ui?.resourceUri).toMatch(/^ui:\/\/todoist\/task-list@/)
         expect(tool?._meta?.['ui/resourceUri']).toBe(ui?.resourceUri)
     })
+
+    // ChatGPT labels a tool that renders a widget with these while it runs and after it finishes.
+    it('gives find-tasks-by-date status labels for while it runs and after', async () => {
+        const tool = (await listAdvertisedTools(createServer())).find(
+            (advertised) => advertised.name === ToolNames.FIND_TASKS_BY_DATE,
+        )
+
+        expect(tool?._meta).toEqual(
+            expect.objectContaining({
+                'openai/toolInvocation/invoking': 'Finding tasks…',
+                'openai/toolInvocation/invoked': 'Found tasks',
+            }),
+        )
+    })
 })

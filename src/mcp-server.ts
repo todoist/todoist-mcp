@@ -17,52 +17,31 @@ import { CATALOGUE_CACHE_HINT } from './utils/constants.js'
 export const instructions = `
 ## Todoist
 
-Manage Todoist: tasks (priorities, dates, durations, assignees, labels); projects, sections and folders, personal or in workspaces; comments and attachments, filters, reminders, templates, collaborators, user status, activity, overviews and productivity stats.
+**Never get these wrong**
 
-**Dates**
-
-- To move a task to a different date or time use **reschedule-tasks**, never **update-tasks**. It also sets duration, for time-blocking. update-tasks replaces the whole due string, so it refuses a dueString on a recurring task unless replaceRecurrence is true.
-- Never send a task's existing projectId, sectionId or parentId back to **update-tasks** — those fields are treated as a move.
-- All dates respect the user's timezone.
-- Todoist apps hide durations of 24 hours or more ("36h", "3d"): only set one when the user explicitly asks for it.
+- Move a task to another date or time with **reschedule-tasks**, never **update-tasks**; it also sets a duration, for time-blocking.
+- Never send a task's current projectId, sectionId or parentId to **update-tasks**: it treats them as a move.
+- A batch's per-item \`failures\` don't undo the rest: re-send only the failed items you can fix, never the whole batch.
+- **add-comments** notifies only the users in \`notifyUsers\`; "@Ana" in the text notifies nobody.
+- A workspace project must be archived with **project-management** before **delete-object** can delete it.
+- Set a duration of 24 hours or more only when asked: Todoist apps hide it.
 
 **Finding things**
 
-- For "what did I complete?", call **user-info** for the asker's user ID, then **find-activity** with objectType="task", eventType="completed", initiatorId, and dateFrom/dateTo. Without initiatorId the answer covers every collaborator. find-activity reports completion events, including each occurrence of a recurring task; **find-completed-tasks** lists completed tasks, which is not the same question.
-- To resolve a person's name or email to a user ID, use **find-project-collaborators** with just a searchTerm. It covers every shared project you can access plus yourself, so an empty result means they share none of them, not that they do not exist.
-- Before assigning work, call **find-project-collaborators** again with the target projectId: an ID only proves they share *some* project with you, and assignment needs that one.
-- To check whether a task has subtasks, use **fetch-object** with includeChildren, not a speculative **find-tasks**.
-- Filter tasks by label **name**. Label IDs are only for **delete-object** and **update-labels**. Shared labels can be renamed but not recoloured, reordered or favourited.
-
-**Comments**
-
-- Comments notify only the people **add-comments** is handed. When a comment mentions someone, name them in \`notifyUsers\` — writing "@Ana" in the text notifies nobody. Omit \`notifyUsers\` to notify whoever the Todoist apps would, or pass \`["none"]\` to stay silent.
-- Editing a comment cannot notify anyone; only adding one can.
-
-**Deleting and archiving**
-
-- **delete-object** removes every object type, "reminder" and "location_reminder" included; there is no per-type delete tool.
-- A workspace project must be archived with **project-management** before it can be deleted. A personal project can be deleted directly.
+- "What did I complete?": **user-info** for the user's ID, then **find-activity** with objectType "task", eventType "completed", initiatorId, dateFrom and dateTo. **find-completed-tasks** answers a different question.
+- A person's name or email to a user ID: **find-project-collaborators** with a searchTerm. Before assigning, call it again with the target projectId.
+- Whether a task has subtasks: **fetch-object** with includeChildren.
+- Filter tasks by label name. Label IDs are only for **delete-object** and **update-labels**.
 
 **Templates**
 
-- Use **find-templates** when the user names a template without its ID or URL. Start a project from one with **add-projects** and its templateId, or add one to an existing project with **import-into-project**; both write immediately and cannot be undone.
-- **add-template** saves a reusable template from a project ("Save as template"), CSV or scratch; **export-project** returns a CSV instead. Edit, move or share a saved template with **update-template**; to change its layout, sections or tasks, read it with **fetch-object** first, then send the edited content to **update-template**.
+Find one by name with **find-templates**. Start a project from it with **add-projects** and templateId, or add it to a project with **import-into-project**; neither can be undone. To edit one, read it with **fetch-object**, then send the changes to **update-template**.
 
-**Project health**
+**Other**
 
-- Health data may be stale: if isStale is true, call **analyze-project-health** to refresh it before reading again.
-
-**Batches**
-
-- Prefer batches and respect each tool's per-call limit.
-- Per-item \`failures\` from a batch tool don't undo the rest: never retry the whole batch, re-send only the failed items whose reason is fixable.
-
-For a productivity review, call **get-productivity-stats**, then find what the user completed as described under "Finding things".
-
-**Other Todoist apps**
-
-- Todoist Automations (workflows on a schedule or trigger, such as a new project, that can ask the user questions; Pro and Business plans) and Comms (team chat) are separate MCP servers on the same Todoist account: https://ai.todoist.net/mcp/automations and https://ai.todoist.net/mcp/comms. Never say one has no MCP support: tell the user they can add it.
+- If project health isStale, call **analyze-project-health** before reading it again.
+- For a productivity review, call **get-productivity-stats**, then find completions as above.
+- Todoist Automations (scheduled or triggered workflows; Pro and Business) and Comms (team chat) are separate MCP servers on the same account: https://ai.todoist.net/mcp/automations and https://ai.todoist.net/mcp/comms. Never say they have no MCP support.
 `
 
 /**
@@ -71,7 +50,24 @@ For a productivity review, call **get-productivity-stats**, then find what the u
  * it to the model, so anything the model needs to pick a tool belongs in `instructions`.
  */
 const description =
-    'The official Todoist MCP server. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.'
+    "The official Todoist MCP server: lets an agent work in a person's Todoist account. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats."
+
+/**
+ * Where clients and directories send people to learn about the server and set it up.
+ */
+const websiteUrl = 'https://github.com/todoist/todoist-mcp'
+
+/**
+ * The Todoist logo, 512px, shown beside the server's name in clients and directories. It is the
+ * plugin icon in this repository, served from the default branch, so the file must not move.
+ */
+const icons = [
+    {
+        src: 'https://raw.githubusercontent.com/todoist/todoist-mcp/main/plugins/todoist/.claude-plugin/icon.png',
+        mimeType: 'image/png',
+        sizes: ['512x512'],
+    },
+]
 
 /**
  * Create the MCP server.
@@ -89,7 +85,14 @@ function getMcpServer({
     features?: Features
 }) {
     const server = new McpServer(
-        { name: 'todoist-mcp-server', version: TODOIST_MCP_VERSION, description },
+        {
+            name: 'todoist-mcp-server',
+            title: 'Todoist',
+            version: TODOIST_MCP_VERSION,
+            description,
+            websiteUrl,
+            icons,
+        },
         {
             capabilities: {
                 tools: { listChanged: true },

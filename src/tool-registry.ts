@@ -68,6 +68,9 @@ const findTasksByDateWithUi = {
         ui: {
             resourceUri: taskListResourceUri,
         },
+        // ChatGPT shows these while the tool runs and once it has finished (64 characters each).
+        'openai/toolInvocation/invoking': 'Finding tasks…',
+        'openai/toolInvocation/invoked': 'Found tasks',
     },
 }
 
