@@ -949,6 +949,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                     mockTodoistApi,
                 )
 
+                // The API includes until itself and keeps completion times to the microsecond.
                 expect(mockTodoistApi[endpoint]).toHaveBeenCalledWith({
                     since: `${since}T00:00:00.000Z`,
                     until: `${until}T23:59:59.999999Z`,
@@ -969,27 +970,6 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
 
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledOnce()
             expect(mockTodoistApi.getCompletedTasksByDueDate).not.toHaveBeenCalled()
-        })
-
-        it('should end the range at the last microsecond of until, so a task completed in its final second is included', async () => {
-            // The API includes until itself and keeps completion times to the microsecond.
-            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
-
-            await findCompletedTasks.execute(
-                {
-                    getBy: 'completion',
-                    since: '2026-12-09',
-                    until: '2026-12-09',
-                    limit: 50,
-                    labels: [],
-                    labelsOperator: 'or',
-                },
-                mockTodoistApi,
-            )
-
-            expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
-                expect.objectContaining({ until: '2026-12-09T23:59:59.999999Z' }),
-            )
         })
 
         it('should state both limits in its parameters', () => {
