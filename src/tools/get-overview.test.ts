@@ -13,6 +13,7 @@ import {
     mockUnjoinedWorkspaceProject,
     TEST_ERRORS,
     TEST_IDS,
+    LISTED_DESCRIPTION_NOTE,
 } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { userResolver } from '../utils/user-resolver.js'
@@ -332,7 +333,7 @@ describe(`${GET_OVERVIEW} tool`, () => {
             })
         })
 
-        it('should cut long task descriptions and say so once', async () => {
+        it('should replace long task descriptions with previews, and say so once', async () => {
             mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project-id' }))
             mockTodoistApi.getSections.mockResolvedValue({ results: [], nextCursor: null })
             mockTodoistApi.getTasks.mockResolvedValue({
@@ -346,12 +347,10 @@ describe(`${GET_OVERVIEW} tool`, () => {
             const result = await getOverview.execute({ projectId: 'project-id' }, mockTodoistApi)
 
             expect(result.structuredContent.tasks).toEqual([
-                expect.objectContaining({ id: '1', description: `${'a'.repeat(200)}…` }),
+                expect.objectContaining({ id: '1', descriptionPreview: `${'a'.repeat(199)}…` }),
                 expect.objectContaining({ id: '2', description: 'Short note' }),
             ])
-            expect(result.structuredContent.notes).toEqual([
-                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
-            ])
+            expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
         })
     })
 

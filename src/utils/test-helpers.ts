@@ -586,6 +586,10 @@ export function createTestCases<T, E = unknown>(
 /**
  * Common mock IDs used across tests for consistency.
  */
+/** The note a task list carries when it replaced a long description with a preview. */
+export const LISTED_DESCRIPTION_NOTE =
+    'Some descriptions are too long to list: those tasks carry descriptionPreview, their first 200 characters with link URLs removed, instead of description. Read such a task with fetch-object for its full description before quoting or changing it.'
+
 export const TEST_IDS = {
     TASK_1: '8485093748',
     TASK_2: '8485093749',

@@ -7,6 +7,7 @@ import {
     type Project,
     resolveInboxProjectId,
     toListedTasks,
+    type ListedTask,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import {
@@ -209,12 +210,13 @@ type ProjectOverviewStructured = Record<string, unknown> & {
         name: string
     }
     sections: SectionSummary[]
-    tasks: Array<ReturnType<typeof mapTask> & { children: never[] }>
+    tasks: Array<ListedTask & { children: never[] }>
     stats: {
         totalTasks: number
         totalSections: number
         tasksWithoutSection: number
     }
+    notes?: string[]
 }
 
 function buildProjectStructure(

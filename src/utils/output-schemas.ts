@@ -27,6 +27,14 @@ const TaskSchema = z.object({
     completedAt: z.string().optional().describe('ISO 8601.'),
 })
 
+/** A task in a list result, where a long description is replaced by a preview. */
+const ListedTaskSchema = TaskSchema.extend({
+    descriptionPreview: z
+        .string()
+        .optional()
+        .describe('In place of a long description: its start, link URLs removed.'),
+})
+
 /**
  * Schema for a mapped project object returned by tools
  */
@@ -216,6 +224,7 @@ export {
     FolderSchema,
     type FolderSummary,
     LabelSchema,
+    ListedTaskSchema,
     NotesSchema,
     ProjectSchema,
     ReminderSchema,

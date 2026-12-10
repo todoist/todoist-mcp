@@ -1,7 +1,13 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
-import { createMappedTask, createMockUser, TEST_ERRORS, TEST_IDS } from '../utils/test-helpers.js'
+import {
+    createMappedTask,
+    createMockUser,
+    TEST_ERRORS,
+    TEST_IDS,
+    LISTED_DESCRIPTION_NOTE,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { resolveUserNameToId } from '../utils/user-resolver.js'
 import { findTasksByDate } from './find-tasks-by-date.js'
@@ -209,7 +215,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
     })
 
     describe('long descriptions', () => {
-        it('should cut a long description short and say so once', async () => {
+        it('should replace a long description with a preview, and say so once', async () => {
             mockGetTasksByFilter.mockResolvedValue({
                 tasks: [
                     createMappedTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) }),
@@ -226,13 +232,11 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             expect(result.structuredContent.tasks).toEqual([
                 expect.objectContaining({
                     id: '1',
-                    description: `${'a'.repeat(200)}…`,
+                    descriptionPreview: `${'a'.repeat(199)}…`,
                 }),
                 expect.objectContaining({ id: '2', description: 'Short note' }),
             ])
-            expect(result.structuredContent.notes).toEqual([
-                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
-            ])
+            expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
         })
 
         it('should add no note when no description is cut', async () => {

@@ -1,7 +1,12 @@
 import type { CurrentUser, Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
-import { createMockTask, createMockUser, TEST_IDS } from '../utils/test-helpers.js'
+import {
+    createMockTask,
+    createMockUser,
+    TEST_IDS,
+    LISTED_DESCRIPTION_NOTE,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { userResolver } from '../utils/user-resolver.js'
 import { findCompletedTasks } from './find-completed-tasks.js'
@@ -1135,7 +1140,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
     })
 
     describe('long descriptions', () => {
-        it('should cut a long description short and say so once', async () => {
+        it('should replace a long description with a preview, and say so once', async () => {
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
                 items: [createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) })],
                 nextCursor: null,
@@ -1156,13 +1161,12 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             expect(result.structuredContent.tasks).toEqual([
                 expect.objectContaining({
                     id: '1',
-                    description: `${'a'.repeat(200)}…`,
+                    descriptionPreview: `${'a'.repeat(199)}…`,
                 }),
             ])
+            expect(result.structuredContent.tasks[0]).not.toHaveProperty('description')
             expect(result.structuredContent.notes).toHaveLength(2)
-            expect(result.structuredContent.notes).toContainEqual(
-                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
-            )
+            expect(result.structuredContent.notes).toContainEqual(LISTED_DESCRIPTION_NOTE)
         })
     })
 })

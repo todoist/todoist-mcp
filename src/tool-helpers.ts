@@ -24,8 +24,8 @@ import {
 import z from 'zod'
 import { ProjectAccessError } from './tool-execution-error.js'
 import { ApiLimits, OutputLimits } from './utils/constants.js'
+import { previewDescription } from './utils/description-preview.js'
 import { formatDuration } from './utils/duration-parser.js'
-import { markdownToText } from './utils/markdown-to-text.js'
 import { convertNumberToPriority } from './utils/priorities.js'
 import { executeWithRetry, extractHttpStatusCode } from './utils/retry.js'
 import { ToolNames } from './utils/tool-names.js'
@@ -537,55 +537,34 @@ function mapTask(task: Task) {
 
 type MappedTask = ReturnType<typeof mapTask>
 
-const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
-
-/**
- * A preview of a description longer than `limit`: plain text, cut to `limit`
- * characters and ending in "…". Undefined when the description fits, before or
- * after its markdown is stripped. Stripping first keeps the cut from leaving half a
- * link, and counting grapheme clusters keeps it from splitting an emoji.
- */
-function previewDescription(description: string, limit: number): string | undefined {
-    if (description.length <= limit) {
-        return undefined
-    }
-    let kept = ''
-    let count = 0
-    for (const { segment } of graphemes.segment(markdownToText(description))) {
-        if (count === limit) {
-            return `${kept.trimEnd()}…`
-        }
-        kept += segment
-        count++
-    }
-    return undefined
+type ListedTask = Omit<MappedTask, 'description'> & {
+    description?: string
+    descriptionPreview?: string
 }
+
+const LISTED_DESCRIPTION_NOTE = `Some descriptions are too long to list: those tasks carry descriptionPreview, their first ${OutputLimits.LISTED_DESCRIPTION_CHARS} characters with link URLs removed, instead of description. Read such a task with ${ToolNames.FETCH_OBJECT} for its full description before quoting or changing it.`
 
 /**
  * Mapped tasks as a list shows them: a description longer than
- * `OutputLimits.LISTED_DESCRIPTION_CHARS` becomes a short plain-text preview. Long
- * descriptions are most of a list's tokens, and a model rarely needs them to pick a
- * task. Returns a note for the result when any description was shortened.
+ * `OutputLimits.LISTED_DESCRIPTION_CHARS` is replaced by `descriptionPreview`. Long
+ * descriptions are most of a list's tokens, and a model rarely needs them to pick a task.
+ * The preview has its own field so that it can't be written back as the description.
+ * Returns a note for the result when any description was replaced.
  */
-function toListedTasks(tasks: MappedTask[]): { tasks: MappedTask[]; notes?: string[] } {
-    const limit = OutputLimits.LISTED_DESCRIPTION_CHARS
-    let cut = false
-    const listed = tasks.map((task) => {
-        const description = task.description && previewDescription(task.description, limit)
-        if (!description) {
+function toListedTasks(tasks: MappedTask[]): { tasks: ListedTask[]; notes?: string[] } {
+    let replaced = false
+    const listed = tasks.map((task): ListedTask => {
+        const preview =
+            task.description &&
+            previewDescription(task.description, OutputLimits.LISTED_DESCRIPTION_CHARS)
+        if (preview === undefined) {
             return task
         }
-        cut = true
-        return { ...task, description }
+        replaced = true
+        const { description: _, ...rest } = task
+        return { ...rest, descriptionPreview: preview }
     })
-    return {
-        tasks: listed,
-        notes: cut
-            ? [
-                  `Descriptions over ${limit} characters are shortened to a plain-text preview ending in "…". Read the task with ${ToolNames.FETCH_OBJECT} for the full text.`,
-              ]
-            : undefined,
-    }
+    return { tasks: listed, notes: replaced ? [LISTED_DESCRIPTION_NOTE] : undefined }
 }
 
 /**
@@ -770,7 +749,7 @@ function mapReminder(reminder: Reminder) {
     }
 }
 
-export type { MappedTask }
+export type { ListedTask, MappedTask }
 export {
     getTasksByFilter,
     mapActivityEvent,

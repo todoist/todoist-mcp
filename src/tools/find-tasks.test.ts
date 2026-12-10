@@ -7,6 +7,7 @@ import {
     createMockLabel,
     createMockTask,
     createMockUser,
+    LISTED_DESCRIPTION_NOTE,
     paginateLikeApi,
     TEST_ERRORS,
     TEST_IDS,
@@ -370,10 +371,12 @@ describe(`${FIND_TASKS} tool`, () => {
     })
 
     describe('long descriptions', () => {
-        it('should cut a long description short and say so once', async () => {
+        it('should replace each long description with a preview, and say so once', async () => {
             mockTodoistApi.getTasks.mockResolvedValue(
                 createMockApiResponse([
-                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) }),
+                    createMockTask({ id: '1', description: 'a'.repeat(250) }),
+                    createMockTask({ id: '2', description: 'b'.repeat(250) }),
+                    createMockTask({ id: '3', description: 'Short **markdown** stays.' }),
                 ]),
             )
 
@@ -382,29 +385,18 @@ describe(`${FIND_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.structuredContent.tasks).toEqual([
-                expect.objectContaining({
-                    id: '1',
-                    description: `${'a'.repeat(200)}…`,
-                }),
-            ])
-            expect(result.structuredContent.notes).toEqual([
-                'Descriptions over 200 characters are shortened to a plain-text preview ending in "…". Read the task with fetch-object for the full text.',
-            ])
+            const [first, second, short] = result.structuredContent.tasks
+            expect(first).not.toHaveProperty('description')
+            expect(first?.descriptionPreview).toBe(`${'a'.repeat(199)}…`)
+            expect(second?.descriptionPreview).toBe(`${'b'.repeat(199)}…`)
+            expect(short?.description).toBe('Short **markdown** stays.')
+            expect(short).not.toHaveProperty('descriptionPreview')
+            expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
         })
 
-        it.each([
-            ['a single emoji', '🎉'],
-            ['a flag', '🇯🇵'],
-            ['a skin-toned emoji', '👍🏽'],
-        ])('should not split %s on the cut', async (_, emoji) => {
+        it('should leave a list with no long description without a note', async () => {
             mockTodoistApi.getTasks.mockResolvedValue(
-                createMockApiResponse([
-                    createMockTask({
-                        id: '1',
-                        description: `${'a'.repeat(199)}${emoji}${emoji} more`,
-                    }),
-                ]),
+                createMockApiResponse([createMockTask({ id: '1', description: 'a'.repeat(200) })]),
             )
 
             const result = await findTasks.execute(
@@ -412,26 +404,30 @@ describe(`${FIND_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.structuredContent.tasks[0]?.description).toBe(
-                `${'a'.repeat(199)}${emoji}…`,
-            )
-        })
-
-        it.each([
-            ['ends in an emoji', `${'a'.repeat(199)}👍🏽`],
-            ['fits once its markdown is stripped', `**${'a'.repeat(200)}**`],
-        ])('should leave a description that %s as it is', async (_, description) => {
-            mockTodoistApi.getTasks.mockResolvedValue(
-                createMockApiResponse([createMockTask({ id: '1', description })]),
-            )
-
-            const result = await findTasks.execute(
-                { projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
-                mockTodoistApi,
-            )
-
-            expect(result.structuredContent.tasks[0]?.description).toBe(description)
+            expect(result.structuredContent.tasks[0]?.description).toBe('a'.repeat(200))
             expect(result.structuredContent.notes).toBeUndefined()
+        })
+
+        it('should preview long descriptions when listing by assignee only', async () => {
+            mockResolveUserNameToId.mockResolvedValue({
+                userId: 'specific-user-id',
+                displayName: 'John Doe',
+                email: 'john@example.com',
+            })
+            mockTodoistApi.getTasksByFilter.mockResolvedValue({
+                results: [createMockTask({ id: '1', description: 'a'.repeat(250) })],
+                nextCursor: null,
+            })
+
+            const result = await findTasks.execute(
+                { responsibleUser: 'John Doe', limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks[0]?.descriptionPreview).toBe(
+                `${'a'.repeat(199)}…`,
+            )
+            expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
         })
     })
 
@@ -1025,7 +1021,7 @@ describe(`${FIND_TASKS} tool`, () => {
     })
 
     describe('markdown content preservation', () => {
-        it('should keep markdown in content and preview a long markdown description as plain text', async () => {
+        it("should keep markdown in content, and drop link URLs from a long description's preview", async () => {
             const richMarkdownContent = 'Test **bold** task with [link](https://example.com)'
             const richMarkdownDescription = `This is a **comprehensive test** of markdown syntax in Todoist task descriptions:
 
@@ -1070,8 +1066,8 @@ End of test content.`
             expect(structuredContent.tasks).toEqual([
                 expect.objectContaining({
                     content: richMarkdownContent,
-                    description:
-                        'This is a comprehensive test of markdown syntax in Todoist task descriptions: Links Wikipedia - Test Link GitHub Repository Google Search Text Formatting Bold text here Italic text here Bold and itali…',
+                    descriptionPreview:
+                        'This is a **comprehensive test** of markdown syntax in Todoist task descriptions: ### Links Wikipedia - Test Link GitHub Repository Google Search ### Text Formatting **Bold text here** *Italic text h…',
                 }),
             ])
         })
