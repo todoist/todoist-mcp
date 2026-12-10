@@ -708,7 +708,7 @@ const MAX_CONCURRENCY = 4
  * a malformed field the way it would read any other bad data. `satisfies` ties
  * it to the tool's own output type, so a renamed or added field breaks here
  * rather than drifting quietly. Formats must match too — `currentLocalTime`
- * is what `toLocaleString('en-US', …)` produces, not ISO.
+ * is ISO 8601 with the zone's offset, as the tool sends it.
  */
 const CONTEXT_TOOLS: Record<string, unknown> = {
     [ToolNames.USER_INFO]: {
@@ -716,7 +716,7 @@ const CONTEXT_TOOLS: Record<string, unknown> = {
         userId: EVAL_USER_ID,
         fullName: 'Eval User',
         timezone: 'Europe/London',
-        currentLocalTime: '08/11/2026, 09:30:00',
+        currentLocalTime: '2026-08-11T09:30:00+01:00',
         startDay: 1,
         startDayName: 'Monday',
         weekStartDate: '2026-08-10',

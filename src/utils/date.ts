@@ -98,6 +98,16 @@ export function getZoneOffsetMinutes(instant: number, timeZone: string): number 
     }
 }
 
+/**
+ * The date and time `timeZone` shows at `date`, in ISO 8601 with its UTC offset, such as
+ * "2026-12-10T11:27:07+05:30". UTC when the runtime does not know the zone.
+ */
+export function formatLocalIsoDateTime(date: Date, timeZone: string): string {
+    const offsetMinutes = getZoneOffsetMinutes(date.getTime(), timeZone) ?? 0
+    const local = new Date(date.getTime() + offsetMinutes * 60_000).toISOString().slice(0, 19)
+    return `${local}${formatGmtOffset(offsetMinutes)}`
+}
+
 const MINUTE_MS = 60_000
 
 /**
