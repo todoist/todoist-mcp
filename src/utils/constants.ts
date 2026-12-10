@@ -12,6 +12,12 @@ export const ONE_HOUR_MS = 60 * 60 * 1000
 export const ONE_YEAR_MS = 365 * 24 * ONE_HOUR_MS
 
 /**
+ * Days of activity history a free plan keeps. The API does not report a plan's limit, so
+ * this only shapes advice; the API stays the judge of what a request may read.
+ */
+export const FREE_PLAN_ACTIVITY_DAYS = 7
+
+/**
  * Freshness hint stamped on the catalogue results (`tools/list`, `prompts/list`,
  * the resource lists, `server/discover` and the skills) for clients on protocol
  * revision 2026-07-28 or later.

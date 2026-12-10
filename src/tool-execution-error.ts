@@ -648,6 +648,16 @@ export class UnconfirmedCreateError extends Error {
  * as which object the call was acting on. It formats as its cause followed by
  * the context, and keeps the cause's status, so a retry treats it as the cause.
  */
+/**
+ * The refusal the activity log gives a request for activity older than the plan keeps.
+ * Its tag and code are those of any plan refusal, so only the API's explanation tells it
+ * apart; should that wording change, the error keeps the general PREMIUM_ONLY advice.
+ */
+export function isActivityHistoryLimitError(error: unknown): boolean {
+    const info = extractApiErrorInfo(error)
+    return info?.tag === 'PREMIUM_ONLY' && /history limit/i.test(info.message ?? '')
+}
+
 export class ErrorWithContext extends Error {
     readonly context: string
     readonly httpStatusCode?: number

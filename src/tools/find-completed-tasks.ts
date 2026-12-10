@@ -7,7 +7,7 @@ import {
     resolveInboxProjectId,
     toListedTasks,
 } from '../tool-helpers.js'
-import { ApiLimits } from '../utils/constants.js'
+import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
 import {
     getDateInOffset,
     getStartOfDay,
@@ -221,6 +221,8 @@ const findCompletedTasks = {
                 { ...effectiveArgs, projectId: resolvedProjectId },
                 userGmtOffset,
                 userTimezone,
+                // Every other status, or none, leaves the API to judge what can be read.
+                user.premiumStatus === 'not_premium' ? FREE_PLAN_ACTIVITY_DAYS : undefined,
             ),
             ...(listed.notes ?? []),
         ]
@@ -252,6 +254,7 @@ function recurringCompletionsNote(
     args: ResolvedFindCompletedTasksArgs,
     userGmtOffset: string,
     userTimezone: string | null | undefined,
+    activityDays: number | undefined,
 ): string {
     const leftOut = 'Completions of recurring tasks that are still active are not in this list.'
     const scope = [
@@ -271,13 +274,28 @@ function recurringCompletionsNote(
         : ''
     const actor = args.responsibleUser ? ' Its initiatorId selects who completed the task.' : ''
 
+    const planLimit =
+        activityDays && `The user's plan keeps only the last ${activityDays} days of activity`
+
     if (args.getBy === 'due') {
-        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}`
+        const keptOnly = planLimit ? ` ${planLimit}, so it reports only those.` : ''
+        return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}${keptOnly}`
     }
     const startOfDay = (date: string) =>
         getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset })
     const dateFrom = startOfDay(args.since)
     const dateTo = startOfDay(shiftDateStringByDays(args.until, 1))
+    if (planLimit) {
+        const oldestKept = Date.now() - activityDays * 86_400_000
+        if (Date.parse(dateTo) <= oldestKept) {
+            return `${leftOut} ${planLimit}, where they are reported, so they cannot be looked up for this range: tell the user they were not checked.`
+        }
+        // Without dateFrom the API starts at the oldest activity the plan keeps, which
+        // spares computing that instant here.
+        if (Date.parse(dateFrom) < oldestKept) {
+            return `${leftOut} ${planLimit}. To include the ones from then, call ${FIND_ACTIVITY} with objectType "task", eventType "completed"${scope} and dateTo "${dateTo}", without dateFrom, and tell the user that earlier ones were not checked.${limitations}${actor}`
+        }
+    }
     return `${leftOut} To include them, call ${FIND_ACTIVITY} with objectType "task", eventType "completed"${scope}, dateFrom "${dateFrom}" and dateTo "${dateTo}".${limitations}${actor}`
 }
 

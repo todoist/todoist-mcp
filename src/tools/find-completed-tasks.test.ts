@@ -477,7 +477,10 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             async (getBy) => {
                 mockBothModes([])
                 mockTodoistApi.getUser.mockResolvedValue(
-                    createMockUser({ inboxProjectId: 'inbox-42' }),
+                    createMockUser({
+                        inboxProjectId: 'inbox-42',
+                        premiumStatus: 'current_personal_plan',
+                    }),
                 )
 
                 const result = await findCompletedTasks.execute(
@@ -506,6 +509,69 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 if (getBy === 'due') expect(note).not.toContain('dateFrom')
             },
         )
+
+        describe('on a free plan, which keeps 7 days of activity', () => {
+            const FREE_PLAN = "The user's plan keeps only the last 7 days of activity"
+
+            beforeEach(() => {
+                vi.useFakeTimers()
+                vi.setSystemTime(new Date('2026-12-10T12:00:00Z'))
+                mockBothModes([])
+            })
+            afterEach(() => {
+                vi.useRealTimers()
+            })
+
+            async function noteFor(
+                getBy: 'completion' | 'due',
+                since: string,
+                until: string,
+                premiumStatus: CurrentUser['premiumStatus'] = 'not_premium',
+            ) {
+                mockTodoistApi.getUser.mockResolvedValue(createMockUser({ premiumStatus }))
+                const result = await findCompletedTasks.execute(
+                    { getBy, since, until, limit: 50, labels: [], labelsOperator: 'or' },
+                    mockTodoistApi,
+                )
+                return result.structuredContent.notes
+            }
+
+            it('should offer only the part the plan keeps, by leaving out dateFrom', async () => {
+                expect(await noteFor('completion', '2026-11-20', '2026-12-09')).toEqual([
+                    `${LEFT_OUT} ${FREE_PLAN}. To include the ones from then, call find-activity with objectType "task", eventType "completed" and dateTo "2026-12-10T00:00:00+00:00", without dateFrom, and tell the user that earlier ones were not checked.`,
+                ])
+            })
+
+            it('should say they cannot be looked up when the whole range is older', async () => {
+                expect(await noteFor('completion', '2026-11-01', '2026-11-20')).toEqual([
+                    `${LEFT_OUT} ${FREE_PLAN}, where they are reported, so they cannot be looked up for this range: tell the user they were not checked.`,
+                ])
+            })
+
+            it('should offer the whole range when the plan keeps all of it', async () => {
+                expect(await noteFor('completion', '2026-12-05', '2026-12-09')).toEqual([
+                    `${LEFT_OUT} To include them, call find-activity with objectType "task", eventType "completed", dateFrom "2026-12-05T00:00:00+00:00" and dateTo "2026-12-10T00:00:00+00:00".`,
+                ])
+            })
+
+            it('should say that only the last 7 days are reported for a getBy "due" result', async () => {
+                expect(await noteFor('due', '2026-11-20', '2026-12-09')).toEqual([
+                    `${LEFT_OUT} find-activity with objectType "task" and eventType "completed" reports them, but only by completion time: it cannot match a due-date range. ${FREE_PLAN}, so it reports only those.`,
+                ])
+            })
+
+            it.each([
+                'current_personal_plan',
+                'legacy_personal_plan',
+                'teams_business_member',
+            ] as const)('should offer the whole range to a %s user', async (premiumStatus) => {
+                expect(
+                    await noteFor('completion', '2026-11-20', '2026-12-09', premiumStatus),
+                ).toEqual([
+                    `${LEFT_OUT} To include them, call find-activity with objectType "task", eventType "completed", dateFrom "2026-11-20T00:00:00+00:00" and dateTo "2026-12-10T00:00:00+00:00".`,
+                ])
+            })
+        })
 
         it('should say in its description that neither getBy mode returns them', () => {
             expect(findCompletedTasks.description).toContain(
@@ -766,7 +832,10 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             'should cover whole days when $name',
             async ({ tzInfo, since, until, expectedSince, expectedUntil, expectedHint }) => {
                 mockTodoistApi.getUser.mockResolvedValue(
-                    createMockUser({ tzInfo: { ...tzInfo, minutes: 0 } }),
+                    createMockUser({
+                        tzInfo: { ...tzInfo, minutes: 0 },
+                        premiumStatus: 'current_personal_plan',
+                    }),
                 )
                 mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
                     items: [],

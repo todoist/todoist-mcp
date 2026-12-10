@@ -1,7 +1,8 @@
 import type { ACTIVITY_EVENT_TYPES, ActivityEvent, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
-import { createMockUser } from '../utils/test-helpers.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
+import { createApiError, createMockUser } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { findActivity } from './find-activity.js'
 
@@ -427,6 +428,56 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 limit: 50,
                 cursor: null,
             })
+        })
+    })
+
+    describe("past the plan's activity history", () => {
+        // What the API answers a free plan for a date older than the 7 days it keeps.
+        function historyLimitError(
+            error = "Activity older than the plan's history limit is a premium only feature",
+        ) {
+            return createApiError({ status: 403, error, tag: 'PREMIUM_ONLY', code: 32 })
+        }
+
+        async function callError(args: Parameters<typeof findActivity.execute>[0]) {
+            const error = await findActivity
+                .execute(args, mockTodoistApi)
+                .catch((thrown: unknown) => thrown)
+            // What the MCP client receives, which caps a plain error's length.
+            return formatToolExecutionError(error)
+        }
+
+        it('should say to retry without dateFrom, which starts the results at the oldest activity the plan keeps', async () => {
+            mockTodoistApi.getActivityLogs.mockRejectedValue(historyLimitError())
+
+            expect(
+                await callError({
+                    objectType: 'task',
+                    eventType: 'completed',
+                    dateFrom: '2026-11-01T00:00:00+01:00',
+                    dateTo: '2026-12-10T00:00:00+01:00',
+                    limit: 20,
+                }),
+            ).toBe(
+                "dateFrom is older than the user's plan keeps activity (7 days on the free plan). Retry without dateFrom, keeping everything else, and tell the user that older activity needs a plan upgrade.",
+            )
+        })
+
+        it('should say not to retry when there is no dateFrom to drop', async () => {
+            mockTodoistApi.getActivityLogs.mockRejectedValue(historyLimitError())
+
+            expect(await callError({ dateTo: '2026-11-20T00:00:00Z', limit: 20 })).toBe(
+                "All of this range is older than the user's plan keeps activity (7 days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.",
+            )
+        })
+
+        it('should leave any other plan refusal to the shared explanation', async () => {
+            const noActivityLog = historyLimitError('Activity log is a premium only feature')
+            mockTodoistApi.getActivityLogs.mockRejectedValue(noActivityLog)
+
+            await expect(
+                findActivity.execute({ dateFrom: '2026-12-09', limit: 20 }, mockTodoistApi),
+            ).rejects.toBe(noActivityLog)
         })
     })
 
