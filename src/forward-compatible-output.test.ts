@@ -1,0 +1,118 @@
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
+import { listAdvertisedTools } from '@todoist/mcp-core/testing'
+import { beforeAll, describe, expect, it } from 'vitest'
+import { getMcpServer } from './mcp-server.js'
+
+/**
+ * Clients cache `tools/list` and check each result against the output schema they cached,
+ * rejecting a missing required field or a property it doesn't declare. The next major release
+ * trims results: it drops `totalCount` and default task fields, and adds `notes`,
+ * `descriptionPreview`, `unjoinedTotal` and a created section's `projectId`. This release declares
+ * that shape ahead of time, so a client holding these schemas still accepts those results.
+ */
+const NOTE = 'Some descriptions are too long to list: fetch the task for the full text.'
+const PLAIN_TASK = { id: '1', content: 'Plain', priority: 'p4', projectId: 'p' }
+const RECURRING_TASK = {
+    id: '2',
+    content: 'Water the plants',
+    description: 'Twice on Sundays.',
+    priority: 'p3',
+    projectId: 'p',
+    recurring: 'every day',
+}
+const LONG_TASK = {
+    id: '3',
+    content: 'Fix the login bug',
+    priority: 'p1',
+    projectId: 'p',
+    descriptionPreview: 'Steps to reproduce: open the app…',
+}
+
+const NEXT_RELEASE_RESULTS: Array<[string, Record<string, unknown>]> = [
+    [
+        'find-tasks',
+        { tasks: [PLAIN_TASK, RECURRING_TASK, LONG_TASK], hasMore: false, notes: [NOTE] },
+    ],
+    [
+        'find-tasks-by-date',
+        {
+            tasks: [LONG_TASK],
+            hasMore: true,
+            nextCursor: 'next',
+            appliedFilters: { startDate: 'today', daysCount: 7 },
+            notes: [NOTE],
+        },
+    ],
+    [
+        'find-completed-tasks',
+        {
+            tasks: [
+                { ...PLAIN_TASK, checked: true },
+                { ...LONG_TASK, checked: true },
+            ],
+            hasMore: false,
+            appliedFilters: { since: '2026-12-01', until: '2026-12-10' },
+            notes: [NOTE],
+        },
+    ],
+    [
+        'fetch-object',
+        {
+            type: 'task',
+            id: '2',
+            object: { ...RECURRING_TASK, checked: true },
+            notes: ['A caveat about this task.'],
+        },
+    ],
+    [
+        'find-projects',
+        {
+            projects: [],
+            hasMore: false,
+            unjoinedProjects: [
+                { id: 'w1', name: 'Roadmap', workspaceId: 'ws', url: 'https://app.todoist.com' },
+            ],
+            unjoinedHasMore: true,
+            unjoinedTotal: 40,
+            notes: ['Check with the user before joining.'],
+        },
+    ],
+    ['find-labels', { labels: [], hasMore: true, nextCursor: 'next' }],
+    [
+        'add-sections',
+        {
+            sections: [{ id: 's', name: 'Next', sectionOrder: 1, projectId: 'p' }],
+            failures: [],
+            totalRequested: 1,
+            successCount: 1,
+            failureCount: 0,
+        },
+    ],
+    [
+        'get-overview',
+        {
+            type: 'project_overview',
+            project: { id: 'p', name: 'Work' },
+            sections: [],
+            tasks: [{ ...LONG_TASK, children: [] }],
+            stats: { totalTasks: 1, totalSections: 0, tasksWithoutSection: 1 },
+            notes: [NOTE],
+        },
+    ],
+]
+
+describe('output schemas', () => {
+    let tools: Awaited<ReturnType<typeof listAdvertisedTools>>
+
+    beforeAll(async () => {
+        tools = await listAdvertisedTools(getMcpServer({ token: 'test-token' }))
+    })
+
+    it.each(NEXT_RELEASE_RESULTS)('should accept the next release’s %s result', (name, result) => {
+        const schema = tools.find((tool) => tool.name === name)?.outputSchema
+
+        expect(schema).toBeDefined()
+        const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(result)
+        expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
+    })
+})

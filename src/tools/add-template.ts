@@ -4,6 +4,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { formatBatchItemError } from '../tool-execution-error.js'
 import { getProjectOrExplain, isWorkspaceProject } from '../tool-helpers.js'
 import { ColorOutputSchema, colorSchemaWithDefault } from '../utils/colors.js'
+import { NotesSchema } from '../utils/output-schemas.js'
 import { executeWithRetry, extractHttpStatusCode } from '../utils/retry.js'
 import {
     outlineTemplateContent,
@@ -81,6 +82,7 @@ const OutputSchema = {
         .record(z.string(), z.unknown())
         .optional()
         .describe('The draft. Edit it and send it back as `content` to save it.'),
+    notes: NotesSchema,
 }
 
 const BLANK_CONTENT: ToolTemplateContent = {

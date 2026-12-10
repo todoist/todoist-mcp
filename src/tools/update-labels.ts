@@ -4,7 +4,11 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
-import { FailureSchema, LabelSchema as LabelOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    LabelSchema as LabelOutputSchema,
+    NotesSchema,
+} from '../utils/output-schemas.js'
 import { appendFailureSummary } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -74,6 +78,7 @@ const OutputSchema = {
             failureCount: z.number(),
         })
         .describe('Summary of operations performed.'),
+    notes: NotesSchema,
 }
 
 const updateLabels = {

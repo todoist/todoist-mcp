@@ -1,5 +1,7 @@
+import { removeNullFields } from '@todoist/mcp-core'
 import type { ProductivityStats, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
+import { z } from 'zod'
 import { TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getProductivityStats } from './get-productivity-stats.js'
@@ -175,6 +177,20 @@ describe(`${GET_PRODUCTIVITY_STATS} tool`, () => {
         expect(text).not.toContain('Recent Weekly Completions')
         expect(result.structuredContent?.daysItems).toHaveLength(0)
         expect(result.structuredContent?.weekItems).toHaveLength(0)
+    })
+
+    it('should match its output schema when the user has no project colors', async () => {
+        mockTodoistApi.getProductivityStats.mockResolvedValue(
+            createMockStats({ projectColors: {} }),
+        )
+
+        const result = await getProductivityStats.execute({}, mockTodoistApi)
+
+        expect(() =>
+            z
+                .object(getProductivityStats.outputSchema)
+                .parse(removeNullFields(result.structuredContent)),
+        ).not.toThrow()
     })
 
     it('should propagate API errors', async () => {

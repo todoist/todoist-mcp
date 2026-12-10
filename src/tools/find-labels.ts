@@ -32,14 +32,15 @@ const ArgsSchema = {
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The found personal labels.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of labels in this page.'),
+    totalCount: z.number().optional().describe('The total number of labels in this page.'),
     hasMore: z.boolean(),
     sharedLabels: z
         .array(z.string())
+        .optional()
         .describe(
             'Names of all shared labels visible to you. These have no IDs or metadata — use their names directly when filtering tasks.',
         ),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
 }
 
 const findLabels = {

@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
-import { CollaboratorSchema } from '../utils/output-schemas.js'
+import { CollaboratorSchema, NotesSchema } from '../utils/output-schemas.js'
 import { toComparablePersonName } from '../utils/person-names.js'
 import { summarizeList } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -37,12 +37,13 @@ const OutputSchema = {
         })
         .optional()
         .describe('Information about the project (only present when projectId was provided).'),
-    totalCount: z.number().describe('The total number of users found.'),
+    totalCount: z.number().optional().describe('The total number of users found.'),
     totalAvailable: z
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    notes: NotesSchema,
 }
 
 const findProjectCollaborators = {

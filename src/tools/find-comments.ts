@@ -36,7 +36,7 @@ const OutputSchema = {
     searchId: z.string().describe('The ID that was searched for (comment, task, or project ID).'),
     hasMore: z.boolean(),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of comments in this page.'),
+    totalCount: z.number().optional().describe('The total number of comments in this page.'),
 }
 
 const findComments = {

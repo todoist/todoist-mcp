@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { formatBatchItemError } from '../tool-execution-error.js'
 import { colorSchemaWithDefault } from '../utils/colors.js'
+import { NotesSchema } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import {
     describeContentChange,
@@ -51,6 +52,7 @@ const OutputSchema = {
     name: z.string(),
     workspaceId: z.string().optional().describe('Absent for personal templates.'),
     sharedWithWorkspaceMembers: z.boolean(),
+    notes: NotesSchema,
 }
 
 const updateTemplate = {

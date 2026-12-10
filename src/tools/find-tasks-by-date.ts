@@ -18,7 +18,7 @@ import {
     shiftDateStringByDays,
 } from '../utils/date.js'
 import { formatLabelsForDisplay, generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
-import { TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
 import { previewTasks, summarizeList } from '../utils/response-builders.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -109,11 +109,12 @@ export const ArgsSchema = {
 }
 
 const OutputSchema = {
-    tasks: z.array(TaskOutputSchema).describe('The found tasks.'),
+    tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
-    totalCount: z.number().describe('The total number of tasks in this page.'),
+    totalCount: z.number().optional().describe('The total number of tasks in this page.'),
     hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    notes: NotesSchema,
 }
 
 const findTasksByDate = {

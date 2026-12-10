@@ -100,7 +100,7 @@ describe(`${USER_INFO} tool`, () => {
         expect(structuredContent.weekStartDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
         expect(structuredContent.weekEndDate).toMatch(/^\d{4}-\d{2}-\d{2}$/)
         expect(structuredContent.currentLocalTime).toMatch(
-            /^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:\d{2}$/,
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/,
         )
     })
 
@@ -157,7 +157,7 @@ describe(`${USER_INFO} tool`, () => {
         expect(structuredContent.startDay).toBe(2)
         expect(structuredContent.startDayName).toBe('Tuesday')
         expect(structuredContent.currentLocalTime).toMatch(
-            /^\d{2}\/\d{2}\/\d{4}, \d{2}:\d{2}:\d{2}$/,
+            /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/,
         )
     })
 
@@ -168,6 +168,35 @@ describe(`${USER_INFO} tool`, () => {
         await expect(userInfo.execute({}, mockTodoistApi)).rejects.toThrow(
             TEST_ERRORS.API_UNAUTHORIZED,
         )
+    })
+
+    describe('current local time', () => {
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        // ISO 8601 with the offset, so "12/09/2026" can't be read as 12 September, and a model
+        // can compare it with dates and turn it into ranges without guessing the zone.
+        it.each([
+            { timezone: 'UTC', expected: '2026-12-10T05:57:07+00:00' },
+            { timezone: 'Asia/Kolkata', expected: '2026-12-10T11:27:07+05:30' },
+            { timezone: 'America/Los_Angeles', expected: '2026-12-09T21:57:07-08:00' },
+            { timezone: 'Pacific/Auckland', expected: '2026-12-10T18:57:07+13:00' },
+            { timezone: 'Not/AZone', expected: '2026-12-10T05:57:07+00:00' },
+        ])('gives $expected in $timezone', async ({ timezone, expected }) => {
+            vi.useFakeTimers({ toFake: ['Date'] })
+            vi.setSystemTime(new Date('2026-12-10T05:57:07Z'))
+            mockTodoistApi.getUser.mockResolvedValue(
+                createMockUser({
+                    tzInfo: { timezone, gmtString: '+00:00', hours: 0, minutes: 0, isDst: 0 },
+                }),
+            )
+
+            const { structuredContent, textContent } = await userInfo.execute({}, mockTodoistApi)
+
+            expect(structuredContent.currentLocalTime).toBe(expected)
+            expect(textContent).toContain(`**Current Local Time:** ${expected}`)
+        })
     })
 
     describe('week number', () => {

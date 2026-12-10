@@ -1,6 +1,7 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { formatLocalIsoDateTime } from '../utils/date.js'
 import { getDateString } from '../utils/response-builders.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -11,7 +12,9 @@ const OutputSchema = {
     userId: z.string().describe('The user ID.'),
     fullName: z.string().describe('The full name of the user.'),
     timezone: z.string().describe('The timezone of the user.'),
-    currentLocalTime: z.string().describe('The current local time of the user.'),
+    currentLocalTime: z
+        .string()
+        .describe('ISO 8601 with the UTC offset, e.g. "2026-12-10T11:27:07+05:30".'),
     startDay: z.number().describe('The start day of the week (1 = Monday, 7 = Sunday).'),
     startDayName: z.string().describe('The name of the start day.'),
     weekStartDate: z.string().describe('The start date of the current week (YYYY-MM-DD).'),
@@ -107,20 +110,6 @@ function getSafeTimezone(timezone: string): string {
     return isValidTimezone(timezone) ? timezone : 'UTC'
 }
 
-function formatLocalTime(date: Date, timezone: string): string {
-    const safeTimezone = getSafeTimezone(timezone)
-    return date.toLocaleString('en-US', {
-        timeZone: safeTimezone,
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit',
-        hour12: false,
-    })
-}
-
 async function generateUserInfo(
     client: TodoistApi,
 ): Promise<{ textContent: string; structuredContent: UserInfoStructured }> {
@@ -133,7 +122,7 @@ async function generateUserInfo(
 
     // Get current time in user's timezone
     const now = new Date()
-    const localTime = formatLocalTime(now, timezone)
+    const localTime = formatLocalIsoDateTime(now, timezone)
 
     // Calculate week information based on user's start day
     const startDay = user.startDay ?? 1 // Default to Monday if not set
