@@ -376,8 +376,8 @@ describe(`${FIND_TASKS} tool`, () => {
         it('should replace each long description with a preview, and say so once', async () => {
             mockTodoistApi.getTasks.mockResolvedValue(
                 createMockApiResponse([
-                    createMockTask({ id: '1', description: 'a'.repeat(250) }),
-                    createMockTask({ id: '2', description: 'b'.repeat(250) }),
+                    createMockTask({ id: '1', description: 'a'.repeat(401) }),
+                    createMockTask({ id: '2', description: 'b'.repeat(401) }),
                     createMockTask({ id: '3', description: 'Short **markdown** stays.' }),
                 ]),
             )
@@ -401,9 +401,15 @@ describe(`${FIND_TASKS} tool`, () => {
             ).toEqual(result.structuredContent)
         })
 
-        it('should leave a list with no long description without a note', async () => {
+        it.each([
+            [
+                '201 characters of prose',
+                'Review the project rollout notes. '.repeat(7).slice(0, 201),
+            ],
+            ['400 graphemes', '👍🏽'.repeat(400)],
+        ])('should list %s verbatim without a preview note', async (_, description) => {
             mockTodoistApi.getTasks.mockResolvedValue(
-                createMockApiResponse([createMockTask({ id: '1', description: 'a'.repeat(200) })]),
+                createMockApiResponse([createMockTask({ id: '1', description })]),
             )
 
             const result = await findTasks.execute(
@@ -411,7 +417,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 mockTodoistApi,
             )
 
-            expect(result.structuredContent.tasks[0]?.description).toBe('a'.repeat(200))
+            expect(result.structuredContent.tasks[0]?.description).toBe(description)
             expect(result.structuredContent.notes).toBeUndefined()
         })
 
@@ -422,7 +428,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 email: 'john@example.com',
             })
             mockTodoistApi.getTasksByFilter.mockResolvedValue({
-                results: [createMockTask({ id: '1', description: 'a'.repeat(250) })],
+                results: [createMockTask({ id: '1', description: 'a'.repeat(401) })],
                 nextCursor: null,
             })
 

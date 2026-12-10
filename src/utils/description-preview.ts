@@ -11,20 +11,24 @@ const BACKTICK_RUN = /`+/g
 const LINK =
     /(?<!\\)!?\[((?:[^[\]\n]|\[[^[\]\n]*\])*)\]\([ \t]*(?:<[^<>\n]+>|(?:[^()\s]|\([^()\s]*\))+)(?:[ \t]+(?:"[^"\n]*"|'[^'\n]*'))?[ \t]*\)/g
 const SCHEME_CHAR = /[A-Za-z0-9+.-]/
-const URL_CHAR = /[!-~]/
+const URL_CHAR = /[^\s<>"]/u
 
 /**
- * A preview of a description longer than `limit` graphemes, for a list of tasks: link and
+ * A preview of a description longer than `threshold` graphemes, for a list of tasks: link and
  * image destinations dropped (their text stays), whitespace collapsed to single spaces, and
  * cut to `limit` graphemes, the last one "…", when it is still too long. Undefined when the
  * description fits.
  *
  * Only destinations go: they are most of a link-heavy description's length, and a URL cut in
  * half reads as a real one. Other markdown is left alone, since stripping it changes text that
- * isn't markdown, such as `__init__.py`. Code spans and fenced code keep their links.
+ * isn't markdown, such as `__init__.py`. Code spans and code blocks keep their links.
  */
-function previewDescription(description: string, limit: number): string | undefined {
-    if (!exceedsGraphemes(description, limit)) {
+function previewDescription(
+    description: string,
+    limit: number,
+    threshold = limit,
+): string | undefined {
+    if (!exceedsGraphemes(description, threshold)) {
         return undefined
     }
     const text = dropLinkDestinations(description).replace(/\s+/g, ' ').trim()
@@ -61,9 +65,8 @@ function exceedsGraphemes(text: string, limit: number): boolean {
 
 /**
  * Where a URL that a cut at `end` would halve begins, so the cut can drop all of it rather than
- * leave a URL that reads as a real one. A URL runs from its scheme to the first character that
- * is not printable ASCII, so prose written without spaces around it, as in Chinese or Japanese,
- * is kept.
+ * leave a URL that reads as a real one. The scheme is ASCII, so adjacent prose before it is kept.
+ * The host, path and query may contain Unicode.
  */
 function urlAcross(text: string, end: number): number | undefined {
     let at = text.indexOf('://', text.lastIndexOf(' ', end - 1) + 1)
@@ -81,25 +84,37 @@ function urlAcross(text: string, end: number): number | undefined {
 
 function dropLinkDestinations(markdown: string): string {
     let fence: { marker: string; length: number } | undefined
-    return markdown
-        .split(/\r?\n/)
-        .map((line) => {
-            if (fence) {
-                const close = CLOSE_FENCE.exec(line)?.[1]
-                if (close && close[0] === fence.marker && close.length >= fence.length) {
-                    fence = undefined
-                }
-                return line
+    const parts: string[] = []
+    const prose: string[] = []
+    function flushProse() {
+        if (prose.length === 0) return
+        const paragraph = prose.join('\n')
+        // An indented block may contain literal Markdown examples.
+        parts.push(/^(?: {4}| {0,3}\t)/m.test(paragraph) ? paragraph : stripLinks(paragraph))
+        prose.length = 0
+    }
+
+    for (const line of markdown.split(/\r?\n/)) {
+        if (fence) {
+            const close = CLOSE_FENCE.exec(line)?.[1]
+            if (close && close[0] === fence.marker && close.length >= fence.length) {
+                fence = undefined
             }
-            const open = OPEN_FENCE.exec(line)?.[1]
-            if (open) {
-                fence = { marker: open[0] ?? '`', length: open.length }
-                return line
-            }
-            // A link can't span lines, so each line is stripped on its own.
-            return stripLinks(line)
-        })
-        .join('\n')
+            parts.push(line)
+            continue
+        }
+        const open = OPEN_FENCE.exec(line)?.[1]
+        if (open || !line.trim()) {
+            flushProse()
+            if (open) fence = { marker: open[0] ?? '`', length: open.length }
+            parts.push(line)
+        } else {
+            // Inline code can span any number of lines within the paragraph.
+            prose.push(line)
+        }
+    }
+    flushProse()
+    return parts.join('\n')
 }
 
 function stripLinks(text: string, inLabel = false): string {
@@ -116,11 +131,11 @@ function stripLinks(text: string, inLabel = false): string {
 }
 
 /**
- * The line's code spans, in order. As in CommonMark, a run of backticks opens a span that the
+ * The text's code spans, in order. As in CommonMark, a run of backticks opens a span that the
  * next run of the same length closes; a run with no such partner is plain text.
  */
-function codeSpans(line: string): Array<{ start: number; end: number }> {
-    const runs = [...line.matchAll(BACKTICK_RUN)]
+function codeSpans(text: string): Array<{ start: number; end: number }> {
+    const runs = [...text.matchAll(BACKTICK_RUN)]
     const nextOfSameLength: number[] = []
     const latest = new Map<number, number>()
     for (let i = runs.length - 1; i >= 0; i--) {

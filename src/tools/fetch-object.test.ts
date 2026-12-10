@@ -163,7 +163,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
         })
 
         it('should return a long description in full', async () => {
-            const description = `${'a'.repeat(200)} [a link](https://example.com) and **bold**`
+            const description = `${'a'.repeat(400)} [a link](https://example.com) and **bold**`
             mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123', description }))
 
             const result = await fetchObject.execute(

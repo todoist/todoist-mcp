@@ -542,11 +542,11 @@ type ListedTask = Omit<MappedTask, 'description'> & {
     descriptionPreview?: string
 }
 
-const LISTED_DESCRIPTION_NOTE = `Some descriptions are too long to list: those tasks carry descriptionPreview, their first ${OutputLimits.LISTED_DESCRIPTION_CHARS} characters with link URLs removed, instead of description. Read such a task with ${ToolNames.FETCH_OBJECT} for its full description before quoting or changing it.`
+const LISTED_DESCRIPTION_NOTE = `For tasks with descriptionPreview, use ${ToolNames.FETCH_OBJECT} before quoting or editing the description.`
 
 /**
  * Mapped tasks as a list shows them: a description longer than
- * `OutputLimits.LISTED_DESCRIPTION_CHARS` is replaced by `descriptionPreview`. Long
+ * `OutputLimits.LISTED_DESCRIPTION_GRAPHEMES` is replaced by `descriptionPreview`. Long
  * descriptions are most of a list's tokens, and a model rarely needs them to pick a task.
  * The preview has its own field so that it can't be written back as the description.
  * Returns a note for the result when any description was replaced.
@@ -555,7 +555,11 @@ function toListedTasks(tasks: MappedTask[]): { tasks: ListedTask[]; notes?: stri
     let replaced = false
     const listed = tasks.map((task): ListedTask => {
         const preview = task.description
-            ? previewDescription(task.description, OutputLimits.LISTED_DESCRIPTION_CHARS)
+            ? previewDescription(
+                  task.description,
+                  OutputLimits.DESCRIPTION_PREVIEW_GRAPHEMES,
+                  OutputLimits.LISTED_DESCRIPTION_GRAPHEMES,
+              )
             : undefined
         if (preview === undefined) {
             return task

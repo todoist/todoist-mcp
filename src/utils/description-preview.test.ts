@@ -58,6 +58,12 @@ describe('previewDescription', () => {
             expect(previewDescription(description, LIMIT)).toBe(`${prose}：…`)
         })
 
+        it('should drop a Unicode URL cut inside its path', () => {
+            const description = `See https://例え.jp/${'日本語'.repeat(150)}`
+
+            expect(previewDescription(description, LIMIT)).toBe('See…')
+        })
+
         it('should show "…" for a description that is one long URL', () => {
             expect(previewDescription(`https://example.com/${'a'.repeat(LIMIT)}`, LIMIT)).toBe('…')
         })
@@ -163,6 +169,24 @@ describe('previewDescription', () => {
                 previewDescription(`call \`handlers[event](payload)\`${pad('x')}`, LIMIT),
             ).toMatch(/^call `handlers\[event\]\(payload\)` x+…$/)
         })
+
+        it.each([
+            ['indented code', 'Example:\n\n    handlers[event](payload)\n\n'],
+            ['tab-indented code', 'Example:\n\n\thandlers[event](payload)\n\n'],
+            ['multiline code span', 'Run `prepare()\nhandlers[event](payload)\nfinish()` then '],
+        ])(
+            'should preserve literal link syntax in %s and strip a prose link after it',
+            (_, code) => {
+                const preview = previewDescription(
+                    `${code}[docs](https://example.com)${pad('x')}`,
+                    LIMIT,
+                )
+
+                expect(preview).toContain('handlers[event](payload)')
+                expect(preview).toContain('docs x')
+                expect(preview).not.toContain('https://example.com')
+            },
+        )
 
         it('should keep link syntax inside fenced code, and strip links after the fence', () => {
             const description = `\`\`\`\nfoo[i](x)\n\`\`\`\nsee [docs](https://example.com)${pad('x')}`

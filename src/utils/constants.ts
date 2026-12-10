@@ -76,7 +76,9 @@ export const ApiLimits = {
 // Output Limits
 export const OutputLimits = {
     /** Longest task description a list result carries; reading the task by ID returns all of it */
-    LISTED_DESCRIPTION_CHARS: 200,
+    LISTED_DESCRIPTION_GRAPHEMES: 400,
+    /** Maximum preview length, including the ellipsis */
+    DESCRIPTION_PREVIEW_GRAPHEMES: 200,
 } as const
 
 // Log Limits

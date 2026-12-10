@@ -350,7 +350,7 @@ describe(`${GET_OVERVIEW} tool`, () => {
             mockTodoistApi.getSections.mockResolvedValue({ results: [], nextCursor: null })
             mockTodoistApi.getTasks.mockResolvedValue({
                 results: [
-                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(50) }),
+                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(201) }),
                     createMockTask({ id: '2', description: 'Short note' }),
                 ],
                 nextCursor: null,
