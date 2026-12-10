@@ -39,6 +39,7 @@ const OutputSchema = {
     sections: z
         .array(SectionOutputSchema.extend({ projectId: z.string().optional() }))
         .describe('The created sections.'),
+    totalCount: z.number().optional(),
     failures: z
         .array(FailureSchema)
         .describe('Sections that could not be created, with the reason for each.'),

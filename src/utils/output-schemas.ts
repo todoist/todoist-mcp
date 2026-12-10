@@ -11,7 +11,10 @@ const TaskSchema = z.object({
     content: z.string().describe('Task title.'),
     description: z.string().optional(),
     dueDate: z.string().optional().describe('ISO 8601.'),
-    recurring: z.string().optional().describe('The recurrence rule; absent when not recurring.'),
+    recurring: z
+        .union([z.literal(false), z.string()])
+        .optional()
+        .describe('False or absent when not recurring, otherwise the recurrence string.'),
     deadlineDate: z.string().optional().describe('ISO 8601.'),
     priority: PrioritySchema.describe('p1 is highest, p4 lowest.'),
     projectId: z.string(),
@@ -23,8 +26,9 @@ const TaskSchema = z.object({
     isUncompletable: z.boolean().optional().describe('An organizational header, not a real task.'),
     assignedByUid: z.string().optional(),
     isDeleted: z.boolean().optional().describe('True when deleted; absent otherwise.'),
-    checked: z.literal(true).optional().describe('Absent when not completed.'),
+    checked: z.boolean().optional().describe('Whether the task is completed; absent means not.'),
     completedAt: z.string().optional().describe('ISO 8601.'),
+    addedAt: z.string().optional().describe('ISO 8601.'),
 })
 
 /** A task in a list result, where a long description is replaced by a preview. */

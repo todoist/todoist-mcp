@@ -90,12 +90,12 @@ describe('shared utilities', () => {
             expect(result.checked).toBeUndefined()
         })
 
-        it('should advertise checked as present only on a completed task', () => {
+        it('should accept checked absent, true, or the false that older releases sent', () => {
             const checked = TaskSchema.shape.checked
 
             expect(checked.safeParse(undefined).success).toBe(true)
             expect(checked.safeParse(true).success).toBe(true)
-            expect(checked.safeParse(false).success).toBe(false)
+            expect(checked.safeParse(false).success).toBe(true)
         })
 
         it('should handle recurring tasks', () => {

@@ -76,6 +76,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     reminders: z.array(ReminderOutputSchema).describe('The updated reminders.'),
+    totalCount: z.number().optional(),
     updatedReminderIds: z.array(z.string()).describe('IDs of updated reminders.'),
     failures: z
         .array(FailureSchema)

@@ -25,6 +25,7 @@ const OutputSchema = {
             }),
         )
         .describe('The search results.'),
+    totalCount: z.number().optional(),
 }
 
 /**

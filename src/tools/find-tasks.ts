@@ -89,7 +89,9 @@ const ArgsSchema = {
 const OutputSchema = {
     tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
     nextCursor: z.string().optional(),
+    totalCount: z.number().optional(),
     hasMore: z.boolean(),
+    appliedFilters: z.record(z.string(), z.unknown()).optional(),
     notes: NotesSchema,
 }
 

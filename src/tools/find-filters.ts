@@ -30,6 +30,7 @@ const FilterOutputSchema = z.object({
 
 const OutputSchema = {
     filters: z.array(FilterOutputSchema).describe('The found filters.'),
+    totalCount: z.number().optional(),
 }
 
 const findFilters = {

@@ -42,6 +42,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The rescheduled tasks.'),
+    totalCount: z.number().optional(),
     rescheduledTaskIds: z.array(z.string()).describe('The IDs of the rescheduled tasks.'),
     failures: z.array(FailureSchema).describe('Tasks that could not be rescheduled, with reasons.'),
     notes: NotesSchema,

@@ -39,6 +39,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     filters: z.array(FilterOutputSchema).describe('The created filters.'),
+    totalCount: z.number().optional(),
     failures: z
         .array(FailureSchema)
         .describe('Filters that could not be created, with the reason for each.'),
