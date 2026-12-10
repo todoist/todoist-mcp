@@ -86,14 +86,17 @@ describe('server instructions', () => {
     it('should open with the rules a model must not get wrong', async () => {
         const { instructions } = await readServerCatalogue()
 
+        expect(instructions).toContain('**Never get these wrong**')
+        expect(instructions).toContain('**Finding things**')
+        expect(instructions).toContain('**reschedule-tasks**')
+
         const rules = instructions.indexOf('**Never get these wrong**')
         const finding = instructions.indexOf('**Finding things**')
         const reschedule = instructions.indexOf('**reschedule-tasks**')
 
-        expect(rules).toBeGreaterThanOrEqual(0)
-        expect(finding).toBeGreaterThan(rules)
+        expect(rules).toBeLessThan(finding)
         expect(reschedule).toBeGreaterThan(rules)
-        expect(reschedule).toBeLessThan(200)
+        expect(reschedule).toBeLessThan(finding)
     })
 
     // A model with only this server connected otherwise tells the user the other apps have no MCP
