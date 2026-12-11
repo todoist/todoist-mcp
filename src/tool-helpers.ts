@@ -24,7 +24,7 @@ import {
 import z from 'zod'
 import { ProjectAccessError } from './tool-execution-error.js'
 import { ApiLimits, OutputLimits } from './utils/constants.js'
-import { previewDescription } from './utils/description-preview.js'
+import { countGraphemes, previewDescription } from './utils/description-preview.js'
 import { formatDuration } from './utils/duration-parser.js'
 import { convertNumberToPriority } from './utils/priorities.js'
 import { executeWithRetry, extractHttpStatusCode } from './utils/retry.js'
@@ -545,30 +545,55 @@ type ListedTask = Omit<MappedTask, 'description'> & {
 const LISTED_DESCRIPTION_NOTE = `For tasks with descriptionPreview, use ${ToolNames.FETCH_OBJECT} before quoting or editing the description.`
 
 /**
- * Mapped tasks as a list shows them: a description longer than
- * `OutputLimits.LISTED_DESCRIPTION_GRAPHEMES` is replaced by `descriptionPreview`. Long
- * descriptions are most of a list's tokens, and a model rarely needs them to pick a task.
+ * Mapped tasks as a list shows them. Short descriptions are always whole. Longer ones are whole,
+ * shortest first, while they fit the list's budget together; the rest, and any longer than
+ * `OutputLimits.LISTED_DESCRIPTION_GRAPHEMES`, are replaced by `descriptionPreview`. A model that
+ * needs a previewed description fetches the task, a whole extra turn, but a list of every task
+ * in a project can't carry them all.
  * The preview has its own field so that it can't be written back as the description.
  * Returns a note for the result when any description was replaced.
  */
 function toListedTasks(tasks: MappedTask[]): { tasks: ListedTask[]; notes?: string[] } {
-    let replaced = false
-    const listed = tasks.map((task): ListedTask => {
-        const preview = task.description
-            ? previewDescription(
-                  task.description,
-                  OutputLimits.DESCRIPTION_PREVIEW_GRAPHEMES,
-                  OutputLimits.LISTED_DESCRIPTION_GRAPHEMES,
-              )
-            : undefined
-        if (preview === undefined) {
+    const {
+        SHORT_DESCRIPTION_GRAPHEMES: short,
+        LISTED_DESCRIPTION_GRAPHEMES: longest,
+        LISTED_DESCRIPTIONS_BUDGET_GRAPHEMES: budget,
+    } = OutputLimits
+    const long = tasks
+        .map(({ description }, index) => ({
+            index,
+            length:
+                description && description.length > short
+                    ? countGraphemes(description, longest)
+                    : 0,
+        }))
+        .filter(({ length }) => length > short)
+        .sort((a, b) => a.length - b.length)
+    const previewed = new Set<number>()
+    let spent = 0
+    for (const { index, length } of long) {
+        if (length <= longest && spent + length <= budget) {
+            spent += length
+        } else {
+            previewed.add(index)
+        }
+    }
+    const listed = tasks.map((task, index): ListedTask => {
+        const { description, ...rest } = task
+        if (!description || !previewed.has(index)) {
             return task
         }
-        replaced = true
-        const { description: _, ...rest } = task
-        return { ...rest, descriptionPreview: preview }
+        return {
+            ...rest,
+            // Already counted past the short length: preview it without counting again.
+            descriptionPreview: previewDescription(
+                description,
+                OutputLimits.DESCRIPTION_PREVIEW_GRAPHEMES,
+                0,
+            ),
+        }
     })
-    return { tasks: listed, notes: replaced ? [LISTED_DESCRIPTION_NOTE] : undefined }
+    return { tasks: listed, notes: previewed.size > 0 ? [LISTED_DESCRIPTION_NOTE] : undefined }
 }
 
 /**

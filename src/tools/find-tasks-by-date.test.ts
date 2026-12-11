@@ -220,7 +220,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
         it('should replace a long description with a preview, and say so once', async () => {
             mockGetTasksByFilter.mockResolvedValue({
                 tasks: [
-                    createMappedTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(201) }),
+                    createMappedTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(1801) }),
                     createMappedTask({ id: '2', description: 'Short note' }),
                 ],
                 nextCursor: null,

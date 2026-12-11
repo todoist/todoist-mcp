@@ -59,14 +59,16 @@ function cutOffset(text: string, limit: number): number | undefined {
 
 function exceedsGraphemes(text: string, limit: number): boolean {
     // A grapheme is at least one UTF-16 unit, so a short string fits without counting.
-    if (text.length <= limit) {
-        return false
-    }
+    return text.length > limit && countGraphemes(text, limit) > limit
+}
+
+/** How many graphemes the text has, counting no further than `max + 1`. */
+function countGraphemes(text: string, max: number): number {
     let count = 0
     for (const _ of graphemes.segment(text)) {
-        if (++count > limit) return true
+        if (++count > max) break
     }
-    return false
+    return count
 }
 
 /**
@@ -200,4 +202,4 @@ function codeSpans(text: string): Array<{ start: number; end: number }> {
     return spans
 }
 
-export { previewDescription }
+export { countGraphemes, previewDescription }

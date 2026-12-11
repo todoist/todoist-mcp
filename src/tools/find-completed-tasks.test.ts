@@ -1388,7 +1388,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
         it('should replace a long description with a preview, and say so once', async () => {
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
                 items: [
-                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(201) }),
+                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(1801) }),
                 ],
                 nextCursor: null,
             })
