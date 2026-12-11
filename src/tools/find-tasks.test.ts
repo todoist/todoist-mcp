@@ -126,7 +126,13 @@ describe(`${FIND_TASKS} tool`, () => {
             { by: 'text', params: { searchText: 'meeting' } },
             { by: 'a filter', params: { filter: 'today' } },
             { by: 'labels', params: { labels: ['work'] } },
+            { by: 'a saved filter', params: { filterIdOrName: 'My Filter' } },
         ])('should search by $by without looking up the user', async ({ params }) => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today & p1',
+            })
             mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
 
             await findTasks.execute({ ...params, limit: 10 }, mockTodoistApi)
@@ -1275,6 +1281,36 @@ End of test content.`
         })
 
         describe('when responsibleUser is provided', () => {
+            it('should keep unassigned tasks when the assignee is the user', async () => {
+                mockResolveUserNameToId.mockResolvedValue({
+                    userId: mockTodoistUser.id,
+                    displayName: mockTodoistUser.fullName,
+                    email: mockTodoistUser.email,
+                })
+                mockTodoistApi.getTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
+
+                await findTasks.execute({ responsibleUser: 'me', limit: 10 }, mockTodoistApi)
+
+                expect(mockTodoistApi.getTasksByFilter).toHaveBeenCalledWith(
+                    expect.objectContaining({ query: '!assigned to: others' }),
+                )
+            })
+
+            // The assignee resolver reports a user lookup it could not make as an unknown user,
+            // which no retry recovers from. Looking the user up first fails the call with the
+            // lookup's own error instead.
+            it('should fail with a failed user lookup rather than as an unknown assignee', async () => {
+                mockTodoistApi.getUser.mockRejectedValue(new Error('HTTP 503: Service Unavailable'))
+                mockResolveUserNameToId.mockResolvedValue(null)
+
+                await expect(
+                    findTasks.execute(
+                        { searchText: 'report', responsibleUser: 'me', limit: 10 },
+                        mockTodoistApi,
+                    ),
+                ).rejects.toThrow('HTTP 503: Service Unavailable')
+            })
+
             it('should omit a first-page cursor sentinel from responsible-user-only queries', async () => {
                 mockResolveUserNameToId.mockResolvedValue({
                     userId: 'specific-user-id',
