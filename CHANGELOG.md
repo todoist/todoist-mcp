@@ -1,3 +1,9 @@
+## [24.2.0](https://github.com/todoist/todoist-mcp/compare/v24.1.1...v24.2.0) (2026-12-11)
+
+### Features
+
+* stop advertising list changes the server never sends ([#856](https://github.com/todoist/todoist-mcp/issues/856)) ([1a2a28a](https://github.com/todoist/todoist-mcp/commit/1a2a28a8097023cb230def1ce8a2b9bfa5000671))
+
 ## [24.1.1](https://github.com/todoist/todoist-mcp/compare/v24.1.0...v24.1.1) (2026-12-11)
 
 ### Performance Improvements
