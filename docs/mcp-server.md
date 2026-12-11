@@ -46,6 +46,8 @@ async function main() {
 
 Then, proceed depending on the MCP protocol transport you'll use.
 
+A host that never sends list-changed notifications can pass `listChanged: false`. This package never sends one: its tool, prompt and resource lists change only when a new version is deployed, and clients pick that up when their cached lists expire. A server that says its lists can change keeps each client's `subscriptions/listen` stream open with nothing to send on it. With `listChanged: false`, the stream is acknowledged with no notifications and closes at once.
+
 ## Using Standard I/O Transport
 
 ### Quick Setup with npx

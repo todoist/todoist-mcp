@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
+import { createMcpHandler, type McpHttpHandler } from '@modelcontextprotocol/server'
 import { type ColorKey, TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Features, getMcpServer } from './mcp-server.js'
@@ -161,6 +162,147 @@ describe('server info', () => {
                     'The official Todoist MCP server. Add, update, schedule, complete and search tasks, with priorities, due dates, deadlines, durations, labels and assignees. Organise projects, sections and folders, personal or in a workspace. Add, edit and read comments and view their attachments, and manage labels, saved filters, reminders and templates. Find collaborators, check or set your status, and review activity, project health and productivity stats.',
             }),
         )
+    })
+})
+
+describe('change notifications', () => {
+    /** A 2026-07-28 request, with the envelope these clients send on every request. */
+    function modernRequest(method: string, params: Record<string, unknown> = {}) {
+        return new Request('http://localhost/mcp', {
+            method: 'POST',
+            headers: {
+                'content-type': 'application/json',
+                accept: 'application/json, text/event-stream',
+                'mcp-protocol-version': '2026-07-28',
+                'mcp-method': method,
+            },
+            body: JSON.stringify({
+                jsonrpc: '2.0',
+                id: 1,
+                method,
+                params: {
+                    ...params,
+                    _meta: {
+                        'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+                        'io.modelcontextprotocol/clientInfo': {
+                            name: 'mcp-server-test',
+                            version: '1.0.0',
+                        },
+                        'io.modelcontextprotocol/clientCapabilities': {},
+                    },
+                },
+            }),
+        })
+    }
+
+    function sseMessages(text: string) {
+        return text
+            .split('\n')
+            .filter((line) => line.startsWith('data: '))
+            .map((line) => JSON.parse(line.slice('data: '.length)))
+    }
+
+    /**
+     * Listens for a change to any list and reads the stream's first event, the acknowledgement,
+     * leaving the stream open. `readToEnd` reads on until it closes and returns every message.
+     */
+    async function listen(handler: McpHttpHandler) {
+        const response = await handler.fetch(
+            modernRequest('subscriptions/listen', {
+                notifications: {
+                    toolsListChanged: true,
+                    promptsListChanged: true,
+                    resourcesListChanged: true,
+                },
+            }),
+        )
+        expect(response.status).toBe(200)
+        const reader = response.body?.getReader()
+        if (!reader) {
+            throw new Error('The listen was answered without a stream')
+        }
+        const decoder = new TextDecoder()
+        let text = ''
+        const read = async () => {
+            const chunk = await reader.read()
+            text += decoder.decode(chunk.value, { stream: !chunk.done })
+            return !chunk.done
+        }
+        while (!text.includes('\n\n') && (await read())) {}
+        const [ack] = sseMessages(text.slice(0, text.indexOf('\n\n')))
+        const readToEnd = async () => {
+            while (await read()) {}
+            return sseMessages(text)
+        }
+        return { ack, reader, readToEnd }
+    }
+
+    async function advertisedCapabilities(options: { listChanged?: boolean }) {
+        const handler = createMcpHandler(() => getMcpServer({ token: 'test-token', ...options }))
+        try {
+            const response = await handler.fetch(modernRequest('server/discover'))
+            const text = await response.text()
+            const [message] = text.startsWith('{') ? [JSON.parse(text)] : sseMessages(text)
+            return message.result.capabilities
+        } finally {
+            await handler.close()
+        }
+    }
+
+    // Pinned whole: a listen is acknowledged only for what the client asked about, so it can't
+    // show anything else the server advertises.
+    it('should advertise the lists as fixed only when told to', async () => {
+        const extensions = { 'io.modelcontextprotocol/skills': {} }
+
+        expect(await advertisedCapabilities({})).toEqual({
+            tools: { listChanged: true },
+            prompts: { listChanged: true },
+            resources: { listChanged: true },
+            extensions,
+        })
+        expect(await advertisedCapabilities({ listChanged: false })).toEqual({
+            tools: { listChanged: false },
+            prompts: { listChanged: false },
+            resources: { listChanged: false },
+            extensions,
+        })
+    })
+
+    // This server never sends a change notification, so a stream held open for one only ties up
+    // a connection until the client gives up on it.
+    it('should end a listen stream at once when the lists are advertised as fixed', async () => {
+        const handler = createMcpHandler(() =>
+            getMcpServer({ token: 'test-token', listChanged: false }),
+        )
+        try {
+            const { ack, readToEnd } = await listen(handler)
+            expect(ack.params.notifications).toEqual({})
+
+            expect(await readToEnd()).toEqual([
+                expect.objectContaining({ method: 'notifications/subscriptions/acknowledged' }),
+                expect.objectContaining({
+                    result: expect.objectContaining({ resultType: 'complete' }),
+                }),
+            ])
+        } finally {
+            await handler.close()
+        }
+    })
+
+    it('should offer a change to any list by default', async () => {
+        const handler = createMcpHandler(() => getMcpServer({ token: 'test-token' }))
+        try {
+            const { ack, reader } = await listen(handler)
+            await reader.cancel()
+
+            expect(ack.params.notifications).toEqual({
+                toolsListChanged: true,
+                promptsListChanged: true,
+                resourcesListChanged: true,
+            })
+        } finally {
+            await handler.close()
+        }
     })
 })
 

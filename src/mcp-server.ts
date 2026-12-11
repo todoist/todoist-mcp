@@ -96,6 +96,10 @@ const icons = [
  * @param token - The user's Todoist API token.
  * @param baseUrl - The base URL for the todoist API.
  * @param features - Features to enable for the server.
+ * @param listChanged - Whether to tell clients that the tool, prompt and resource lists can
+ * change. A client told they can holds a `subscriptions/listen` stream open to hear about it.
+ * This package never sends list-changed notifications, so pass false unless the host sends them
+ * itself. Defaults to true, as earlier versions advertised.
  * @returns the MCP server.
  */
 
@@ -103,8 +107,10 @@ function getMcpServer({
     token,
     baseUrl,
     features = [],
+    listChanged = true,
 }: McpServerOptions & {
     features?: Features
+    listChanged?: boolean
 }) {
     const server = new McpServer(
         {
@@ -116,9 +122,11 @@ function getMcpServer({
             icons,
         },
         {
+            // Set for resources too: the SDK advertises a change to any list it serves unless told otherwise.
             capabilities: {
-                tools: { listChanged: true },
-                prompts: { listChanged: true },
+                tools: { listChanged },
+                prompts: { listChanged },
+                resources: { listChanged },
             },
             instructions,
             cacheHints: {
