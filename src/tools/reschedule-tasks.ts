@@ -1,12 +1,12 @@
 import type { SyncCommand, Task, TaskUpdateArgs } from '@todoist/sdk'
-import { createCommand } from '@todoist/sdk'
+import { createCommand, toIntlTimeZone } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { formatBatchItemError } from '../tool-execution-error.js'
 import { mapTask } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
-import { getZoneOffsetMinutes, toIntlTimeZone } from '../utils/date.js'
+import { getZoneOffsetMinutes } from '../utils/date.js'
 import { parseItemDuration } from '../utils/duration-parser.js'
 import {
     FailureSchema,

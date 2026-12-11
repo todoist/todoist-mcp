@@ -1,10 +1,14 @@
-import { ACTIVITY_EVENT_TYPES, ACTIVITY_OBJECT_TYPES, type TodoistApi } from '@todoist/sdk'
+import {
+    ACTIVITY_EVENT_TYPES,
+    ACTIVITY_OBJECT_TYPES,
+    type TodoistApi,
+    toIntlTimeZone,
+} from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ActivityHistoryLimitError, isActivityHistoryLimitError } from '../tool-execution-error.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
-import { toIntlTimeZone } from '../utils/date.js'
 import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'

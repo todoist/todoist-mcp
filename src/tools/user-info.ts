@@ -1,7 +1,7 @@
-import type { TodoistApi } from '@todoist/sdk'
+import { type TodoistApi, toIntlTimeZone } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { formatLocalIsoDateTime, getDateString, toIntlTimeZone } from '../utils/date.js'
+import { formatLocalIsoDateTime, getDateString } from '../utils/date.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {}
