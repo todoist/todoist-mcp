@@ -9,6 +9,10 @@
 - **Never weaken a check to pass it.** Don't skip, delete or loosen tests, edit lint, type or test config to get green, or use `--no-verify`. If a check looks wrong, say so and stop.
 - **Report honestly:** what ran, what it showed, and what you did not verify.
 
+## Shared behaviour belongs in mcp-core
+
+This server is one of several built on [`@todoist/mcp-core`](https://github.com/todoist/mcp-core), with comms-mcp and automations-mcp. Before making a change that isn't about Todoist itself, such as how tools are registered or their results shaped, what the server advertises to clients (capabilities, `listChanged`, cache hints), or the options a host passes to `getMcpServer`, decide whether every server needs it. If they do, add it to mcp-core first and adopt it here, rather than building a local version the other servers then copy or miss. Only what is specific to Todoist stays here: its API client, tools, instructions, output schemas and error formatting.
+
 ## Skills
 
 Use the matching skill without being asked. They live in `.agents/skills/` (Claude Code reads them through `.claude/skills/`).
