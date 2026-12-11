@@ -1,3 +1,9 @@
+## [24.1.1](https://github.com/todoist/todoist-mcp/compare/v24.1.0...v24.1.1) (2026-12-11)
+
+### Performance Improvements
+
+* skip the user lookup in find-tasks searches that don't need it ([#857](https://github.com/todoist/todoist-mcp/issues/857)) ([dc7bd9a](https://github.com/todoist/todoist-mcp/commit/dc7bd9a11d217862d71a8fdb189eb07e1fae476d))
+
 ## [24.1.0](https://github.com/todoist/todoist-mcp/compare/v24.0.2...v24.1.0) (2026-12-10)
 
 ### Features
