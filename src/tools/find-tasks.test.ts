@@ -120,6 +120,20 @@ describe(`${FIND_TASKS} tool`, () => {
             )
         })
 
+        // The query itself leaves out tasks assigned to others, so the user's ID is only
+        // needed to tell whether a named assignee is the user.
+        it.each([
+            { by: 'text', params: { searchText: 'meeting' } },
+            { by: 'a filter', params: { filter: 'today' } },
+            { by: 'labels', params: { labels: ['work'] } },
+        ])('should search by $by without looking up the user', async ({ params }) => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ ...params, limit: 10 }, mockTodoistApi)
+
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+        })
+
         it.each([
             {
                 name: 'custom limit',

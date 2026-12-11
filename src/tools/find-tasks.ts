@@ -141,8 +141,6 @@ const findTasks = {
               ? Promise.resolve(readApiLabel(resumeFrom.state))
               : resolveApiLabel(client, labels, labelsOperator)
 
-        const todoistUser = await client.getUser()
-
         const hasLabels = labels && labels.length > 0
 
         // Resolve filterIdOrName to a filter query string
@@ -159,6 +157,8 @@ const findTasks = {
 
         // If using container-based filtering, use direct API
         if (isContainerSearch) {
+            // The user's ID keeps the user's own tasks, and finds the inbox.
+            const [todoistUser, apiLabel] = await Promise.all([client.getUser(), apiLabelLookup])
             const taskParams: Omit<GetTasksArgs, 'cursor' | 'limit'> = {}
 
             if (projectId) {
@@ -166,8 +166,6 @@ const findTasks = {
             }
             if (sectionId) taskParams.sectionId = sectionId
             if (parentId) taskParams.parentId = parentId
-
-            const apiLabel = await apiLabelLookup
             if (apiLabel) taskParams.label = apiLabel
 
             const lowerSearchText = searchText?.toLowerCase()
@@ -207,12 +205,16 @@ const findTasks = {
             }
         }
 
+        // The query below leaves out tasks assigned to others by itself, so the user's ID is only
+        // needed to tell whether a named assignee is the user.
+        const currentUserId = resolvedAssigneeId ? (await client.getUser()).id : undefined
+
         // If only responsibleUid is provided (without containers or raw filter), use responsible user filtering
         if (resolvedAssigneeId && !searchText && !hasLabels && !resolvedFilter) {
             const responsibleUserFilter = buildResponsibleUserQueryFilter({
                 resolvedAssigneeId,
                 assigneeEmail,
-                currentUserId: todoistUser.id,
+                currentUserId,
                 responsibleUserFiltering,
             })
             const { results: tasks, nextCursor } = await client.getTasksByFilter({
@@ -257,7 +259,7 @@ const findTasks = {
             const responsibleUserFilter = buildResponsibleUserQueryFilter({
                 resolvedAssigneeId,
                 assigneeEmail,
-                currentUserId: todoistUser.id,
+                currentUserId,
                 responsibleUserFiltering,
             })
             query = appendToQuery(query, responsibleUserFilter)
