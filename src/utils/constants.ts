@@ -18,20 +18,6 @@ export const ONE_YEAR_MS = 365 * 24 * ONE_HOUR_MS
  */
 export const FREE_PLAN_ACTIVITY_DAYS = 7
 
-/**
- * Freshness hint stamped on the catalogue results (`tools/list`, `prompts/list`,
- * the resource lists, `server/discover` and the skills) for clients on protocol
- * revision 2026-07-28 or later.
- *
- * The catalogue only changes when a new version of this server is deployed, and
- * the server sends no notice when it does: a client holds it for up to an hour,
- * then fetches the new version's. The scope is private
- * because the endpoint is authenticated and the tool set can differ per
- * deployment (`features`), so a shared cache must not serve one client's
- * catalogue to another.
- */
-export const CATALOGUE_CACHE_HINT = { ttlMs: ONE_HOUR_MS, cacheScope: 'private' } as const
-
 // API Pagination Limits
 export const ApiLimits = {
     /** Default limit for task listings */
