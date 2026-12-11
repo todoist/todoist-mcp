@@ -1,3 +1,9 @@
+## [24.2.1](https://github.com/todoist/todoist-mcp/compare/v24.2.0...v24.2.1) (2026-12-11)
+
+### Performance Improvements
+
+* list more long task descriptions whole, within a per-list budget ([#858](https://github.com/todoist/todoist-mcp/issues/858)) ([8d9505e](https://github.com/todoist/todoist-mcp/commit/8d9505ef22b33f44dc055e7c17bce123cc4e23ee))
+
 ## [24.2.0](https://github.com/todoist/todoist-mcp/compare/v24.1.1...v24.2.0) (2026-12-11)
 
 ### Features
