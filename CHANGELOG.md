@@ -1,3 +1,9 @@
+## [24.2.2](https://github.com/todoist/todoist-mcp/compare/v24.2.1...v24.2.2) (2026-12-11)
+
+### Bug Fixes
+
+* **user-info:** read fixed-offset time zones like "GMT -6:00" ([#855](https://github.com/todoist/todoist-mcp/issues/855)) ([8178967](https://github.com/todoist/todoist-mcp/commit/81789676fe8b787c198eaa787808ffb9aedd0fa9))
+
 ## [24.2.1](https://github.com/todoist/todoist-mcp/compare/v24.2.0...v24.2.1) (2026-12-11)
 
 ### Performance Improvements
