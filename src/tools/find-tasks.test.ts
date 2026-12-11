@@ -441,6 +441,9 @@ describe(`${FIND_TASKS} tool`, () => {
                     (task) => task.description?.length ?? task.descriptionPreview,
                 ),
             ).toEqual([1800, 1000, `${'c'.repeat(199)}…`, 1500, `${'e'.repeat(199)}…`, 1700, 1600])
+            expect(
+                result.structuredContent.tasks.map((task) => 'descriptionPreview' in task),
+            ).toEqual([false, false, true, false, true, false, false])
             expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
         })
 

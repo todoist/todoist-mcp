@@ -579,10 +579,10 @@ function toListedTasks(tasks: MappedTask[]): { tasks: ListedTask[]; notes?: stri
         }
     }
     const listed = tasks.map((task, index): ListedTask => {
-        const { description, ...rest } = task
-        if (!description || !previewed.has(index)) {
+        if (!task.description || !previewed.has(index)) {
             return task
         }
+        const { description, ...rest } = task
         return {
             ...rest,
             // Already counted past the short length: preview it without counting again.
