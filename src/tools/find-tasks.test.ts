@@ -396,8 +396,8 @@ describe(`${FIND_TASKS} tool`, () => {
         it('should replace each long description with a preview, and say so once', async () => {
             mockTodoistApi.getTasks.mockResolvedValue(
                 createMockApiResponse([
-                    createMockTask({ id: '1', description: 'a'.repeat(401) }),
-                    createMockTask({ id: '2', description: 'b'.repeat(401) }),
+                    createMockTask({ id: '1', description: 'a'.repeat(2001) }),
+                    createMockTask({ id: '2', description: 'b'.repeat(2001) }),
                     createMockTask({ id: '3', description: 'Short **markdown** stays.' }),
                 ]),
             )
@@ -426,7 +426,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 '201 characters of prose',
                 'Review the project rollout notes. '.repeat(7).slice(0, 201),
             ],
-            ['400 graphemes', '👍🏽'.repeat(400)],
+            ['2,000 graphemes', '👍🏽'.repeat(2000)],
         ])('should list %s verbatim without a preview note', async (_, description) => {
             mockTodoistApi.getTasks.mockResolvedValue(
                 createMockApiResponse([createMockTask({ id: '1', description })]),
@@ -441,6 +441,79 @@ describe(`${FIND_TASKS} tool`, () => {
             expect(result.structuredContent.notes).toBeUndefined()
         })
 
+        it('should preview the longest descriptions once the long ones pass 8,000 graphemes together', async () => {
+            const lengths = { a: 1800, b: 1000, c: 2000, d: 1500, e: 1900, f: 1700, g: 1600 }
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse(
+                    Object.entries(lengths).map(([id, length]) =>
+                        createMockTask({ id, description: id.repeat(length) }),
+                    ),
+                ),
+            )
+
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(
+                result.structuredContent.tasks.map(
+                    (task) => task.description?.length ?? task.descriptionPreview,
+                ),
+            ).toEqual([1800, 1000, `${'c'.repeat(199)}…`, 1500, `${'e'.repeat(199)}…`, 1700, 1600])
+            expect(
+                result.structuredContent.tasks.map((task) => 'descriptionPreview' in task),
+            ).toEqual([false, false, true, false, true, false, false])
+            expect(result.structuredContent.notes).toEqual([LISTED_DESCRIPTION_NOTE])
+        })
+
+        it.each([
+            { total: '8,000', emoji: 1599, whole: [true, true, true, true, true] },
+            {
+                total: '8,001, previewing the last tie',
+                emoji: 1600,
+                whole: [true, true, true, true, false],
+            },
+        ])('should count graphemes against the budget: $total', async ({ emoji, whole }) => {
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse([
+                    createMockTask({ id: '1', description: 'a'.repeat(401) }),
+                    createMockTask({ id: '2', description: '👍🏽'.repeat(emoji) }),
+                    ...['3', '4', '5'].map((id) =>
+                        createMockTask({ id, description: 'b'.repeat(2000) }),
+                    ),
+                ]),
+            )
+
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks.map((task) => 'description' in task)).toEqual(
+                whole,
+            )
+        })
+
+        it('should not count descriptions of up to 400 graphemes against that budget', async () => {
+            mockTodoistApi.getTasks.mockResolvedValue(
+                createMockApiResponse([
+                    ...Array.from({ length: 21 }, (_, i) =>
+                        createMockTask({ id: `short-${i}`, description: '👍🏽'.repeat(400) }),
+                    ),
+                    createMockTask({ id: 'long', description: 'b'.repeat(2000) }),
+                ]),
+            )
+
+            const result = await findTasks.execute(
+                { projectId: TEST_IDS.PROJECT_TEST, limit: 50 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.tasks.at(-1)?.description).toBe('b'.repeat(2000))
+            expect(result.structuredContent.notes).toBeUndefined()
+        })
+
         it('should preview long descriptions when listing by assignee only', async () => {
             mockResolveUserNameToId.mockResolvedValue({
                 userId: 'specific-user-id',
@@ -448,7 +521,7 @@ describe(`${FIND_TASKS} tool`, () => {
                 email: 'john@example.com',
             })
             mockTodoistApi.getTasksByFilter.mockResolvedValue({
-                results: [createMockTask({ id: '1', description: 'a'.repeat(401) })],
+                results: [createMockTask({ id: '1', description: 'a'.repeat(2001) })],
                 nextCursor: null,
             })
 
@@ -1077,7 +1150,9 @@ describe(`${FIND_TASKS} tool`, () => {
 1. Numbered item 1
 2. Numbered item 2
 
-End of test content.`
+End of test content.
+
+${'Background notes. '.repeat(100)}`
 
             const mockTasks = [
                 createMappedTask({

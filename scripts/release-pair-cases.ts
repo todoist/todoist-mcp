@@ -74,7 +74,7 @@ const tasks = [
     createMockTask({
         id: '8485093750',
         content: 'Fix the login bug',
-        description: `Steps to reproduce: ${'open the app, sign in, and watch it fail. '.repeat(12)}`,
+        description: `Steps to reproduce: ${'open the app, sign in, and watch it fail. '.repeat(50)}`,
         priority: 'p1',
         deadline: { date: day(10), lang: 'en' },
         duration: { amount: 90, unit: 'minute' },
