@@ -46,6 +46,8 @@ async function main() {
 
 Then, proceed depending on the MCP protocol transport you'll use.
 
+A host that builds a server per request, as `createMcpHandler` does, can pass `listChanged: false`. The tool, prompt and resource lists never change while a server runs, and a server that says they can keeps each client's `subscriptions/listen` stream open with nothing to send on it. With `listChanged: false`, the stream closes as soon as it is acknowledged.
+
 ## Using Standard I/O Transport
 
 ### Quick Setup with npx
