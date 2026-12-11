@@ -1,7 +1,7 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { formatLocalIsoDateTime, getDateString } from '../utils/date.js'
+import { formatLocalIsoDateTime, getDateString, toIntlTimeZone } from '../utils/date.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {}
@@ -115,7 +115,7 @@ async function generateUserInfo(client: TodoistApi): Promise<UserInfoStructured>
 
     // Parse timezone from user data and ensure it's valid
     const rawTimezone = user.tzInfo?.timezone ?? 'UTC'
-    const timezone = getSafeTimezone(rawTimezone)
+    const timezone = getSafeTimezone(toIntlTimeZone(rawTimezone))
 
     // Get current time in user's timezone
     const now = new Date()

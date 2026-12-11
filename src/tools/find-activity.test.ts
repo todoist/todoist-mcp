@@ -183,6 +183,32 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             ).toEqual(['2026-11-23 20:30', '2026-07-04 20:30'])
         })
 
+        it.each([
+            { timezone: 'GMT -6:00', gmtString: '-06:00', hours: -6 },
+            { timezone: 'GMT +5:00', gmtString: '+05:00', hours: 5 },
+            { timezone: 'GMT +13:00', gmtString: '+13:00', hours: 13 },
+        ])(
+            'returns the offset of the fixed-offset time zone $timezone',
+            async ({ timezone, gmtString, hours }) => {
+                mockTodoistApi.getUser.mockResolvedValue(
+                    createMockUser({
+                        tzInfo: { timezone, gmtString, hours, minutes: 0, isDst: 0 },
+                    }),
+                )
+                mockTodoistApi.getActivityLogs.mockResolvedValue({
+                    results: [createMockActivityEvent()],
+                    nextCursor: null,
+                })
+
+                const { structuredContent } = await findActivity.execute(
+                    { limit: 20 },
+                    mockTodoistApi,
+                )
+
+                expect(structuredContent.notes).toEqual([`Display event times in ${gmtString}.`])
+            },
+        )
+
         it.each(['unavailable', 'unknown zone'])(
             'retains events in UTC when the user time zone is %s',
             async (cause) => {

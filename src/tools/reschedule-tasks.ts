@@ -6,7 +6,7 @@ import { formatBatchItemError } from '../tool-execution-error.js'
 import { mapTask } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
-import { getZoneOffsetMinutes, parseGmtOffsetToMinutes } from '../utils/date.js'
+import { getZoneOffsetMinutes, toIntlTimeZone } from '../utils/date.js'
 import { parseItemDuration } from '../utils/duration-parser.js'
 import {
     FailureSchema,
@@ -218,19 +218,12 @@ function moveFixedDateTime(
     return `${new Date(targetAsUtc - targetOffset * 60_000).toISOString().slice(0, 19)}Z`
 }
 
-const FIXED_OFFSET_TIMEZONE = /^GMT ([+-])(\d{1,2}):(\d{2})$/
-
 /**
  * Returns the UTC offset of `timezone` at `instant`, in minutes.
  * Accepts IANA names (`America/New_York`) and fixed offsets (`GMT +5:00`), and returns `undefined` for anything else.
  */
 function getUtcOffsetMinutes(timezone: string, instant: number): number | undefined {
-    const fixedOffset = FIXED_OFFSET_TIMEZONE.exec(timezone)
-    if (fixedOffset) {
-        const [, sign, hours, minutes] = fixedOffset
-        return parseGmtOffsetToMinutes(`${sign}${hours?.padStart(2, '0')}:${minutes}`)
-    }
-    return getZoneOffsetMinutes(instant, timezone)
+    return getZoneOffsetMinutes(instant, toIntlTimeZone(timezone))
 }
 
 export { buildRescheduleDate, rescheduleTasks }

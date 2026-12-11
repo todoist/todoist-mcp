@@ -4,6 +4,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { ActivityHistoryLimitError, isActivityHistoryLimitError } from '../tool-execution-error.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
+import { toIntlTimeZone } from '../utils/date.js'
 import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'
@@ -147,7 +148,7 @@ async function getActivityTimeZone(client: TodoistApi): Promise<string> {
         const user = await executeWithRetry(() => client.getUser())
         // Validate the zone before clients use it to interpret timestamps across DST.
         return new Intl.DateTimeFormat('en', {
-            timeZone: user.tzInfo?.timezone || 'UTC',
+            timeZone: toIntlTimeZone(user.tzInfo?.timezone || 'UTC'),
         }).resolvedOptions().timeZone
     } catch {
         return 'UTC'

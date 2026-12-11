@@ -33,6 +33,20 @@ export function parseGmtOffsetToMinutes(gmtOffset: string): number {
     return sign === '-' ? -totalMinutes : totalMinutes
 }
 
+const FIXED_OFFSET_TIMEZONE = /^GMT ([+-])(\d{1,2}):(\d{2})$/
+
+/**
+ * A time zone name `Intl` accepts. Todoist names some zones by a fixed offset, such as
+ * "GMT -6:00", which `Intl` rejects; those become the offset itself ("-06:00"), which
+ * `Intl` takes as a time zone. Any other name is returned unchanged.
+ */
+export function toIntlTimeZone(timezone: string): string {
+    const match = FIXED_OFFSET_TIMEZONE.exec(timezone)
+    if (!match) return timezone
+    const [, sign, hours, minutes] = match
+    return `${sign}${hours?.padStart(2, '0')}:${minutes}`
+}
+
 /**
  * Return the date string (YYYY-MM-DD) in a provided GMT offset.
  */
