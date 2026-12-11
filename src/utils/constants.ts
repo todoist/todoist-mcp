@@ -23,9 +23,9 @@ export const FREE_PLAN_ACTIVITY_DAYS = 7
  * the resource lists, `server/discover` and the skills) for clients on protocol
  * revision 2026-07-28 or later.
  *
- * The catalogue only changes when a new version of this server is deployed, so
- * a client can hold it for an hour without re-fetching; `listChanged`
- * notifications still cover the rare mid-session change. The scope is private
+ * The catalogue only changes when a new version of this server is deployed, and
+ * the server sends no notice when it does: a client holds it for up to an hour,
+ * then fetches the new version's. The scope is private
  * because the endpoint is authenticated and the tool set can differ per
  * deployment (`features`), so a shared cache must not serve one client's
  * catalogue to another.

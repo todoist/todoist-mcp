@@ -216,6 +216,7 @@ describe('change notifications', () => {
                 },
             }),
         )
+        expect(response.status).toBe(200)
         const reader = response.body?.getReader()
         if (!reader) {
             throw new Error('The listen was answered without a stream')
