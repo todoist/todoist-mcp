@@ -166,26 +166,22 @@ describe('server info', () => {
 })
 
 describe('change notifications', () => {
-    /** A 2026-07-28 `subscriptions/listen` for a change to any of the server's lists. */
-    function listenRequest() {
+    /** A 2026-07-28 request, with the envelope these clients send on every request. */
+    function modernRequest(method: string, params: Record<string, unknown> = {}) {
         return new Request('http://localhost/mcp', {
             method: 'POST',
             headers: {
                 'content-type': 'application/json',
                 accept: 'application/json, text/event-stream',
                 'mcp-protocol-version': '2026-07-28',
-                'mcp-method': 'subscriptions/listen',
+                'mcp-method': method,
             },
             body: JSON.stringify({
                 jsonrpc: '2.0',
                 id: 1,
-                method: 'subscriptions/listen',
+                method,
                 params: {
-                    notifications: {
-                        toolsListChanged: true,
-                        promptsListChanged: true,
-                        resourcesListChanged: true,
-                    },
+                    ...params,
                     _meta: {
                         'io.modelcontextprotocol/protocolVersion': '2026-07-28',
                         'io.modelcontextprotocol/clientInfo': {
@@ -206,34 +202,83 @@ describe('change notifications', () => {
             .map((line) => JSON.parse(line.slice('data: '.length)))
     }
 
-    const decoder = new TextDecoder()
-
-    /** Sends the listen and reads its first message, the acknowledgement, leaving the stream open. */
+    /**
+     * Listens for a change to any list and reads the stream's first event, the acknowledgement,
+     * leaving the stream open. `readToEnd` reads on until it closes and returns every message.
+     */
     async function listen(handler: McpHttpHandler) {
-        const response = await handler.fetch(listenRequest())
+        const response = await handler.fetch(
+            modernRequest('subscriptions/listen', {
+                notifications: {
+                    toolsListChanged: true,
+                    promptsListChanged: true,
+                    resourcesListChanged: true,
+                },
+            }),
+        )
         const reader = response.body?.getReader()
         if (!reader) {
             throw new Error('The listen was answered without a stream')
         }
-        const [ack] = sseMessages(decoder.decode((await reader.read()).value))
-        return { ack, reader }
+        const decoder = new TextDecoder()
+        let text = ''
+        const read = async () => {
+            const chunk = await reader.read()
+            text += decoder.decode(chunk.value, { stream: !chunk.done })
+            return !chunk.done
+        }
+        while (!text.includes('\n\n') && (await read())) {}
+        const [ack] = sseMessages(text.slice(0, text.indexOf('\n\n')))
+        const readToEnd = async () => {
+            while (await read()) {}
+            return sseMessages(text)
+        }
+        return { ack, reader, readToEnd }
     }
 
-    // A host that builds a server per request can never send a change notification, so a stream
-    // held open for one only ties up a connection until the client gives up on it.
-    it('should end a listen stream at once when the lists are not advertised as changing', async () => {
+    async function advertisedCapabilities(options: { listChanged?: boolean }) {
+        const handler = createMcpHandler(() => getMcpServer({ token: 'test-token', ...options }))
+        try {
+            const response = await handler.fetch(modernRequest('server/discover'))
+            const text = await response.text()
+            const [message] = text.startsWith('{') ? [JSON.parse(text)] : sseMessages(text)
+            return message.result.capabilities
+        } finally {
+            await handler.close()
+        }
+    }
+
+    // Pinned whole: a listen is acknowledged only for what the client asked about, so it can't
+    // show anything else the server advertises.
+    it('should advertise the lists as fixed only when told to', async () => {
+        const extensions = { 'io.modelcontextprotocol/skills': {} }
+
+        expect(await advertisedCapabilities({})).toEqual({
+            tools: { listChanged: true },
+            prompts: { listChanged: true },
+            resources: { listChanged: true },
+            extensions,
+        })
+        expect(await advertisedCapabilities({ listChanged: false })).toEqual({
+            tools: { listChanged: false },
+            prompts: { listChanged: false },
+            resources: { listChanged: false },
+            extensions,
+        })
+    })
+
+    // This server never sends a change notification, so a stream held open for one only ties up
+    // a connection until the client gives up on it.
+    it('should end a listen stream at once when the lists are advertised as fixed', async () => {
         const handler = createMcpHandler(() =>
             getMcpServer({ token: 'test-token', listChanged: false }),
         )
         try {
-            const { ack, reader } = await listen(handler)
+            const { ack, readToEnd } = await listen(handler)
             expect(ack.params.notifications).toEqual({})
 
-            let rest = ''
-            for (let chunk = await reader.read(); !chunk.done; chunk = await reader.read()) {
-                rest += decoder.decode(chunk.value)
-            }
-            expect(sseMessages(rest)).toEqual([
+            expect(await readToEnd()).toEqual([
+                expect.objectContaining({ method: 'notifications/subscriptions/acknowledged' }),
                 expect.objectContaining({
                     result: expect.objectContaining({ resultType: 'complete' }),
                 }),

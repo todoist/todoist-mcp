@@ -97,9 +97,9 @@ const icons = [
  * @param baseUrl - The base URL for the todoist API.
  * @param features - Features to enable for the server.
  * @param listChanged - Whether to tell clients that the tool, prompt and resource lists can
- * change. They never change while a server runs, but a client told they can holds a
- * `subscriptions/listen` stream open to hear about it, which a host that builds a server per
- * request can never answer. Defaults to true, as earlier versions advertised.
+ * change. A client told they can holds a `subscriptions/listen` stream open to hear about it.
+ * The lists never change while a server runs, so pass false unless the host sends list-changed
+ * notifications itself. Defaults to true, as earlier versions advertised.
  * @returns the MCP server.
  */
 
