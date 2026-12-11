@@ -46,11 +46,15 @@ function createHttpApp({ todoistApiKey, baseUrl, allowedHosts }: CreateHttpAppOp
     // open with `initialize` fall back to stateless serving of that single
     // request. Either way a fresh McpServer is built per request and nothing is
     // kept between requests, so any instance behind a load balancer can answer.
-    const mcpHandler = createMcpHandler(() => getMcpServer({ token: todoistApiKey, baseUrl }), {
-        onerror: (error) => {
-            console.error('[Error] MCP request rejected:', error)
+    // It sends no list-changed notifications, so clients aren't told to listen for them.
+    const mcpHandler = createMcpHandler(
+        () => getMcpServer({ token: todoistApiKey, baseUrl, listChanged: false }),
+        {
+            onerror: (error) => {
+                console.error('[Error] MCP request rejected:', error)
+            },
         },
-    })
+    )
     const handleMcpRequest = toNodeHandler(mcpHandler, {
         onerror: (error) => {
             console.error('[Error] Request handling failed:', error)

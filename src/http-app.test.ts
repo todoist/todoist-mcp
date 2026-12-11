@@ -257,6 +257,22 @@ describe('createHttpApp protocol revisions', () => {
         })
     })
 
+    it('advertises its lists as fixed, so clients hold no listen stream open', async () => {
+        const modern = modernRequest(1, 'server/discover')
+        const res = await request(port, {
+            method: 'POST',
+            path: '/mcp',
+            headers: { ...modern.headers, host: `127.0.0.1:${port}` },
+            body: modern.body,
+        })
+
+        expect(firstJsonRpcResult(res.body).capabilities).toMatchObject({
+            tools: { listChanged: false },
+            prompts: { listChanged: false },
+            resources: { listChanged: false },
+        })
+    })
+
     it('serves tools/list to a 2026-07-28 client with the cacheable-result fields', async () => {
         const modern = modernRequest(2, 'tools/list')
         const res = await request(port, {
