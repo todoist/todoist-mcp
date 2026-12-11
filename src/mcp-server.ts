@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/server'
+import { CATALOGUE_CACHE_HINTS } from '@todoist/mcp-core'
 import type { McpServerOptions } from '@todoist/mcp-core/host'
 import { registerTaskListApp } from './mcp-apps/resources.js'
 import {
@@ -12,7 +13,6 @@ import { productivityAnalysis } from './prompts/productivity-analysis.js'
 import { registerSkills } from './skills/skills.js'
 import { registeredTools } from './tool-registry.js'
 import { TODOIST_MCP_VERSION, createTodoistClient } from './usage-tracking.js'
-import { CATALOGUE_CACHE_HINT } from './utils/constants.js'
 
 export const instructions = `
 ## Todoist
@@ -97,9 +97,8 @@ const icons = [
  * @param baseUrl - The base URL for the todoist API.
  * @param features - Features to enable for the server.
  * @param listChanged - Whether to tell clients that the tool, prompt and resource lists can
- * change. A client told they can holds a `subscriptions/listen` stream open to hear about it.
- * This package never sends list-changed notifications, so pass false unless the host sends them
- * itself. Defaults to true, as earlier versions advertised.
+ * change. This package never sends list-changed notifications, so pass false unless the host
+ * sends them itself. Defaults to true.
  * @returns the MCP server.
  */
 
@@ -110,7 +109,6 @@ function getMcpServer({
     listChanged = true,
 }: McpServerOptions & {
     features?: Features
-    listChanged?: boolean
 }) {
     const server = new McpServer(
         {
@@ -129,13 +127,7 @@ function getMcpServer({
                 resources: { listChanged },
             },
             instructions,
-            cacheHints: {
-                'server/discover': CATALOGUE_CACHE_HINT,
-                'tools/list': CATALOGUE_CACHE_HINT,
-                'prompts/list': CATALOGUE_CACHE_HINT,
-                'resources/list': CATALOGUE_CACHE_HINT,
-                'resources/templates/list': CATALOGUE_CACHE_HINT,
-            },
+            cacheHints: CATALOGUE_CACHE_HINTS,
         },
     )
 

@@ -1,5 +1,5 @@
+import { CATALOGUE_CACHE_HINT } from '@todoist/mcp-core'
 import { createSkillsRegistrar, type McpSkill } from '@todoist/mcp-core/skills'
-import { CATALOGUE_CACHE_HINT } from '../utils/constants.js'
 import { filterQueries } from './filter-queries.js'
 import { planMyDay } from './plan-my-day.js'
 import { productivityReview } from './productivity-review.js'
