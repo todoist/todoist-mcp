@@ -1,3 +1,9 @@
+## [24.2.3](https://github.com/todoist/todoist-mcp/compare/v24.2.2...v24.2.3) (2026-12-12)
+
+### Bug Fixes
+
+* describe every tool field and remove cross-promotion ([#861](https://github.com/todoist/todoist-mcp/issues/861)) ([4fc8ada](https://github.com/todoist/todoist-mcp/commit/4fc8ada2161fa4ea434c5d32a4b287db970212e3))
+
 ## [24.2.2](https://github.com/todoist/todoist-mcp/compare/v24.2.1...v24.2.2) (2026-12-11)
 
 ### Bug Fixes
