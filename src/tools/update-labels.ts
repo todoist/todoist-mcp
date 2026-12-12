@@ -73,7 +73,7 @@ const OutputSchema = {
             skippedCount: z
                 .number()
                 .describe('Number of operations skipped (no changes or shared label not found).'),
-            failureCount: z.number(),
+            failureCount: z.number().describe('Labels that failed.'),
         })
         .describe('Summary of operations performed.'),
     notes: NotesSchema,

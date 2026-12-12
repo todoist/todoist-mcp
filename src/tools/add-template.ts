@@ -70,7 +70,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     templateId: z.string().optional().describe('Absent for a draft.'),
-    name: z.string().optional(),
+    name: z.string().optional().describe('Saved template name. Absent for a draft.'),
     workspaceId: z.string().optional().describe('Absent for personal templates.'),
     workspaceError: z
         .string()
@@ -99,7 +99,7 @@ const ASK_BEFORE_SAVING =
 const addTemplate = {
     name: ToolNames.ADD_TEMPLATE,
     description:
-        'Create a reusable template in the user\'s Todoist: from a project, like the app\'s "Save as template"; from CSV content; or from scratch, starting from a blank draft. By default it only returns the draft. Show it to the user and ask whether to change anything, even when they described the whole template, unless they asked to save as is. Then save with preview: false, and `content` if it was edited. Each save creates a new template, which cannot be deleted here.',
+        'Create a reusable template in the user\'s Todoist: from a project, like the app\'s "Save as template"; from CSV content; or from scratch, starting from a blank draft. By default it only returns the draft. Show it to the user and ask whether to change anything, even when they described the whole template, unless they asked to save as is. Then save with preview: false, and `content` if it was edited. Each save creates a new template.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: sharing a workspace template makes it visible to the workspace's members.

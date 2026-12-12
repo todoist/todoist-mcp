@@ -10,7 +10,11 @@ import { mapProject } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
-import { FailureSchema, ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    ProjectSchema as ProjectOutputSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -58,7 +62,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The updated projects.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     updatedProjectIds: z.array(z.string()).describe('The IDs of the updated projects.'),
     failures: z
         .array(FailureSchema)
@@ -67,7 +71,7 @@ const OutputSchema = {
         .object({
             updateCount: z.number().describe('The number of projects actually updated.'),
             skippedCount: z.number().describe('The number of projects skipped (no changes).'),
-            failureCount: z.number(),
+            failureCount: z.number().describe('Projects that failed.'),
         })
         .describe('Summary of operations performed.'),
 }

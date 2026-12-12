@@ -34,14 +34,16 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    templates: z.array(
-        z.object({
-            templateId: z.string(),
-            name: z.string(),
-            description: z.string(),
-            ...TemplateOriginFields,
-        }),
-    ),
+    templates: z
+        .array(
+            z.object({
+                templateId: z.string().describe('Template ID.'),
+                name: z.string().describe('Template title.'),
+                description: z.string().describe('Template summary.'),
+                ...TemplateOriginFields,
+            }),
+        )
+        .describe('Matching project templates.'),
     nextCursor: z.string().optional().describe('Absent on the last page.'),
 }
 

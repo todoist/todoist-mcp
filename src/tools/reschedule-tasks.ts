@@ -11,6 +11,7 @@ import { parseItemDuration } from '../utils/duration-parser.js'
 import {
     FailureSchema,
     NotesSchema,
+    ResultCountSchema,
     TaskSchema as TaskOutputSchema,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
@@ -42,7 +43,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The rescheduled tasks.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     rescheduledTaskIds: z.array(z.string()).describe('The IDs of the rescheduled tasks.'),
     failures: z.array(FailureSchema).describe('Tasks that could not be rescheduled, with reasons.'),
     notes: NotesSchema,

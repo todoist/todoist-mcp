@@ -3,7 +3,12 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
-import { FailureSchema, LabelSchema as LabelOutputSchema } from '../utils/output-schemas.js'
+import {
+    CreationCounts,
+    FailureSchema,
+    LabelSchema as LabelOutputSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import { executeCreateWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -29,13 +34,11 @@ const ArgsSchema = {
 
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The created labels.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     failures: z
         .array(FailureSchema)
         .describe('Labels that could not be created, with the reason for each.'),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
 }
 
 const addLabels = {

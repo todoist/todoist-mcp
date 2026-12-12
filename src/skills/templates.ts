@@ -10,7 +10,7 @@ description: Work with Todoist project templates. Find one, start a project from
 
 # Templates
 
-A template holds a project's layout, sections, tasks and comments. Gallery templates come from Todoist and are named by a slug ("product-launch"); saved templates belong to the user or a workspace and have an ID ("UT_..."). Every tool that takes a template also accepts a Todoist template URL.
+A template holds a project's layout, sections, tasks and comments. Gallery templates come from Todoist and are named by a slug ("product-launch"). Saved templates belong to the user or a workspace and have an ID ("UT_..."). A Todoist template URL works for viewing a template, starting a project, importing into a project or editing a saved template.
 
 ## Find one
 
@@ -33,7 +33,7 @@ Both write immediately and cannot be undone, so confirm the template and, for an
 2. Show the draft and ask what to change, even when the user described the whole template, unless they said to save it as is.
 3. Save with preview false, a name and a description. If the draft was edited, send all of it as content: anything left out is not saved.
 
-Each save creates a new template, and templates cannot be deleted with these tools. To fix a mistake after saving, edit the saved template rather than saving again.
+Each save creates a new template. To fix a mistake, edit the saved template. To delete a saved template, use **delete-object** with type "template" and its ID. Gallery templates cannot be deleted.
 
 ## Edit one
 

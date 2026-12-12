@@ -33,8 +33,8 @@ const OutputSchema = {
     failures: z
         .array(FailureSchema)
         .describe('Folders that could not be created, with the reason for each.'),
-    successCount: z.number(),
-    failureCount: z.number(),
+    successCount: z.number().describe('Folders created.'),
+    failureCount: z.number().describe('Folders that failed.'),
 }
 
 const addFolders = {

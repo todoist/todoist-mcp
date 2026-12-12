@@ -140,14 +140,16 @@ When you need to support clearing an optional field:
 
 Every tool's `outputSchema` is sent to clients on every `tools/list`, and the shared schemas in `src/utils/output-schemas.ts` are inlined once per tool that uses them — so a description on `TaskSchema.id` is paid eight times over.
 
-Describe an output field only where the schema cannot express the thing itself:
+Give every named input and output property a non-empty description, including properties inside array items and union variants. Some clients require this even for optional fields. `src/tools/tool-description-contract.test.ts` checks the schemas clients receive.
+
+Keep output descriptions short. Give the field context (`id` → `'Task ID.'`, `parentId` → `'Parent task ID.'`) or explain what the schema cannot express on its own.
 
 - units or formats — `'ISO 8601.'`, `'Bytes.'`, `'e.g. "2h30m".'`
 - conventions that are not derivable — `priority: 'p1 is highest, p4 lowest.'`
 - conditional presence — `workspaceId: 'Undefined for personal projects.'`, `recurring: 'The recurrence rule; absent when not recurring.'`
 - non-obvious meaning — `isUncompletable: 'An organizational header, not a real task.'`
 
-Leave it off when the description would restate the field name (`id`, `projectId`, `name`), or list values an `enum` already carries. Note this is the _output_ side only: input field descriptions are how a model learns to call the tool correctly and should stay as full as they need to be.
+Avoid repeating an enum's values. Give input fields enough detail for a model to make a correct call. If descriptions push the catalog over the token budget, report the measured increase and why it is necessary in the PR.
 
 ## Adding a New Tool
 

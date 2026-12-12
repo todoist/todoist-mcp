@@ -4,7 +4,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorOutputSchema, ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
-import { FailureSchema } from '../utils/output-schemas.js'
+import { CreationCounts, FailureSchema, ResultCountSchema } from '../utils/output-schemas.js'
 import { optionalString } from '../utils/schema-helpers.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -39,13 +39,11 @@ const ArgsSchema = {
 
 const OutputSchema = {
     filters: z.array(FilterOutputSchema).describe('The created filters.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     failures: z
         .array(FailureSchema)
         .describe('Filters that could not be created, with the reason for each.'),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
 }
 
 const addFilters = {

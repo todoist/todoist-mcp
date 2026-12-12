@@ -20,8 +20,13 @@ const ArgsSchema = {
         .string()
         .regex(TEMPLATE_ID_PATTERN)
         .describe('A saved template ID ("UT_28Ex...") or its Todoist URL.'),
-    name: z.string().trim().min(1).optional(),
-    description: z.string().trim().min(1).optional(),
+    name: z.string().trim().min(1).optional().describe('New template name.'),
+    description: z
+        .string()
+        .trim()
+        .min(1)
+        .optional()
+        .describe('New summary of what the template is for.'),
     color: colorSchemaWithDefault('Omit to keep the current color.'),
     projectId: z
         .string()
@@ -48,10 +53,10 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    templateId: z.string(),
-    name: z.string(),
+    templateId: z.string().describe('Saved template ID.'),
+    name: z.string().describe('Template name after editing.'),
     workspaceId: z.string().optional().describe('Absent for personal templates.'),
-    sharedWithWorkspaceMembers: z.boolean(),
+    sharedWithWorkspaceMembers: z.boolean().describe('Available to workspace members.'),
     notes: NotesSchema,
 }
 

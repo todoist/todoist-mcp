@@ -71,15 +71,30 @@ describe('server instructions', () => {
         expect(instructions.length).toBeLessThanOrEqual(CLAUDE_CODE_DESCRIPTION_LIMIT)
     })
 
-    // A model with only this server connected otherwise tells the user the other apps have no MCP
-    // support.
-    it('should point to the MCP servers of the other Todoist apps', async () => {
+    it('should not promote other MCP servers', async () => {
         const { instructions } = await readServerCatalogue()
 
-        expect(instructions.match(/https:\/\/ai\.todoist\.net\/mcp[\w/]*/g)).toEqual([
-            'https://ai.todoist.net/mcp/automations',
-            'https://ai.todoist.net/mcp/comms',
-        ])
+        expect(instructions).not.toMatch(
+            /other Todoist apps|Todoist Automations|\bComms\b|https?:\/\/|\bMCP servers?\b/i,
+        )
+    })
+
+    it('should scope name and email lookup to Todoist project collaborators', async () => {
+        const { instructions, tools } = await readServerCatalogue()
+        const tool = tools.find(({ name }) => name === 'find-project-collaborators')
+        const lookup = instructions
+            .split('\n')
+            .find(
+                (line) =>
+                    line.includes('find-project-collaborators') && line.includes('searchTerm'),
+            )
+
+        expect(lookup).toMatch(/Todoist project collaborators?/i)
+        expect(lookup).toMatch(/outside those projects/i)
+        expect(tool?.description).toMatch(/share Todoist projects/i)
+        expect(tool?.inputSchema.properties?.searchTerm).toMatchObject({
+            description: expect.stringMatching(/Todoist project collaborators/i),
+        })
     })
 })
 

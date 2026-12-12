@@ -7,9 +7,9 @@ import { PrioritySchema } from './priorities.js'
  * Schema for a mapped task object returned by tools
  */
 const TaskSchema = z.object({
-    id: z.string(),
+    id: z.string().describe('Task ID.'),
     content: z.string().describe('Task title.'),
-    description: z.string().optional(),
+    description: z.string().optional().describe('Full task notes.'),
     dueDate: z.string().optional().describe('ISO 8601.'),
     recurring: z
         .union([z.literal(false), z.string()])
@@ -17,14 +17,14 @@ const TaskSchema = z.object({
         .describe('False or absent when not recurring, otherwise the recurrence string.'),
     deadlineDate: z.string().optional().describe('ISO 8601.'),
     priority: PrioritySchema.describe('p1 is highest, p4 lowest.'),
-    projectId: z.string(),
-    sectionId: z.string().optional(),
-    parentId: z.string().optional(),
-    labels: z.array(z.string()).optional(),
+    projectId: z.string().describe('Containing project ID.'),
+    sectionId: z.string().optional().describe('Containing section ID.'),
+    parentId: z.string().optional().describe('Parent task ID.'),
+    labels: z.array(z.string()).optional().describe('Label names.'),
     duration: z.string().optional().describe('e.g. "2h30m", or "3d" for a day-based duration.'),
-    responsibleUid: z.string().optional(),
+    responsibleUid: z.string().optional().describe('Assignee ID.'),
     isUncompletable: z.boolean().optional().describe('An organizational header, not a real task.'),
-    assignedByUid: z.string().optional(),
+    assignedByUid: z.string().optional().describe('ID of the user who assigned it.'),
     isDeleted: z.boolean().optional().describe('True when deleted; absent otherwise.'),
     checked: z.boolean().optional().describe('Whether the task is completed; absent means not.'),
     completedAt: z.string().optional().describe('ISO 8601.'),
@@ -43,28 +43,28 @@ const ListedTaskSchema = TaskSchema.extend({
  * Schema for a mapped project object returned by tools
  */
 const ProjectSchema = z.object({
-    id: z.string(),
-    name: z.string(),
+    id: z.string().describe('Project ID.'),
+    name: z.string().describe('Project title.'),
     description: z.string().describe('Empty string when none.'),
     color: ColorOutputSchema,
-    icon: z.string().optional(),
-    isFavorite: z.boolean(),
-    isShared: z.boolean(),
-    parentId: z.string().optional(),
-    inboxProject: z.boolean(),
+    icon: z.string().optional().describe('Project icon.'),
+    isFavorite: z.boolean().describe('In Favorites.'),
+    isShared: z.boolean().describe('Shared with others.'),
+    parentId: z.string().optional().describe('Parent project ID.'),
+    inboxProject: z.boolean().describe('True for the Inbox.'),
     viewStyle: z.string().describe('list, board, calendar or table.'),
     workspaceId: z.string().optional().describe('Undefined for personal projects.'),
     folderId: z.string().optional().describe('Workspace projects only.'),
     childOrder: z.number().describe('Ordering index among siblings.'),
-    isArchived: z.boolean(),
+    isArchived: z.boolean().describe('In the archive.'),
 })
 
 /**
  * Schema for a section object returned by tools
  */
 const SectionSchema = z.object({
-    id: z.string(),
-    name: z.string(),
+    id: z.string().describe('Section ID.'),
+    name: z.string().describe('Section heading.'),
     sectionOrder: z.number().describe('Ordering index within the project.'),
     description: z.string().optional().describe('Supports Markdown.'),
 })
@@ -85,9 +85,9 @@ function toSectionSummary({ id, name, sectionOrder, description }: Section): Sec
  * Schema for a workspace folder returned by tools
  */
 const FolderSchema = z.object({
-    id: z.string(),
-    name: z.string(),
-    workspaceId: z.string(),
+    id: z.string().describe('Folder ID.'),
+    name: z.string().describe('Folder name.'),
+    workspaceId: z.string().describe('Owning workspace ID.'),
 })
 
 type FolderSummary = z.infer<typeof FolderSchema>
@@ -102,12 +102,12 @@ function toFolderSummary({ id, name, workspaceId }: Folder): FolderSummary {
  */
 const AttachmentSchema = z.object({
     resourceType: z.string().describe('file, url, image, etc.'),
-    fileName: z.string().optional(),
+    fileName: z.string().optional().describe('Original filename.'),
     fileSize: z.number().optional().describe('Bytes.'),
     fileType: z.string().optional().describe('MIME type.'),
-    fileUrl: z.string().optional(),
+    fileUrl: z.string().optional().describe('Attachment URL.'),
     fileDuration: z.number().optional().describe('Milliseconds, for audio/video.'),
-    uploadState: z.enum(['pending', 'completed']).optional(),
+    uploadState: z.enum(['pending', 'completed']).optional().describe('Upload progress.'),
     url: z.string().optional().describe('For link/url resource types.'),
     title: z.string().optional().describe('For link/url resource types.'),
     image: z.string().optional().describe('For image resource types.'),
@@ -119,30 +119,30 @@ const AttachmentSchema = z.object({
  * Schema for a comment object returned by tools
  */
 const CommentSchema = z.object({
-    id: z.string(),
-    taskId: z.string().optional(),
-    projectId: z.string().optional(),
-    content: z.string(),
+    id: z.string().describe('Comment ID.'),
+    taskId: z.string().optional().describe('For task comments.'),
+    projectId: z.string().optional().describe('For project comments.'),
+    content: z.string().describe('Comment text.'),
     postedAt: z.string().describe('ISO 8601.'),
-    postedUid: z.string().optional(),
+    postedUid: z.string().optional().describe('Author ID.'),
     notifiedUserIds: z
         .array(z.string())
         .optional()
         .describe('Users notified about this comment. Absent when nobody was notified.'),
-    fileAttachment: AttachmentSchema.optional(),
+    fileAttachment: AttachmentSchema.optional().describe('Attached file or link.'),
 })
 
 /**
  * Schema for an activity event object returned by tools
  */
 const ActivityEventSchema = z.object({
-    id: z.string().optional(),
+    id: z.string().optional().describe('Event ID.'),
     objectType: z.string().describe('task, project, etc.'),
-    objectId: z.string(),
+    objectId: z.string().describe('Affected object ID.'),
     eventType: z.string().describe('added, updated, deleted, completed, etc.'),
     eventDate: z.string().describe('ISO 8601.'),
-    parentProjectId: z.string().optional(),
-    parentItemId: z.string().optional(),
+    parentProjectId: z.string().optional().describe('Containing project ID.'),
+    parentItemId: z.string().optional().describe('Containing task ID.'),
     initiatorId: z.string().optional().describe('User who initiated the event.'),
     extraData: z
         .record(z.string(), z.unknown())
@@ -154,8 +154,8 @@ const ActivityEventSchema = z.object({
  * Schema for a user/collaborator object returned by tools
  */
 const CollaboratorSchema = z.object({
-    id: z.string(),
-    name: z.string(),
+    id: z.string().describe('Todoist user ID.'),
+    name: z.string().describe('Display name.'),
     email: z.string().optional().describe('Absent when the client hides emails.'),
 })
 
@@ -163,31 +163,31 @@ const CollaboratorSchema = z.object({
  * Schema for a label object returned by tools
  */
 const LabelSchema = z.object({
-    id: z.string(),
-    name: z.string(),
+    id: z.string().describe('Label ID.'),
+    name: z.string().describe('Name used on tasks.'),
     color: ColorOutputSchema,
     order: z.number().optional().catch(undefined).describe('Display order.'),
-    isFavorite: z.boolean(),
+    isFavorite: z.boolean().describe('In Favorites.'),
 })
 
 /**
  * Schema for a reminder due date
  */
 const ReminderDueSchema = z.object({
-    isRecurring: z.boolean(),
+    isRecurring: z.boolean().describe('Whether it repeats.'),
     string: z.string().describe('Human-readable due string.'),
     date: z.string().describe('ISO 8601.'),
     datetime: z.string().optional().describe('ISO 8601.'),
-    timezone: z.string().optional(),
+    timezone: z.string().optional().describe('Time zone for the reminder.'),
 })
 
 /**
  * Schema for a mapped reminder object returned by tools
  */
 const ReminderSchema = z.object({
-    id: z.string(),
-    taskId: z.string(),
-    type: z.enum(REMINDER_TYPES),
+    id: z.string().describe('Reminder ID.'),
+    taskId: z.string().describe('Task to remind about.'),
+    type: z.enum(REMINDER_TYPES).describe('What triggers the reminder.'),
     notifyUid: z.string().optional().describe('User ID the reminder notifies.'),
     minuteOffset: z.number().optional().describe('Minutes before due. Relative reminders only.'),
     due: ReminderDueSchema.optional().describe('Absolute, and sometimes relative, reminders.'),
@@ -204,10 +204,41 @@ const ReminderSchema = z.object({
  */
 const FailureSchema = z.object({
     item: z.string().describe('Usually the ID of the item that failed.'),
-    error: z.string(),
-    code: z.string().optional(),
-    retryAfterSeconds: z.number().nonnegative().optional(),
+    error: z.string().describe('Reason for failure.'),
+    code: z.string().optional().describe('Error code.'),
+    retryAfterSeconds: z
+        .number()
+        .nonnegative()
+        .optional()
+        .describe('Seconds to wait before retrying.'),
 })
+
+// Keep accepting the list length sent by older servers.
+const ResultCountSchema = z.number().optional().describe('Legacy count of primary results.')
+const AppliedFiltersSchema = z
+    .record(z.string(), z.unknown())
+    .optional()
+    .describe('Filters used for this search.')
+const LegacyFiltersSchema = AppliedFiltersSchema.describe('Search filters in older responses.')
+
+const PageFields = {
+    nextCursor: z.string().optional().describe('Cursor for the next page.'),
+    totalCount: ResultCountSchema,
+    hasMore: z.boolean().describe('Another page is available.'),
+}
+
+const CreationCounts = {
+    totalRequested: z.number().describe('Items submitted.'),
+    successCount: z.number().describe('Items created.'),
+    failureCount: z.number().describe('Items that failed.'),
+}
+
+const UpdateCountsSchema = z
+    .object({
+        updateCount: z.number().describe('Items updated.'),
+        failureCount: z.number().describe('Items that failed.'),
+    })
+    .describe('Update results by outcome.')
 
 /**
  * Warnings and caveats a model must act on, such as a gap in what a result covers or a write that
@@ -225,20 +256,26 @@ const TemplateOriginFields = {
 
 export {
     ActivityEventSchema,
+    AppliedFiltersSchema,
     CollaboratorSchema,
     CommentSchema,
+    CreationCounts,
     FailureSchema,
     FolderSchema,
     type FolderSummary,
     LabelSchema,
+    LegacyFiltersSchema,
     ListedTaskSchema,
     NotesSchema,
+    PageFields,
     ProjectSchema,
     ReminderSchema,
+    ResultCountSchema,
     SectionSchema,
     type SectionSummary,
     TaskSchema,
     toFolderSummary,
     TemplateOriginFields,
     toSectionSummary,
+    UpdateCountsSchema,
 }

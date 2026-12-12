@@ -10,7 +10,12 @@ import {
     isNoNotifyList,
 } from '../utils/comment-recipients.js'
 import { ApiLimits, BatchLimits } from '../utils/constants.js'
-import { CommentSchema as CommentOutputSchema, FailureSchema } from '../utils/output-schemas.js'
+import {
+    CommentSchema as CommentOutputSchema,
+    CreationCounts,
+    FailureSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import { executeCreateWithRetry, executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { resolveUserRefs } from '../utils/user-resolver.js'
@@ -46,16 +51,14 @@ const ArgsSchema = {
 
 const OutputSchema = {
     comments: z.array(CommentOutputSchema).describe('The created comments.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     addedCommentIds: z.array(z.string()).describe('The IDs of the added comments.'),
     failures: z
         .array(FailureSchema)
         .describe(
             'Comments that could not be added, identified by their content, with the reason for each.',
         ),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
 }
 
 type CommentInput = z.infer<typeof CommentSchema>

@@ -3,7 +3,12 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
-import { CollaboratorSchema, NotesSchema } from '../utils/output-schemas.js'
+import {
+    LegacyFiltersSchema,
+    CollaboratorSchema,
+    NotesSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import { toComparablePersonName } from '../utils/person-names.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { type ProjectCollaborator, userResolver } from '../utils/user-resolver.js'
@@ -20,7 +25,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe(
-            'Search for a user by name or email (partial and case insensitive match). If omitted, all users are returned.',
+            'Filter Todoist project collaborators by part of a name or email, ignoring case. Omit to list all collaborators in scope.',
         ),
 }
 
@@ -34,12 +39,12 @@ const OutputSchema = {
         })
         .optional()
         .describe('Information about the project (only present when projectId was provided).'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     totalAvailable: z
         .number()
         .optional()
         .describe('The total number of available users before the search filter was applied.'),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    appliedFilters: LegacyFiltersSchema,
     notes: NotesSchema,
 }
 

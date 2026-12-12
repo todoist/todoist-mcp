@@ -3,7 +3,11 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { mapComment } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
-import { CommentSchema as CommentOutputSchema, FailureSchema } from '../utils/output-schemas.js'
+import {
+    CommentSchema as CommentOutputSchema,
+    FailureSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -22,7 +26,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     comments: z.array(CommentOutputSchema).describe('The updated comments.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     updatedCommentIds: z.array(z.string()).describe('The IDs of the updated comments.'),
     failures: z
         .array(FailureSchema)
@@ -30,7 +34,7 @@ const OutputSchema = {
     appliedOperations: z
         .object({
             updateCount: z.number().describe('The number of comments updated.'),
-            failureCount: z.number(),
+            failureCount: z.number().describe('Comments that failed.'),
         })
         .describe('Summary of operations performed.'),
 }

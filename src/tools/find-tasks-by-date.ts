@@ -12,7 +12,12 @@ import { getTasksByFilter, normalizePaginationCursor, toListedTasks } from '../t
 import { ApiLimits } from '../utils/constants.js'
 import { getDateInOffset, parseGmtOffsetToMinutes, shiftDateStringByDays } from '../utils/date.js'
 import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
-import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
+import {
+    AppliedFiltersSchema,
+    ListedTaskSchema,
+    NotesSchema,
+    PageFields,
+} from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { SELF_USER_KEYWORD } from '../utils/user-resolver.js'
@@ -103,10 +108,8 @@ export const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
-    nextCursor: z.string().optional(),
-    totalCount: z.number().optional(),
-    hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    ...PageFields,
+    appliedFilters: AppliedFiltersSchema,
     notes: NotesSchema,
 }
 

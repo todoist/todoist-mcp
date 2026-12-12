@@ -3,7 +3,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { mapComment, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { CommentSchema as CommentOutputSchema } from '../utils/output-schemas.js'
+import { CommentSchema as CommentOutputSchema, PageFields } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -33,9 +33,7 @@ const OutputSchema = {
             'The type of search performed: "single" (comment ID), "task" (task ID), or "project" (project ID).',
         ),
     searchId: z.string().describe('The ID that was searched for (comment, task, or project ID).'),
-    hasMore: z.boolean(),
-    nextCursor: z.string().optional(),
-    totalCount: z.number().optional(),
+    ...PageFields,
 }
 
 const findComments = {

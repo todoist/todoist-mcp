@@ -17,7 +17,12 @@ import { mapProject } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
-import { FailureSchema, ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
+import {
+    CreationCounts,
+    FailureSchema,
+    ProjectSchema as ProjectOutputSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import {
     assertPersonalProjectCapacity,
     loadPersonalProjectCapacity,
@@ -117,13 +122,11 @@ const ArgsSchema = {
 
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The created projects.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     failures: z
         .array(FailureSchema)
         .describe('Projects that could not be created, with the reason for each.'),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
 }
 
 const addProjects = {

@@ -7,6 +7,7 @@ import {
     FolderSchema,
     type FolderSummary,
     NotesSchema,
+    ResultCountSchema,
     toFolderSummary,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
@@ -26,7 +27,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     folders: z.array(FolderSchema).describe('In sidebar order within each workspace.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     notes: NotesSchema,
 }
 

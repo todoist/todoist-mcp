@@ -29,7 +29,7 @@ Manage Todoist: tasks (priorities, dates, durations, assignees, labels); project
 **Finding things**
 
 - For "what did I complete?", call **user-info** for the asker's user ID, then **find-activity** with objectType="task", eventType="completed", initiatorId, and dateFrom/dateTo. Without initiatorId the answer covers every collaborator. find-activity reports completion events, including each occurrence of a recurring task; **find-completed-tasks** lists completed tasks, which is not the same question.
-- To resolve a person's name or email to a user ID, use **find-project-collaborators** with just a searchTerm. It covers every shared project you can access plus yourself, so an empty result means they share none of them, not that they do not exist.
+- To find a Todoist project collaborator's user ID by name or email, use **find-project-collaborators** with just a searchTerm. It searches your shared projects and includes you. An empty result tells you nothing about people outside those projects.
 - Before assigning work, call **find-project-collaborators** again with the target projectId: an ID only proves they share *some* project with you, and assignment needs that one.
 - To check whether a task has subtasks, use **fetch-object** with includeChildren, not a speculative **find-tasks**.
 - Filter tasks by label **name**. Label IDs are only for **delete-object** and **update-labels**. Shared labels can be renamed but not recoloured, reordered or favourited.
@@ -59,10 +59,6 @@ Manage Todoist: tasks (priorities, dates, durations, assignees, labels); project
 - Per-item \`failures\` from a batch tool don't undo the rest: never retry the whole batch, re-send only the failed items whose reason is fixable.
 
 For a productivity review, call **get-productivity-stats**, then find what the user completed as described under "Finding things".
-
-**Other Todoist apps**
-
-- Todoist Automations (workflows on a schedule or trigger, such as a new project, that can ask the user questions; Pro and Business plans) and Comms (team chat) are separate MCP servers on the same Todoist account: https://ai.todoist.net/mcp/automations and https://ai.todoist.net/mcp/comms. Never say one has no MCP support: tell the user they can add it.
 `
 
 /**
