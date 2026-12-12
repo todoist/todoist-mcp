@@ -559,9 +559,7 @@ const SCENARIOS: Scenario[] = [
         guards: 'delete-object folder: deleting a folder',
     },
     {
-        // A saved template can't be deleted through the API, so a template the
-        // user didn't want stays until they remove it in the app. The ID is in
-        // the prompt so the first call is the save, not a lookup.
+        // Include the project ID so the first call can preview the draft without a lookup.
         id: 'save-template-shows-draft',
         prompt: 'Save my project 6XG4Pr0j3c ("Client onboarding") as a template.',
         expect: [ToolNames.ADD_TEMPLATE],

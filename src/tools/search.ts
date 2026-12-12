@@ -3,6 +3,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { getTasksByFilter, searchAllProjects } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
+import { ResultCountSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -25,7 +26,7 @@ const OutputSchema = {
             }),
         )
         .describe('The search results.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
 }
 
 /**

@@ -6,7 +6,7 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { ColorOutputSchema, ColorSchema } from '../utils/colors.js'
 import { BatchLimits } from '../utils/constants.js'
 import { readFilterDescription } from '../utils/filter-description.js'
-import { FailureSchema, NotesSchema } from '../utils/output-schemas.js'
+import { FailureSchema, NotesSchema, ResultCountSchema } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -54,7 +54,7 @@ const OutputSchema = {
         .describe(
             'The updated filters, as read back after the update. Empty if they could not be read back; updatedFilterIds still lists what was updated.',
         ),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     updatedFilterIds: z.array(z.string()).describe('The IDs of the updated filters.'),
     failures: z
         .array(FailureSchema)
@@ -63,7 +63,7 @@ const OutputSchema = {
         .object({
             updateCount: z.number().describe('The number of filters actually updated.'),
             skippedCount: z.number().describe('The number of filters skipped (no changes).'),
-            failureCount: z.number(),
+            failureCount: z.number().describe('Filters that failed.'),
         })
         .describe('Summary of operations performed.'),
     notes: NotesSchema,

@@ -41,13 +41,13 @@ const ArgsSchema = {
 }
 
 const TemplateSchema = z.object({
-    id: z.string(),
-    name: z.string(),
-    description: z.string(),
+    id: z.string().describe('Template ID.'),
+    name: z.string().describe('Template title.'),
+    description: z.string().describe('Template summary.'),
     color: ColorOutputSchema,
     ...TemplateOriginFields,
-    sharedWithWorkspaceMembers: z.boolean().optional(),
-    canEdit: z.boolean().optional(),
+    sharedWithWorkspaceMembers: z.boolean().optional().describe('Available to workspace members.'),
+    canEdit: z.boolean().optional().describe('The user can edit this template.'),
     // Declared loosely to keep the tool surface small; update-template's `content` input
     // documents the full shape, which is what this returns.
     content: z
@@ -58,13 +58,11 @@ const TemplateSchema = z.object({
         ),
 })
 
-const TaskDetailSchema = TaskSchema.extend({ addedAt: z.string().optional() })
-
 const OutputSchema = {
     type: z.enum(ObjectTypes).describe('The type of object fetched.'),
     id: z.string().describe('The ID of the fetched object.'),
     object: z
-        .union([TaskDetailSchema, ProjectSchema, CommentSchema, SectionSchema, TemplateSchema])
+        .union([TaskSchema, ProjectSchema, CommentSchema, SectionSchema, TemplateSchema])
         .describe('The fetched object data.'),
     ...ChildrenOutputSchema,
     notes: NotesSchema,

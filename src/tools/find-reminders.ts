@@ -9,7 +9,10 @@ import type {
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { fetchAllPages, mapReminder } from '../tool-helpers.js'
-import { ReminderSchema as ReminderOutputSchema } from '../utils/output-schemas.js'
+import {
+    ReminderSchema as ReminderOutputSchema,
+    ResultCountSchema,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -37,7 +40,7 @@ const OutputSchema = {
         .string()
         .describe('The search type used: "task", "reminder", or "location_reminder".'),
     searchId: z.string().describe('The ID used for the search.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
 }
 
 const findReminders = {

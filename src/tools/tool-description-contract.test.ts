@@ -16,21 +16,21 @@ function isJsonNode(value: unknown): value is JsonNode {
     return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-/** Every schema node under `node` that carries a description, `node` included. */
-function describedNodes(node: unknown, path: string): DescribedNode[] {
+/** Include every named property, even when its description is missing. */
+function describedNodes(node: unknown, path: string, isProperty = false): DescribedNode[] {
     if (Array.isArray(node)) {
         return node.flatMap((child, index) => describedNodes(child, `${path}<${index}>`))
     }
     if (!isJsonNode(node)) {
         return []
     }
-    const own =
-        typeof node.description === 'string' ? [{ path, description: node.description, node }] : []
+    const description = typeof node.description === 'string' ? node.description : ''
+    const own = isProperty || description ? [{ path, description, node }] : []
     const children = Object.entries(node).flatMap(([key, child]) => {
         if (key === 'description') return []
         if (key === 'properties' && isJsonNode(child)) {
             return Object.entries(child).flatMap(([name, property]) =>
-                describedNodes(property, `${path}.${name}`),
+                describedNodes(property, `${path}.${name}`, true),
             )
         }
         if (key === 'items') return describedNodes(child, `${path}[]`)
@@ -67,6 +67,13 @@ function acceptsNull(node: JsonNode): boolean {
 // Directory reviews (Google's Connected Apps among them) read each tool on its own: its
 // description and its schemas. These pin what those reviews reject.
 describe('advertised descriptions', () => {
+    it('describe every tool and every input and output property, including union variants', async () => {
+        const { descriptions } = await advertisedDescriptions()
+        const missing = descriptions.filter(({ description }) => !description.trim())
+
+        expect(missing.map(({ path }) => path)).toEqual([])
+    })
+
     // A tool that names another tool reads as steering the model's planning, or as promising an
     // operation it does not perform itself. Routing between tools belongs in the server
     // instructions. One-word tool names (`search`, `fetch`) are left out: they are ordinary words.

@@ -3,15 +3,15 @@ import { z } from 'zod'
 import { executeWithRetry } from './retry.js'
 
 const StatusOutputSchema = z.object({
-    message: z.string().optional(),
-    emoji: z.string().optional(),
+    message: z.string().optional().describe('Status text.'),
+    emoji: z.string().optional().describe('Emoji beside the user name.'),
     activeUntil: z.string().optional().describe('ISO 8601 end. Omitted when it has no end.'),
     pauseNotifications: z.boolean().describe('Comms notifications held back.'),
     pauseActivity: z.boolean().describe('Karma and streaks paused.'),
 })
 
 const UserStatusOutputSchema = {
-    hasStatus: z.boolean(),
+    hasStatus: z.boolean().describe('An active status is set.'),
     status: StatusOutputSchema.optional().describe('Omitted when there is no active status.'),
 }
 

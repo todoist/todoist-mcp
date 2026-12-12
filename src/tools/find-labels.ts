@@ -2,7 +2,11 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { fetchAllSharedLabels, searchAllLabels } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { LabelSchema as LabelOutputSchema } from '../utils/output-schemas.js'
+import {
+    LegacyFiltersSchema,
+    LabelSchema as LabelOutputSchema,
+    PageFields,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -29,16 +33,14 @@ const ArgsSchema = {
 
 const OutputSchema = {
     labels: z.array(LabelOutputSchema).describe('The found personal labels.'),
-    nextCursor: z.string().optional(),
-    totalCount: z.number().optional(),
-    hasMore: z.boolean(),
+    ...PageFields,
     sharedLabels: z
         .array(z.string())
         .optional()
         .describe(
             'Names of all shared labels visible to you, on the first page only. These have no IDs or metadata — use their names directly when filtering tasks.',
         ),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    appliedFilters: LegacyFiltersSchema,
 }
 
 const findLabels = {

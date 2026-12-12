@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ColorOutputSchema } from '../utils/colors.js'
 import { readFilterDescription } from '../utils/filter-description.js'
+import { ResultCountSchema } from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -30,7 +31,7 @@ const FilterOutputSchema = z.object({
 
 const OutputSchema = {
     filters: z.array(FilterOutputSchema).describe('The found filters.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
 }
 
 const findFilters = {

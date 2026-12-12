@@ -18,7 +18,11 @@ import {
     type MoveRequest,
     planMove,
 } from '../utils/move-planner.js'
-import { FailureSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import {
+    FailureSchema,
+    ResultCountSchema,
+    TaskSchema as TaskOutputSchema,
+} from '../utils/output-schemas.js'
 import {
     convertPriorityToNumber,
     PRIORITY_INPUT_DESCRIPTION,
@@ -180,7 +184,7 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The updated tasks.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     updatedTaskIds: z.array(z.string()).describe('The IDs of the updated tasks.'),
     failures: z
         .array(FailureSchema)
@@ -189,7 +193,7 @@ const OutputSchema = {
         .object({
             updateCount: z.number().describe('The number of tasks actually updated.'),
             skippedCount: z.number().describe('The number of tasks skipped (no changes).'),
-            failureCount: z.number(),
+            failureCount: z.number().describe('Tasks that failed.'),
             redundantMovesSkipped: z
                 .number()
                 .describe(

@@ -6,6 +6,8 @@ import {
     FailureSchema,
     NotesSchema,
     ReminderSchema as ReminderOutputSchema,
+    ResultCountSchema,
+    UpdateCountsSchema,
 } from '../utils/output-schemas.js'
 import {
     describeRecipientMismatches,
@@ -18,12 +20,13 @@ import {
     ReminderIsUrgentSchema,
     ReminderNotifyUserUpdateSchema,
     ReminderServiceSchema,
+    ReminderType,
 } from '../utils/reminder-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const RelativeReminderUpdateSchema = z.object({
-    type: z.literal('relative'),
+    type: ReminderType.relative,
     id: z.string().min(1).describe('The ID of the relative reminder to update.'),
     minuteOffset: z
         .number()
@@ -37,7 +40,7 @@ const RelativeReminderUpdateSchema = z.object({
 })
 
 const AbsoluteReminderUpdateSchema = z.object({
-    type: z.literal('absolute'),
+    type: ReminderType.absolute,
     id: z.string().min(1).describe('The ID of the absolute reminder to update.'),
     due: ReminderDueInputSchema.optional().describe('New due date/time for the reminder.'),
     service: ReminderServiceSchema.optional().describe('New delivery method: "email" or "push".'),
@@ -46,7 +49,7 @@ const AbsoluteReminderUpdateSchema = z.object({
 })
 
 const LocationReminderUpdateSchema = z.object({
-    type: z.literal('location'),
+    type: ReminderType.location,
     id: z.string().min(1).describe('The ID of the location reminder to update.'),
     name: z.string().optional().describe('New location name.'),
     locLat: z.string().optional().describe('New latitude.'),
@@ -76,15 +79,12 @@ const ArgsSchema = {
 
 const OutputSchema = {
     reminders: z.array(ReminderOutputSchema).describe('The updated reminders.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     updatedReminderIds: z.array(z.string()).describe('IDs of updated reminders.'),
     failures: z
         .array(FailureSchema)
         .describe('Reminders that could not be updated, with the reason for each.'),
-    appliedOperations: z.object({
-        updateCount: z.number(),
-        failureCount: z.number(),
-    }),
+    appliedOperations: UpdateCountsSchema,
     notes: NotesSchema,
 }
 

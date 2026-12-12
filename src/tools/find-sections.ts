@@ -7,7 +7,12 @@ import {
     resolveInboxProjectId,
     searchAllSections,
 } from '../tool-helpers.js'
-import { SectionSchema as SectionOutputSchema, toSectionSummary } from '../utils/output-schemas.js'
+import {
+    LegacyFiltersSchema,
+    ResultCountSchema,
+    SectionSchema as SectionOutputSchema,
+    toSectionSummary,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -29,14 +34,16 @@ const ArgsSchema = {
         .describe("Default 'active'. 'archived' returns only archived sections, 'all' both."),
 }
 
-const FoundSectionSchema = SectionOutputSchema.extend({ isArchived: z.boolean() })
+const FoundSectionSchema = SectionOutputSchema.extend({
+    isArchived: z.boolean().describe('In the archive.'),
+})
 
 type FoundSection = z.infer<typeof FoundSectionSchema>
 
 const OutputSchema = {
     sections: z.array(FoundSectionSchema).describe('The found sections.'),
-    totalCount: z.number().optional(),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    totalCount: ResultCountSchema,
+    appliedFilters: LegacyFiltersSchema,
 }
 
 const findSections = {

@@ -6,7 +6,9 @@ import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import {
     FailureSchema,
+    ResultCountSchema,
     SectionSchema as SectionOutputSchema,
+    UpdateCountsSchema,
     toSectionSummary,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
@@ -52,16 +54,13 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    sections: z.array(SectionOutputSchema),
-    totalCount: z.number().optional(),
+    sections: z.array(SectionOutputSchema).describe('Updated sections.'),
+    totalCount: ResultCountSchema,
     updatedSectionIds: z.array(z.string()).describe('The IDs of the updated sections.'),
     failures: z
         .array(FailureSchema)
         .describe('Sections that could not be updated, with the reason for each.'),
-    appliedOperations: z.object({
-        updateCount: z.number(),
-        failureCount: z.number(),
-    }),
+    appliedOperations: UpdateCountsSchema,
 }
 
 const updateSections = {

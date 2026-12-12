@@ -7,6 +7,12 @@ import { optionalString } from './schema-helpers.js'
  */
 export const MAX_REMINDERS_PER_OPERATION = 25
 
+export const ReminderType = {
+    relative: z.literal('relative').describe('Minutes before the task is due.'),
+    absolute: z.literal('absolute').describe('At a specific date and time.'),
+    location: z.literal('location').describe('On arrival at or departure from a place.'),
+}
+
 /**
  * Shared schema for reminder delivery service (email or push).
  */

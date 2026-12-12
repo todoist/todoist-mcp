@@ -5,9 +5,11 @@ import type { CreatedItem } from '../tool-execution-error.js'
 import { mapReminder } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import {
+    CreationCounts,
     FailureSchema,
     NotesSchema,
     ReminderSchema as ReminderOutputSchema,
+    ResultCountSchema,
 } from '../utils/output-schemas.js'
 import {
     describeRecipientMismatches,
@@ -20,6 +22,7 @@ import {
     ReminderIsUrgentSchema,
     ReminderNotifyUserSchema,
     ReminderServiceSchema,
+    ReminderType,
 } from '../utils/reminder-schemas.js'
 import { executeCreateWithRetry } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -27,7 +30,7 @@ import { ToolNames } from '../utils/tool-names.js'
 const CREATED_REMINDER: CreatedItem = { noun: 'reminder', findWith: ToolNames.FIND_REMINDERS }
 
 const RelativeReminderInputSchema = z.object({
-    type: z.literal('relative'),
+    type: ReminderType.relative,
     taskId: z.string().min(1).describe('The ID of the task to set a reminder for.'),
     minuteOffset: z
         .number()
@@ -44,7 +47,7 @@ const RelativeReminderInputSchema = z.object({
 })
 
 const AbsoluteReminderInputSchema = z.object({
-    type: z.literal('absolute'),
+    type: ReminderType.absolute,
     taskId: z.string().min(1).describe('The ID of the task to set a reminder for.'),
     due: ReminderDueInputSchema.describe('The specific date/time for the reminder.'),
     service: ReminderServiceSchema.optional().describe(
@@ -55,7 +58,7 @@ const AbsoluteReminderInputSchema = z.object({
 })
 
 const LocationReminderInputSchema = z.object({
-    type: z.literal('location'),
+    type: ReminderType.location,
     taskId: z.string().min(1).describe('The ID of the task to set a reminder for.'),
     name: z.string().min(1).describe('Name of the location, e.g. "Office", "Home".'),
     locLat: z.string().describe('Latitude of the location as a string, e.g. "37.7749".'),
@@ -89,14 +92,12 @@ const ArgsSchema = {
 
 const OutputSchema = {
     reminders: z.array(ReminderOutputSchema).describe('The created reminders.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     addedReminderIds: z.array(z.string()).describe('IDs of the created reminders.'),
     failures: z
         .array(FailureSchema)
         .describe('Reminders that could not be created, with the reason for each.'),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
     notes: NotesSchema,
 }
 

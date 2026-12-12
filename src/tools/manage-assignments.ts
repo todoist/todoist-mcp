@@ -50,7 +50,7 @@ export type OperationResult = {
 }
 
 const OutputSchema = {
-    operation: AssignmentOperationSchema,
+    operation: AssignmentOperationSchema.describe('Requested assignment change.'),
     results: z
         .array(
             z.object({
@@ -73,9 +73,13 @@ const OutputSchema = {
         .int()
         .nonnegative()
         .describe('Requested task count, including fromAssigneeUser skips omitted from results.'),
-    successful: z.number().int().nonnegative(),
-    failed: z.number().int().nonnegative(),
-    dryRun: z.boolean(),
+    successful: z
+        .number()
+        .int()
+        .nonnegative()
+        .describe('Tasks that succeeded or passed the preview.'),
+    failed: z.number().int().nonnegative().describe('Tasks that failed.'),
+    dryRun: z.boolean().describe('True for a preview with no changes.'),
 }
 
 const manageAssignments = {

@@ -49,7 +49,7 @@ const ProjectStructureSchema: z.ZodType<{
             .optional()
             .describe('The folder ID this project belongs to (workspace projects only).'),
         childOrder: z.number().describe('The ordering index among siblings.'),
-        sections: z.array(SectionSchema),
+        sections: z.array(SectionSchema).describe('Sections in this project.'),
         children: z.array(ProjectStructureSchema).describe('Nested child projects.'),
     }),
 )
@@ -73,10 +73,10 @@ const OutputSchema = {
         .describe('Number of tasks not in any section (project overview only).'),
     projectInfo: z
         .object({
-            id: z.string(),
-            name: z.string(),
-            isShared: z.boolean(),
-            isFavorite: z.boolean(),
+            id: z.string().describe('Project ID.'),
+            name: z.string().describe('Project title.'),
+            isShared: z.boolean().describe('Shared with others.'),
+            isFavorite: z.boolean().describe('In Favorites.'),
         })
         .optional()
         .describe('Project information (project overview only).'),
@@ -113,9 +113,9 @@ const OutputSchema = {
     tasks: z.array(z.any()).optional().describe('List of tasks (project overview only).'),
     stats: z
         .object({
-            totalTasks: z.number(),
-            totalSections: z.number(),
-            tasksWithoutSection: z.number(),
+            totalTasks: z.number().describe('Tasks in the project.'),
+            totalSections: z.number().describe('Sections in the project.'),
+            tasksWithoutSection: z.number().describe('Tasks outside any section.'),
         })
         .optional()
         .describe('Statistics object (project overview only).'),

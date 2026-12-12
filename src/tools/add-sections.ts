@@ -4,7 +4,9 @@ import { isInboxProjectId, resolveInboxProjectId } from '../tool-helpers.js'
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import {
+    CreationCounts,
     FailureSchema,
+    ResultCountSchema,
     SectionSchema as SectionOutputSchema,
     toSectionSummary,
 } from '../utils/output-schemas.js'
@@ -37,15 +39,17 @@ const ArgsSchema = {
 
 const OutputSchema = {
     sections: z
-        .array(SectionOutputSchema.extend({ projectId: z.string().optional() }))
+        .array(
+            SectionOutputSchema.extend({
+                projectId: z.string().optional().describe('Containing project ID.'),
+            }),
+        )
         .describe('The created sections.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     failures: z
         .array(FailureSchema)
         .describe('Sections that could not be created, with the reason for each.'),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
 }
 
 const addSections = {

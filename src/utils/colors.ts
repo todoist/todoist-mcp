@@ -40,4 +40,8 @@ export const ColorKeySchema = z.enum(colorKeys)
 //   2. Name search — silent empty result set due to swallowed validation error
 // This is the output-side counterpart to ColorSchema, which uses .preprocess()/.catch() for
 // input normalisation (added in PR #328).
-export const ColorOutputSchema = z.enum(colorKeys).optional().catch(undefined)
+export const ColorOutputSchema = z
+    .enum(colorKeys)
+    .optional()
+    .catch(undefined)
+    .describe('Todoist color key.')

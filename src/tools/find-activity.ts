@@ -9,7 +9,12 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { ActivityHistoryLimitError, isActivityHistoryLimitError } from '../tool-execution-error.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
-import { ActivityEventSchema, NotesSchema } from '../utils/output-schemas.js'
+import {
+    ActivityEventSchema,
+    LegacyFiltersSchema,
+    NotesSchema,
+    PageFields,
+} from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { optionalString } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -64,11 +69,9 @@ const ArgsSchema = {
 }
 
 const OutputSchema = {
-    events: z.array(ActivityEventSchema),
-    nextCursor: z.string().optional(),
-    totalCount: z.number().optional(),
-    hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    events: z.array(ActivityEventSchema).describe('Matching activity events.'),
+    ...PageFields,
+    appliedFilters: LegacyFiltersSchema,
     notes: NotesSchema,
 }
 

@@ -17,7 +17,12 @@ import {
 import { logBatchFailures, partitionSettled } from '../utils/batch-failures.js'
 import { BatchLimits } from '../utils/constants.js'
 import { DURATION_INPUT_DESCRIPTION, parseItemDuration } from '../utils/duration-parser.js'
-import { FailureSchema, TaskSchema as TaskOutputSchema } from '../utils/output-schemas.js'
+import {
+    CreationCounts,
+    FailureSchema,
+    ResultCountSchema,
+    TaskSchema as TaskOutputSchema,
+} from '../utils/output-schemas.js'
 import {
     convertPriorityToNumber,
     PRIORITY_INPUT_DESCRIPTION,
@@ -83,13 +88,11 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(TaskOutputSchema).describe('The created tasks.'),
-    totalCount: z.number().optional(),
+    totalCount: ResultCountSchema,
     failures: z
         .array(FailureSchema)
         .describe('Tasks that could not be created, with the reason for each.'),
-    totalRequested: z.number(),
-    successCount: z.number(),
-    failureCount: z.number(),
+    ...CreationCounts,
 }
 
 const addTasks = {

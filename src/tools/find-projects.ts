@@ -11,7 +11,12 @@ import {
     searchAllProjects,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { NotesSchema, ProjectSchema as ProjectOutputSchema } from '../utils/output-schemas.js'
+import {
+    LegacyFiltersSchema,
+    NotesSchema,
+    PageFields,
+    ProjectSchema as ProjectOutputSchema,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { PROJECT_MANAGEMENT } = ToolNames
@@ -60,18 +65,16 @@ const ArgsSchema = {
 }
 
 const UnjoinedProjectSchema = z.object({
-    id: z.string(),
-    name: z.string(),
-    workspaceId: z.string(),
-    url: z.string(),
+    id: z.string().describe('Project ID.'),
+    name: z.string().describe('Project title.'),
+    workspaceId: z.string().describe('Owning workspace ID.'),
+    url: z.string().describe('Project link.'),
 })
 
 const OutputSchema = {
     projects: z.array(ProjectOutputSchema).describe('The found projects.'),
-    nextCursor: z.string().optional(),
-    totalCount: z.number().optional(),
-    hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    ...PageFields,
+    appliedFilters: LegacyFiltersSchema,
     unjoinedTotal: z.number().optional().describe('How many matched, when more than listed.'),
     unjoinedProjects: z
         .array(UnjoinedProjectSchema)

@@ -31,7 +31,12 @@ import {
     LabelsSchema,
     matchesLabels,
 } from '../utils/labels.js'
-import { ListedTaskSchema, NotesSchema } from '../utils/output-schemas.js'
+import {
+    LegacyFiltersSchema,
+    ListedTaskSchema,
+    NotesSchema,
+    PageFields,
+} from '../utils/output-schemas.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -88,10 +93,8 @@ const ArgsSchema = {
 
 const OutputSchema = {
     tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
-    nextCursor: z.string().optional(),
-    totalCount: z.number().optional(),
-    hasMore: z.boolean(),
-    appliedFilters: z.record(z.string(), z.unknown()).optional(),
+    ...PageFields,
+    appliedFilters: LegacyFiltersSchema,
     notes: NotesSchema,
 }
 
