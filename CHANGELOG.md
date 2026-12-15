@@ -1,3 +1,9 @@
+## [24.2.4](https://github.com/todoist/todoist-mcp/compare/v24.2.3...v24.2.4) (2026-12-15)
+
+### Bug Fixes
+
+* only accept whole numbers for task order ([#862](https://github.com/todoist/todoist-mcp/issues/862)) ([ccf528e](https://github.com/todoist/todoist-mcp/commit/ccf528e5de76bef4f729e2e081540a6ae8af1048))
+
 ## [24.2.3](https://github.com/todoist/todoist-mcp/compare/v24.2.2...v24.2.3) (2026-12-12)
 
 ### Bug Fixes
