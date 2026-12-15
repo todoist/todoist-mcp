@@ -1416,6 +1416,16 @@ describe(`${UPDATE_TASKS} tool`, () => {
         })
     })
 
+    describe('order parameter', () => {
+        it('rejects a fractional order, which Todoist refuses as a child order', () => {
+            const parse = (order: number) =>
+                z.object(updateTasks.parameters).safeParse({ tasks: [{ id: 'task-1', order }] })
+
+            expect(parse(1.5).success).toBe(false)
+            expect(parse(2).success).toBe(true)
+        })
+    })
+
     describe('batch limits', () => {
         // The cap is enforced at both the MCP input boundary and in execute(), bounding
         // concurrent fan-out and the size of the failures response for direct callers too.

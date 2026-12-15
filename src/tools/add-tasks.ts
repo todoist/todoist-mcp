@@ -65,6 +65,7 @@ const TaskSchema = z.object({
     parentId: optionalString('The parent task ID (for subtasks).'),
     order: z
         .number()
+        .int()
         .optional()
         .describe('Position of the task among sibling tasks under the same parent/section.'),
     responsibleUser: optionalString(

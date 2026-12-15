@@ -61,7 +61,11 @@ const TasksUpdateSchema = z.object({
         .string()
         .optional()
         .describe('Make the task a subtask of this task ID. Omit unless the parent should change.'),
-    order: z.number().optional().describe('The new order of the task within its parent/section.'),
+    order: z
+        .number()
+        .int()
+        .optional()
+        .describe('The new order of the task within its parent/section.'),
     priority: PrioritySchema.optional().describe(PRIORITY_INPUT_DESCRIPTION),
     dueString: z
         .preprocess(

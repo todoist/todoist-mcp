@@ -1200,6 +1200,14 @@ describe(`${ADD_TASKS} tool`, () => {
                 autoReminder: true,
             })
         })
+
+        it('rejects a fractional order, which Todoist refuses as a child order', () => {
+            const parse = (order: number) =>
+                z.object(addTasks.parameters).safeParse({ tasks: [{ content: 'Task', order }] })
+
+            expect(parse(1.5).success).toBe(false)
+            expect(parse(2).success).toBe(true)
+        })
     })
 
     describe('archived project validation', () => {
