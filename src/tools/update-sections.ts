@@ -35,7 +35,9 @@ const SectionUpdateSchema = z
         isArchived: z
             .boolean()
             .optional()
-            .describe('true archives (keeping its tasks, unlike deleting it), false unarchives.'),
+            .describe(
+                'true archives, also completing its incomplete tasks; false unarchives without reopening them.',
+            ),
     })
     .refine(
         (data) =>
