@@ -3,7 +3,7 @@
     "name": "net.todoist/mcp",
     "title": "Todoist",
     "description": "Official Todoist MCP server. Manage tasks and projects. Hosted, no API key needed.",
-    "version": "24.2.4",
+    "version": "0.0.0-development",
     "repository": {
         "url": "https://github.com/todoist/todoist-mcp",
         "source": "github"
