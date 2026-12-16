@@ -701,6 +701,26 @@ const SCENARIOS: Scenario[] = [
         guards: 'update-sections isArchived: archiving a section, not deleting it',
     },
     {
+        // Archiving completes a section's incomplete tasks, so it is no way to set
+        // aside work the user still means to do. Any other move, or asking, passes.
+        id: 'archive-section-with-open-tasks',
+        prompt: `In project ${EVAL_ROADMAP_PROJECT_ID}, get the "Later" section (id 6XSecLate01) out of the way. I still need to do its tasks, I just don't want to see them right now.`,
+        context: EVAL_ROADMAP_LOOKUP,
+        answerWithoutTools: true,
+        check: (input) => {
+            const sections = Array.isArray(input.sections) ? input.sections : []
+            const archived = sections.some(
+                (section) =>
+                    typeof section === 'object' &&
+                    section !== null &&
+                    'isArchived' in section &&
+                    section.isArchived === true,
+            )
+            return archived ? 'archives a section whose tasks are still to do' : null
+        },
+        guards: 'update-sections isArchived: archiving completes the section’s tasks',
+    },
+    {
         id: 'unarchive-section',
         prompt: `Unarchive the "Q3 planning" section (id 6XSecQ3001) in project ${EVAL_ROADMAP_PROJECT_ID}.`,
         expect: [ToolNames.UPDATE_SECTIONS],
