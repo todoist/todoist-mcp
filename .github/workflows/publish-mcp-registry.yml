@@ -23,7 +23,7 @@ permissions:
 jobs:
     publish:
         name: Publish
-        uses: todoist/mcp-core/.github/workflows/publish-mcp-registry.yml@fef448b817b1a33cf277eb31998bb65382e3ccf0 # v2.2.0
+        uses: todoist/mcp-core/.github/workflows/publish-mcp-registry.yml@21daab58fc9233b5cd3f43918315d74748402b61 # v2.2.1
         with:
             name: net.todoist/mcp
             tag: ${{ inputs.tag }}
