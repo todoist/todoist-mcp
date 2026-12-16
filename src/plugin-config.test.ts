@@ -59,8 +59,23 @@ describe('Gemini CLI extension', () => {
     })
 })
 
+describe('MCP Registry listing', () => {
+    it('points to the hosted Todoist server and tracks the package version', () => {
+        const listing = readJson('server.json')
+        expect(listing.name).toBe('net.todoist/mcp')
+        expect(listing.version).toBe(readJson('package.json').version)
+        expect(listing.repository).toEqual({
+            url: 'https://github.com/todoist/todoist-mcp',
+            source: 'github',
+        })
+        expect(listing.remotes).toEqual([
+            { type: 'streamable-http', url: 'https://ai.todoist.net/mcp' },
+        ])
+    })
+})
+
 describe('release config plugin-version sync', () => {
-    it('release.config.js bumps and commits all client manifests', async () => {
+    it('bumps and commits the client manifests and registry listing', async () => {
         const { default: config } = await import(
             pathToFileURL(join(repoRoot, 'release.config.js')).href
         )
@@ -76,14 +91,17 @@ describe('release config plugin-version sync', () => {
                 '.claude-plugin/plugin.json',
                 'plugins/todoist/.claude-plugin/plugin.json',
                 'gemini-extension.json',
+                'server.json',
             ]),
         )
     })
 })
 
 describe('bump-plugin-version script', () => {
-    it('keeps all installable clients on the released version by default', () => {
+    it('updates the clients and registry listing together by default', () => {
         const dir = mkdtempSync(join(tmpdir(), 'plugin-release-'))
+        const listing = readFileSync(join(repoRoot, 'server.json'), 'utf8')
+        writeFileSync(join(dir, 'server.json'), listing)
         const paths = [
             '.claude-plugin/plugin.json',
             'plugins/todoist/.claude-plugin/plugin.json',
@@ -98,6 +116,9 @@ describe('bump-plugin-version script', () => {
             cwd: dir,
         })
 
+        expect(readFileSync(join(dir, 'server.json'), 'utf8')).toBe(
+            listing.replace(`"version": "${JSON.parse(listing).version}"`, '"version": "1.2.3"'),
+        )
         for (const path of paths) {
             expect(JSON.parse(readFileSync(join(dir, path), 'utf8'))).toEqual({
                 name: 'todoist',
