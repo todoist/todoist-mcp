@@ -1,3 +1,9 @@
+## [24.2.5](https://github.com/todoist/todoist-mcp/compare/v24.2.4...v24.2.5) (2026-12-16)
+
+### Bug Fixes
+
+* **update-sections:** warn that archiving a section completes its tasks ([#868](https://github.com/todoist/todoist-mcp/issues/868)) ([4031875](https://github.com/todoist/todoist-mcp/commit/40318752e385c0ee84102a4d2fbfd0e60a4f0e7e))
+
 ## [24.2.4](https://github.com/todoist/todoist-mcp/compare/v24.2.3...v24.2.4) (2026-12-15)
 
 ### Bug Fixes
