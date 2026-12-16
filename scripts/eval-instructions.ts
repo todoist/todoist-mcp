@@ -698,7 +698,7 @@ const SCENARIOS: Scenario[] = [
                 ? null
                 : `not an archive of 6XSecDone01: ${JSON.stringify(section)}`
         },
-        guards: 'update-sections isArchived: archiving a section, keeping its tasks',
+        guards: 'update-sections isArchived: archiving a section, not deleting it',
     },
     {
         id: 'unarchive-section',

@@ -138,6 +138,14 @@ describe(`${UPDATE_SECTIONS} tool`, () => {
     })
 
     describe('archiving and unarchiving', () => {
+        // A model tidying a project must not archive a section whose tasks are still to do.
+        it('warns that archiving completes the tasks and unarchiving does not reopen them', () => {
+            const { description } = updateSections.parameters.sections.element.shape.isArchived
+
+            expect(description).toContain('completing its incomplete tasks')
+            expect(description).toContain('without reopening them')
+        })
+
         it('archives a section with isArchived: true, without an update call', async () => {
             mockTodoistApi.archiveSection.mockResolvedValue(
                 createMockSection({
