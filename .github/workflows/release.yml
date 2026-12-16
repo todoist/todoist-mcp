@@ -189,4 +189,5 @@ jobs:
         uses: ./.github/workflows/publish-mcp-registry.yml
         with:
             tag: ${{ needs.release.outputs.tag }}
-        secrets: inherit
+        secrets:
+            MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}

@@ -7,6 +7,9 @@ on:
                 description: Release tag to publish
                 required: true
                 type: string
+        secrets:
+            MCP_PRIVATE_KEY:
+                required: true
     workflow_dispatch:
         inputs:
             tag:
@@ -20,8 +23,11 @@ permissions:
 jobs:
     publish:
         name: Publish
-        uses: todoist/mcp-core/.github/workflows/publish-mcp-registry.yml@310fc244b387bf1b2463410d5ee5e546172beaf2
+        uses: todoist/mcp-core/.github/workflows/publish-mcp-registry.yml@46465d07c26bcd3936419c7aff0357eec5bb0f09
         with:
             name: net.todoist/mcp
             tag: ${{ inputs.tag }}
-        secrets: inherit
+        # Only the registry key leaves this repository. GitHub resolves it from the mcp-registry
+        # environment, which the shared workflow's job sets.
+        secrets:
+            MCP_PRIVATE_KEY: ${{ secrets.MCP_PRIVATE_KEY }}
