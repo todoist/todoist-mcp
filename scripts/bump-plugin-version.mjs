@@ -16,7 +16,6 @@ const paths = manifestPath
           '.claude-plugin/plugin.json',
           'plugins/todoist/.claude-plugin/plugin.json',
           'gemini-extension.json',
-          'server.json',
       ]
 
 for (const path of paths) {

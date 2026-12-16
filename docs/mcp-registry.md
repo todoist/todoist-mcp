@@ -4,7 +4,7 @@
 
 ## Update the listing
 
-Edit the metadata in `server.json` and leave the version to the release process. Each npm release publishes the listing as that release's version. [Publish to MCP Registry](../.github/workflows/publish-mcp-registry.yml) calls mcp-core's shared workflow, whose [guide](https://github.com/todoist/mcp-core/blob/main/docs/mcp-registry.md) covers how a listing is published, rotating the signing key and publishing from a local checkout.
+Edit the metadata in `server.json`. Its `version` is a placeholder: each npm release publishes the listing as that release's version. [Publish to MCP Registry](../.github/workflows/publish-mcp-registry.yml) calls mcp-core's shared workflow, whose [guide](https://github.com/todoist/mcp-core/blob/main/docs/mcp-registry.md) covers how a listing is published, rotating the signing key and publishing from a local checkout.
 
 ## Publish by hand
 
