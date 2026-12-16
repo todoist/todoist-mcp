@@ -20,10 +20,11 @@ TypeScript · ESM-only · Node >=24 · npm >=11 · `zod` v4 for schemas · MCP S
 ```
 /
 ├─ src/                   # All source. See tree below.
-├─ scripts/               # run-tool.ts (direct tool invocation), eval-instructions.ts (does a model still pick the right tool — see AGENTS.md), validate-schemas.ts, release-pair.ts (this checkout against the published release), test-executable.cjs, bump-plugin-version.mjs (semantic-release plugin manifest sync)
+├─ scripts/               # run-tool.ts (direct tool invocation), eval-instructions.ts (does a model still pick the right tool — see AGENTS.md), validate-schemas.ts, release-pair.ts (this checkout against the published release), test-executable.cjs, bump-plugin-version.mjs (release manifest versions)
 ├─ .claude-plugin/        # Compatibility root plugin + official marketplace pointing to plugins/todoist/
 ├─ .mcp.json              # MCP server declaration consumed by the Claude Code plugin (HTTP transport → ai.todoist.net/mcp)
 ├─ gemini-extension.json  # Gemini CLI extension using the same hosted MCP server
+├─ server.json            # Hosted server listing for the MCP Registry
 ├─ plugins/todoist/       # Self-contained directory plugin: hosted MCP config, listing, license and icon; no local dependencies
 ├─ dist/                  # Build output (Vite). Never edit.
 ├─ AGENTS.md              # Prescriptive rules for people and agents: definition of done, schema design, new-tool checklist
@@ -33,7 +34,7 @@ TypeScript · ESM-only · Node >=24 · npm >=11 · `zod` v4 for schemas · MCP S
 ├─ docs/agents.md         # How the agent tooling fits together, for the owner
 ├─ CODEBASE.md            # This file — descriptive map
 ├─ package.json           # See Scripts section
-└─ .github/workflows/     # ci.yml, release.yml (semantic-release), check-semantic-pull-request.yml
+└─ .github/workflows/     # ci.yml, release.yml (semantic-release), publish-mcp-registry.yml, check-semantic-pull-request.yml
 ```
 
 ## `src/` tree
@@ -195,7 +196,7 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - **Behaviour eval:** `npm run eval` — sends the real tool surface to a model and checks which tool it picks (`scripts/eval-instructions.ts`). Not part of `npm test`: it calls paid models and reports a pass rate rather than pass/fail. Run it either side of a change to tool descriptions or `instructions`; see AGENTS.md.
 - **Release pair:** `npm run test:release-pair` (CI's `release-pair` job) — installs the published `@todoist/mcp` with the MCP SDK and Zod from its release's lockfile, runs it and this checkout as MCP servers against one fake Todoist API (`scripts/release-pair-cases.ts`), and checks each release's results against the other's output schemas, as a client holding a cached tool list does during a rollout or rollback. `BASELINE_VERSION` picks another published release.
 - **Schema lint:** `npm run lint:schemas` — validates every tool's Zod schema via `scripts/validate-schemas.ts`. Runs automatically on staged `src/tools/*.ts` files in the `pre-commit` hook.
-- **Release:** `semantic-release` on merge to `main` (GitHub Actions). Commits must follow Conventional Commits — enforced by `check-semantic-pull-request.yml`. The pipeline runs `scripts/bump-plugin-version.mjs` (via `@semantic-release/exec`) to keep both Claude plugin manifests and `gemini-extension.json` in lockstep with `package.json`; all four files are committed back together.
+- **Release:** `semantic-release` on merge to `main` (GitHub Actions). Commits must follow Conventional Commits — enforced by `check-semantic-pull-request.yml`. `scripts/bump-plugin-version.mjs` sets both Claude plugin manifests, `gemini-extension.json`, and `server.json` to the package version in the release commit. The [MCP Registry workflow](.github/workflows/publish-mcp-registry.yml) publishes the listing from that commit. See [the registry guide](docs/mcp-registry.md) for retries and key rotation.
 - **Git hooks:** lefthook, configured in `lefthook.yml` and installed by `prepare`. `pre-commit` refuses commits on `main`, then lints and formats staged files and runs the type check; `commit-msg` repeats the branch rule for empty commits; `pre-push` refuses pushes to `main`, then runs `npm test`, the package's tests only; the agent tooling tests run in CI, and in `npm run verify` when something they read changed. See `docs/agents.md`.
 
 ## Run a tool without MCP
