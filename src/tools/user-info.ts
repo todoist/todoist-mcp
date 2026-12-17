@@ -11,6 +11,7 @@ const OutputSchema = {
     userId: z.string().describe('The user ID.'),
     fullName: z.string().describe('The full name of the user.'),
     timezone: z.string().describe('The timezone of the user.'),
+    lang: z.string().optional().describe('Language code, e.g. en or pt_BR.'),
     currentLocalTime: z
         .string()
         .describe('ISO 8601 with the UTC offset, e.g. "2026-12-10T11:27:07+05:30".'),

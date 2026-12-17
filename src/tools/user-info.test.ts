@@ -1,7 +1,10 @@
+import { AjvJsonSchemaValidator } from '@modelcontextprotocol/client/validators/ajv'
 import { getToolOutput } from '@todoist/mcp-core'
+import { listAdvertisedTools } from '@todoist/mcp-core/testing'
 import type { CurrentUser, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
+import { getMcpServer } from '../mcp-server.js'
 import { TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { userInfo } from './user-info.js'
@@ -142,6 +145,23 @@ describe(`${USER_INFO} tool`, () => {
         expect(structuredContent.currentLocalTime).toMatch(
             /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/,
         )
+    })
+
+    // Clients cache the tool list for up to an hour and reject a result carrying a field their
+    // cached output schema doesn't declare, so the schema declares `lang` a release before the
+    // tool returns it.
+    it('should advertise an output schema that accepts the user’s language', async () => {
+        const tools = await listAdvertisedTools(getMcpServer({ token: 'test-token' }))
+        const schema = tools.find((tool) => tool.name === USER_INFO)?.outputSchema
+        mockTodoistApi.getUser.mockResolvedValue(createMockUser())
+        const { structuredContent } = await userInfo.execute({}, mockTodoistApi)
+
+        expect(schema).toBeDefined()
+        const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})({
+            ...structuredContent,
+            lang: 'pt_BR',
+        })
+        expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
     })
 
     it('should propagate API errors', async () => {
