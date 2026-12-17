@@ -34,6 +34,7 @@ type UserInfoStructured = Record<string, unknown> & {
     userId: string
     fullName: string
     timezone: string
+    lang: string
     currentLocalTime: string
     startDay: number
     startDayName: string
@@ -141,6 +142,7 @@ async function generateUserInfo(client: TodoistApi): Promise<UserInfoStructured>
         userId: user.id,
         fullName: user.fullName,
         timezone: timezone,
+        lang: user.lang,
         currentLocalTime: localTime,
         startDay: startDay,
         startDayName: startDayName,
@@ -160,7 +162,7 @@ async function generateUserInfo(client: TodoistApi): Promise<UserInfoStructured>
 const userInfo = {
     name: ToolNames.USER_INFO,
     description:
-        'Get comprehensive user information including user ID, full name, email, timezone with current local time, week start day preferences, current week dates, daily/weekly goal progress, and user plan (Free/Pro/Business).',
+        'Get comprehensive user information including user ID, full name, email, language, timezone with current local time, week start day preferences, current week dates, daily/weekly goal progress, and user plan (Free/Pro/Business).',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
