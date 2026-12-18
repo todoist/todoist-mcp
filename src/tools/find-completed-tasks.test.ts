@@ -2,7 +2,6 @@ import { getToolOutput } from '@todoist/mcp-core'
 import type { CurrentUser, Task, TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
-import { paddedDateOf } from '../utils/schema-helpers.js'
 import {
     createMockTask,
     createMockUser,
@@ -1431,23 +1430,55 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             })
 
             it.each([
-                ['two moments', '2026-01-01T12:00:00Z', '2026-04-10T17:00:00-04:00'],
+                [
+                    'two moments',
+                    '2026-01-01T12:00:00Z',
+                    '2026-04-10T17:00:00-04:00',
+                    '2026-01-01T12:00:00.000Z',
+                    '2026-01-01T12:00:00.000Z',
+                ],
                 // 92 days before 01:00 summer time is midnight winter time.
-                ['a date and a moment', '2026-01-01', '2026-04-10T01:00:00-04:00'],
+                [
+                    'a date and a moment',
+                    '2026-01-01',
+                    '2026-04-10T01:00:00-04:00',
+                    '2026-01-01',
+                    '2026-01-01T05:00:00.000Z',
+                ],
                 // The until is a padded date's midnight: the whole of April 10.
-                ['a moment and a midnight', '2026-01-01T12:00:00Z', '2026-04-10T00:00:00-05:00'],
-                ['a moment and a date', '2026-01-01T12:00:00Z', '2026-04-10'],
-                ['two dates', '2026-01-01', '2026-04-10'],
+                [
+                    'a moment and a midnight',
+                    '2026-01-01T12:00:00Z',
+                    '2026-04-10T00:00:00-05:00',
+                    '2026-01-01T12:00:00.000Z',
+                    '2026-01-01T12:00:00.000Z',
+                ],
+                [
+                    'a moment and a date',
+                    '2026-01-01T12:00:00Z',
+                    '2026-04-10',
+                    '2026-01-01T12:00:00.000Z',
+                    '2026-01-01T12:00:00.000Z',
+                ],
+                ['two dates', '2026-01-01', '2026-04-10', '2026-01-01', '2026-01-01T05:00:00.000Z'],
                 // 92 days before lands on a day's last millisecond, which would read as its date.
                 [
                     'a clamp onto the end of a day',
                     '2026-01-01T12:00:00Z',
                     '2026-04-10T00:59:59.999-04:00',
+                    '2026-01-01T12:00:00.000Z',
+                    '2026-01-01T12:00:00.000Z',
                 ],
-                ['a padded midnight and a moment', '2026-01-01T00:00:00Z', '2026-04-10T05:00:00Z'],
+                [
+                    'a padded midnight and a moment',
+                    '2026-01-01T00:00:00Z',
+                    '2026-04-10T05:00:00Z',
+                    '2026-01-01',
+                    '2026-01-01T05:00:00.000Z',
+                ],
             ])(
                 'should search the same window again from the filters it reports, with %s',
-                async (_, since, until) => {
+                async (_, since, until, noteSince, sentSince) => {
                     const first = await call({ since, until })
                     const firstSent = sent()
                     const { appliedFilters } = first.structuredContent
@@ -1458,9 +1489,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                         cursor: first.structuredContent.nextCursor,
                     })
                     expect(sent()).toMatchObject({ since: firstSent.since, until: firstSent.until })
-                    const parsedSince = parameters.parse({ since }).since ?? ''
-                    const sinceDate = paddedDateOf(parsedSince) ?? parsedSince
-                    expect(first.structuredContent.notes?.[0]).toContain(`since "${sinceDate}"`)
+                    expect(first.structuredContent.notes?.[0]).toContain(`since "${noteSince}"`)
 
                     // The note's earlier range ends just before this one starts.
                     const earlierUntil = /until "([^"]+)" and no cursor/.exec(
@@ -1468,11 +1497,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                     )?.[1]
                     await call({ since, until: earlierUntil })
                     // Every case starts on January 1, midnight in New York being 05:00 UTC.
-                    expect(sent().since).toBe(
-                        sinceDate === '2026-01-01'
-                            ? '2026-01-01T05:00:00.000Z'
-                            : new Date(since).toISOString(),
-                    )
+                    expect(sent().since).toBe(sentSince)
                     expect(Date.parse(sent().until.replace(/999Z$/, 'Z')) + 1).toBe(
                         Date.parse(firstSent.since),
                     )
