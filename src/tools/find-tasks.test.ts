@@ -1851,6 +1851,25 @@ ${'Background notes. '.repeat(100)}`
             )
         })
 
+        it('should pass any other API error from a saved filter through unwrapped', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today',
+            })
+            const rateLimited = Object.assign(new Error('HTTP 429: Too Many Requests'), {
+                httpStatusCode: 429,
+                responseData: { error_tag: 'LIMITS_REACHED', http_code: 429 },
+            })
+            mockGetTasksByFilter.mockRejectedValue(rateLimited)
+
+            const error = await findTasks
+                .execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(rateLimited)
+        })
+
         it('should not point a raw filter Todoist cannot parse at a saved filter', async () => {
             mockGetTasksByFilter.mockRejectedValue(invalidQuery)
 
