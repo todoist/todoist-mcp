@@ -1247,6 +1247,95 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
     describe('date range limits', () => {
         const emptyPage = { items: [], nextCursor: null }
 
+        it('should move a clamp off a padded earlier until as well as a padded since', async () => {
+            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
+            mockTodoistApi.getUser.mockResolvedValue({
+                id: 'test-user-id',
+                email: 'test@example.com',
+                tzInfo: {
+                    timezone: 'America/New_York',
+                    gmtString: '-05:00',
+                    hours: -5,
+                    minutes: 0,
+                    isDst: 0,
+                },
+            } as unknown as CurrentUser)
+
+            // 92 days back is a millisecond after midnight, so the millisecond before is midnight.
+            const result = await findCompletedTasks.execute(
+                {
+                    getBy: 'completion',
+                    since: '2026-01-01T12:00:00Z',
+                    until: '2026-04-10T01:00:00.001-04:00',
+                    limit: 50,
+                    labels: [],
+                    labelsOperator: 'or',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
+                expect.objectContaining({ since: '2026-01-08T05:00:00.002Z' }),
+            )
+            expect(result.structuredContent.appliedFilters.since).toBe(
+                '2026-01-08T00:00:00.002-05:00',
+            )
+            expect(result.structuredContent.notes?.[0]).toContain(
+                'until "2026-01-08T00:00:00.001-05:00" and no cursor',
+            )
+        })
+
+        it('should not clamp a since whose moment is already inside a range that ends on a date', async () => {
+            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
+            mockTodoistApi.getUser.mockResolvedValue({
+                id: 'test-user-id',
+                email: 'test@example.com',
+                tzInfo: {
+                    timezone: 'America/Nuuk',
+                    gmtString: '-02:00',
+                    hours: -2,
+                    minutes: 0,
+                    isDst: 0,
+                },
+            } as unknown as CurrentUser)
+
+            // 23:30 on March 28 is when the clocks go forward, so it is 00:30 on March 29,
+            // the first of the 92 days that end on June 28.
+            const result = await findCompletedTasks.execute(
+                {
+                    getBy: 'completion',
+                    since: '2026-03-28T23:30',
+                    until: '2026-06-28',
+                    limit: 50,
+                    labels: [],
+                    labelsOperator: 'or',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
+                expect.objectContaining({ since: '2026-03-29T01:30:00.000Z' }),
+            )
+            expect(result.structuredContent.notes?.[0] ?? '').not.toContain('covers at most')
+        })
+
+        it('should refuse a bound that is not a string when execute is called directly', async () => {
+            await expect(
+                findCompletedTasks.execute(
+                    {
+                        getBy: 'completion',
+                        since: ['2026-03-19T13:00Z'] as unknown as string,
+                        until: '2026-03-20',
+                        limit: 50,
+                        labels: [],
+                        labelsOperator: 'or',
+                    },
+                    mockTodoistApi,
+                ),
+            ).rejects.toThrow('Use a YYYY-MM-DD date, or an ISO 8601 date-time')
+            expect(mockTodoistApi.getCompletedTasksByCompletionDate).not.toHaveBeenCalled()
+        })
+
         it('should not move a moment since earlier when clamping a range that ends on a date', async () => {
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
             mockTodoistApi.getUser.mockResolvedValue({

@@ -216,7 +216,8 @@ const findCompletedTasks = {
         // skips the schema, so values are normalized here too.
         const asGiven = (value: string | undefined) => {
             if (value === undefined) return undefined
-            const normalized = normalizeDateOrDateTime(value)
+            const normalized =
+                typeof value === 'string' ? normalizeDateOrDateTime(value) : undefined
             if (normalized === undefined) throw new Error(DATE_OR_DATE_TIME_MESSAGE)
             return paddedDateOf(normalized) ?? normalized
         }
@@ -260,30 +261,17 @@ const findCompletedTasks = {
         let earlierUntil: string | undefined
         if (isDateOnly(effectiveDateRange.until)) {
             const cutoff = shiftDateStringByDays(effectiveDateRange.until, 1 - maxDays)
-            const sinceDate = localDateOf(
-                effectiveSince,
-                parseGmtOffsetToMinutes(userGmtOffset),
-                userTimezone,
-            )
-            if (sinceDate < cutoff) {
+            if (Date.parse(sinceAt(effectiveSince)) < Date.parse(sinceAt(cutoff))) {
                 effectiveSince = cutoff
                 earlierUntil = shiftDateStringByDays(cutoff, -1)
             }
         } else {
             const untilMs = Date.parse(momentOf(effectiveDateRange.until))
             if (untilMs - Date.parse(sinceAt(effectiveSince)) > maxDays * DAY_MS) {
-                // The since returned and the earlier range's until must each search the
-                // moment they name when sent back: a padded one reads as a whole date.
-                const sends = (value: string, end: 'since' | 'until') => {
-                    const read = paddedDateOf(value) ?? value
-                    return end === 'since' ? sinceAt(read) : untilAt(read)
-                }
+                // The since returned and the earlier range's until must each read as the
+                // moment they name when sent back, and a padded one reads as a whole date.
                 let sinceMs = untilMs - maxDays * DAY_MS
-                while (
-                    sends(local(sinceMs), 'since') !== new Date(sinceMs).toISOString() ||
-                    sends(local(sinceMs - 1), 'until') !==
-                        untilAt(new Date(sinceMs - 1).toISOString())
-                ) {
+                while (paddedDateOf(local(sinceMs)) || paddedDateOf(local(sinceMs - 1))) {
                     sinceMs += 1
                 }
                 effectiveSince = local(sinceMs)
