@@ -326,27 +326,37 @@ describe(`${FETCH_OBJECT} tool`, () => {
             {
                 type: 'task',
                 id: 'https:task123',
-                message: "Could not read a task ID from that URL. Pass the task's ID.",
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
             },
             {
                 type: 'template',
                 id: 'https:task123',
-                message: "Could not read a template ID from that URL. Pass the template's ID.",
+                message:
+                    "Could not read a template ID from that URL. Pass the template's ID or its https://app.todoist.com/app link.",
             },
             ...[
                 'https://attacker.example/app/task/buy-milk-task123',
                 'https://nottodoist.com/app/task/buy-milk-task123',
                 'https://todoist.com.attacker.example/app/task/buy-milk-task123',
                 'https://todoist.com@attacker.example/app/task/buy-milk-task123',
+                'https://app.todoist.com.attacker.example/app/task/buy-milk-task123',
+                'https://app.todoist.com@attacker.example/app/task/buy-milk-task123',
+                // Only links from the app are read.
+                'http://app.todoist.com/app/task/buy-milk-task123',
+                'https://todoist.com/app/task/buy-milk-task123',
+                'https://unlisted.todoist.com/app/task/buy-milk-task123',
             ].map((id) => ({
                 type: 'task',
                 id,
-                message: "Could not read a task ID from that URL. Pass the task's ID.",
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
             })),
             {
                 type: 'task',
                 id: 'https://app.todoist.com/app/today',
-                message: "Could not read a task ID from that URL. Pass the task's ID.",
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
             },
         ])('should explain why $id cannot be fetched as a $type', async ({ type, id, message }) => {
             await expect(
@@ -409,16 +419,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 ).toHaveBeenCalledWith('123')
             },
         )
-
-        it('should read a URL on a Todoist subdomain the SDK does not list', async () => {
-            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
-            const id = 'https://unlisted.todoist.com/app/task/buy-milk-task123'
-
-            expect(accepts('task', id)).toBe(true)
-            await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
-
-            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
-        })
     })
 
     describe('fetching projects', () => {
@@ -1106,6 +1106,15 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 expect(schema.safeParse({ type: 'task', id }).success).toBe(false)
                 expect(pattern.test(id)).toBe(false)
             })
+        })
+
+        it('should still read a gallery link on www.todoist.com', async () => {
+            await fetchObject.execute(
+                { type: 'template', id: 'https://www.todoist.com/templates/product-launch' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('product-launch')
         })
 
         it('returns the details and the content in the shape update-template takes', async () => {
