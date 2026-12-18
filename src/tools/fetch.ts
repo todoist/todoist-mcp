@@ -62,10 +62,12 @@ const fetch = {
             )
         }
 
-        // Tasks and projects share one ID space, and the type in a composite ID may be
-        // a guess, so a miss tries the other type before saying nothing has the ID.
-        const order: ObjectKind[] =
+        // Current IDs are unique across tasks and projects, and the type in a composite ID
+        // may be a guess, so a miss tries the other type. Legacy numeric IDs are not unique
+        // across types, so one is looked up only as the type given.
+        const kinds: ObjectKind[] =
             composite?.[1] === 'project' ? ['project', 'task'] : ['task', 'project']
+        const order = BARE_ID.test(objectId) ? kinds : kinds.slice(0, 1)
         let firstMiss: unknown
         for (const kind of order) {
             try {
@@ -77,22 +79,25 @@ const fetch = {
         }
         // The project lookup misses a workspace project the user hasn't joined, which
         // they can join. Scanning for one costs requests only once nothing was found.
-        const missing = await explainMissingProject(objectId, () =>
-            fetchUnjoinedWorkspaceProjects(client),
-        )
-        if (missing.unjoined) throw missing
-        const unjoined = missing.scanFailed
-            ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
-            : ''
+        let unjoined = ''
+        if (order.includes('project')) {
+            const missing = await explainMissingProject(objectId, () =>
+                fetchUnjoinedWorkspaceProjects(client),
+            )
+            if (missing.unjoined) throw missing
+            if (missing.scanFailed) {
+                unjoined = ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
+            }
+        }
         throw new ObjectNotFoundError(
-            `No task or project the user can see has the ID ${objectId}.${unjoined}`,
+            `No ${order.join(' or ')} the user can see has the ID ${objectId}.${unjoined}`,
             firstMiss,
         )
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
-/** A bare Todoist ID: 16 letters and digits, or a legacy numeric one. */
-const BARE_ID = /^(?:[A-Za-z0-9]{16}|\d+)$/
+/** A current Todoist ID, unique across object types. */
+const BARE_ID = /^[A-Za-z0-9]{16}$/
 
 type ObjectKind = 'task' | 'project'
 

@@ -297,16 +297,22 @@ describe(`${FETCH} tool`, () => {
             )
         })
 
-        it.each(['task::8485093748', 'project::', 'task:a b', 'task:6cfCcrrCFg2xP94Q:extra'])(
-            'should refuse %j without a lookup',
-            async (id) => {
-                await expect(fetch.execute({ id }, mockTodoistApi)).rejects.toThrow(
-                    'Invalid ID format',
-                )
-                expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
-                expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
-            },
-        )
+        it.each([
+            'task::8485093748',
+            'project::',
+            'task:a b',
+            'task:6cfCcrrCFg2xP94Q:extra',
+            'task:   ',
+            '   ',
+            '8485093748',
+            '6cfCcrrCFg2xP94',
+            '6cfCcrrCFg2xP94QQ',
+            '6cfCcrrCFg2xP94_',
+        ])('should refuse %j without a lookup', async (id) => {
+            await expect(fetch.execute({ id }, mockTodoistApi)).rejects.toThrow('Invalid ID format')
+            expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
+        })
 
         it('should throw error for invalid type', async () => {
             await expect(fetch.execute({ id: 'section:123' }, mockTodoistApi)).rejects.toThrow(
@@ -361,14 +367,14 @@ describe(`${FETCH} tool`, () => {
         it.each([
             ['a bare ID', ID],
             ['a bare ID with spaces around it', `  ${ID} `],
-            ['a legacy numeric ID', '8485093748'],
+            ['a padded composite ID', `  task:${ID} `],
         ])('should fetch the task %s names', async (_, id) => {
-            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: id.trim() }))
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: ID }))
 
             const result = await fetch.execute({ id }, mockTodoistApi)
 
-            expect(result.structuredContent.id).toBe(`task:${id.trim()}`)
-            expect(mockTodoistApi.getTask).toHaveBeenCalledWith(id.trim())
+            expect(result.structuredContent.id).toBe(`task:${ID}`)
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith(ID)
             expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
         })
 
@@ -416,10 +422,49 @@ describe(`${FETCH} tool`, () => {
 
             expect(error).toBeInstanceOf(ObjectNotFoundError)
             expect((error as Error).cause).toBe(taskMiss)
-            expect(formatToolExecutionError(error)).toContain(
+            expect((error as Error).message).toBe(
                 `No task or project the user can see has the ID ${ID}.`,
             )
         })
+
+        it('should keep the project miss as the cause when the project was asked for first', async () => {
+            mockTodoistApi.getTask.mockRejectedValue(taskMiss)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockResolvedValue([])
+
+            const error = await fetch
+                .execute({ id: `project:${ID}` }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(ObjectNotFoundError)
+            expect((error as Error).cause).toBe(projectMiss)
+        })
+
+        it.each([
+            ['task', 'getTask', taskMiss],
+            ['project', 'getProject', projectMiss],
+        ] as const)(
+            'should look up a legacy numeric %s ID only as the type given',
+            async (type, lookup, miss) => {
+                mockTodoistApi[lookup].mockRejectedValue(miss)
+                mockTodoistApi.getWorkspaces.mockResolvedValue([])
+
+                const error = await fetch
+                    .execute({ id: `${type}:8485093748` }, mockTodoistApi)
+                    .catch((caught: unknown) => caught)
+
+                expect(error).toBeInstanceOf(ObjectNotFoundError)
+                expect((error as Error).message).toBe(
+                    `No ${type} the user can see has the ID 8485093748.`,
+                )
+                expect(
+                    mockTodoistApi[lookup === 'getTask' ? 'getProject' : 'getTask'],
+                ).not.toHaveBeenCalled()
+                expect(mockTodoistApi.getWorkspaces).toHaveBeenCalledTimes(
+                    type === 'project' ? 1 : 0,
+                )
+            },
+        )
 
         it('should hedge when it could not check for a workspace project to join', async () => {
             mockTodoistApi.getTask.mockRejectedValue(taskMiss)
@@ -430,14 +475,18 @@ describe(`${FETCH} tool`, () => {
                 .execute({ id: ID }, mockTodoistApi)
                 .catch((caught: unknown) => caught)
 
-            expect(formatToolExecutionError(error)).toContain(
-                `It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`,
+            expect(error).toBeInstanceOf(ObjectNotFoundError)
+            expect((error as Error).cause).toBe(taskMiss)
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}. It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`,
             )
         })
 
         it.each([
             ['a server error', createApiError({ status: 503, error: 'Service Unavailable' })],
             ['a rate limit', createApiError({ status: 429, error: 'Too many requests' })],
+            ['a bad request', createApiError({ status: 400, error: 'Invalid argument value' })],
+            ['a refusal', createApiError({ status: 403, error: 'Forbidden' })],
         ])('should not look further after %s', async (_, failure) => {
             mockTodoistApi.getTask.mockRejectedValue(failure)
 
@@ -449,8 +498,10 @@ describe(`${FETCH} tool`, () => {
             expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
         })
 
-        it('should keep the failure of the second lookup as it is', async () => {
-            const failure = createApiError({ status: 503, error: 'Service Unavailable' })
+        it.each([
+            ['a server error', createApiError({ status: 503, error: 'Service Unavailable' })],
+            ['a bad request', createApiError({ status: 400, error: 'Invalid argument value' })],
+        ])('should keep %s from the second lookup as it is', async (_, failure) => {
             mockTodoistApi.getTask.mockRejectedValue(taskMiss)
             mockTodoistApi.getProject.mockRejectedValue(failure)
 
@@ -459,6 +510,7 @@ describe(`${FETCH} tool`, () => {
                 .catch((caught: unknown) => caught)
 
             expect(error).toBe(failure)
+            expect(mockTodoistApi.getWorkspaces).not.toHaveBeenCalled()
         })
 
         it('should not look for a project when the task was deleted', async () => {
