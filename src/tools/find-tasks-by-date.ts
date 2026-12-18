@@ -19,7 +19,7 @@ import {
     PageFields,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
-import { pageLimit } from '../utils/schema-helpers.js'
+import { dateOfDayBoundary, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { SELF_USER_KEYWORD } from '../utils/user-resolver.js'
 
@@ -59,6 +59,7 @@ async function getUserGmtOffset(
 export const ArgsSchema = {
     startDate: z
         .string()
+        .overwrite(dateOfDayBoundary)
         .regex(/^(\d{4}-\d{2}-\d{2}|today)$/)
         .optional()
         .describe(
