@@ -20,7 +20,8 @@ const WorkspaceOutputSchema = {
         .describe("The user's role in the workspace, if available."),
     isLinkSharingEnabled: z
         .boolean()
-        .describe('Whether link sharing is enabled for the workspace.'),
+        .optional()
+        .describe('Whether link sharing is enabled for the workspace. Absent for a guest.'),
     isGuestAllowed: z.boolean().describe('Whether guests are allowed in the workspace.'),
     createdAt: z
         .string()
@@ -40,7 +41,7 @@ type WorkspaceOutput = {
     name: string
     plan: WorkspacePlan
     role?: WorkspaceRole
-    isLinkSharingEnabled: boolean
+    isLinkSharingEnabled?: boolean
     isGuestAllowed: boolean
     createdAt?: string
     creatorId: string
@@ -67,7 +68,7 @@ const listWorkspaces = {
             name: workspace.name,
             plan: workspace.plan,
             role: workspace.role,
-            isLinkSharingEnabled: workspace.isLinkSharingEnabled,
+            isLinkSharingEnabled: workspace.isLinkSharingEnabled ?? undefined,
             isGuestAllowed: workspace.isGuestAllowed,
             createdAt: workspace.createdAt?.toISOString(),
             creatorId: workspace.creatorId,
