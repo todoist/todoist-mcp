@@ -346,6 +346,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 'http://app.todoist.com/app/task/buy-milk-task123',
                 'https://todoist.com/app/task/buy-milk-task123',
                 'https://unlisted.todoist.com/app/task/buy-milk-task123',
+                'https://app.todoist.com/application/task/buy-milk-task123',
+                // The SDK reads the path as sent, so dot segments don't leave /app.
+                'https://app.todoist.com/app/../showTask?id=123',
+                'https://app.todoist.com/app/%2e%2e/showTask?id=123',
             ].map((id) => ({
                 type: 'task',
                 id,
@@ -374,7 +378,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 const parsed = z.object(fetchObject.parameters).safeParse({ type: 'task', id })
 
                 expect(parsed.error?.issues[0]?.message).toBe(
-                    'Pass the ID, a prefixed form ("task:<id>"), or an https URL on todoist.com or one of its subdomains.',
+                    'Pass the ID, a prefixed form ("task:<id>"), or its https://app.todoist.com/app link. Templates also take a gallery slug or an https link on todoist.com.',
                 )
             },
         )
@@ -404,6 +408,22 @@ describe(`${FETCH_OBJECT} tool`, () => {
         })
 
         // Old links name an object by its numeric ID in the fragment.
+        it.each(['task', 'project'] as const)(
+            'should read a legacy #%s/<id> fragment on the app root',
+            async (type) => {
+                mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: '123' }))
+                mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: '123' }))
+                const id = `https://app.todoist.com/app#${type}/123`
+
+                expect(accepts(type, id)).toBe(true)
+                await fetchObject.execute({ type, id }, mockTodoistApi)
+
+                expect(
+                    type === 'task' ? mockTodoistApi.getTask : mockTodoistApi.getProject,
+                ).toHaveBeenCalledWith('123')
+            },
+        )
+
         it.each(['task', 'project'] as const)(
             'should read a legacy #%s/<id> fragment behind a non-ASCII path',
             async (type) => {
@@ -1106,6 +1126,27 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 expect(schema.safeParse({ type: 'task', id }).success).toBe(false)
                 expect(pattern.test(id)).toBe(false)
             })
+        })
+
+        it('should tell a caller to ask for a template when passing a gallery link as a task', async () => {
+            await expect(
+                fetchObject.execute(
+                    { type: 'task', id: 'https://www.todoist.com/templates/product-launch' },
+                    mockTodoistApi,
+                ),
+            ).rejects.toThrow('Call fetch-object again with type "template".')
+        })
+
+        it('should read a gallery link with a non-ASCII path', async () => {
+            await fetchObject.execute(
+                {
+                    type: 'template',
+                    id: 'https://www.todoist.com/templates/category/café/UT_28Ex1/view',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
         })
 
         it('should still read a gallery link on www.todoist.com', async () => {

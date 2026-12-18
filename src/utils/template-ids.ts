@@ -66,12 +66,18 @@ function extractTemplateId(input: string): string {
     return parsed.id
 }
 
-const APP_LINK = /^https:\/\/app\.todoist\.com\/app\//i
+const APP_LINK = /^https:\/\/app\.todoist\.com\/app(?:[/?#]|$)/i
 
-/** What a link from the Todoist app names, or null for any other URL. */
+/**
+ * What a Todoist link names, or null. Tasks, projects, sections and comments
+ * are read only from the app's links; templates also from the gallery, which
+ * lives on todoist.com. The link is read as sent, never re-serialised.
+ */
 function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
     const trimmed = input.trim()
-    return APP_LINK.test(trimmed) ? parseTodoistUrl(trimmed) : null
+    if (!/^https:\/\//i.test(trimmed)) return null
+    const link = parseTodoistUrl(trimmed)
+    return link && (link.type === 'template' || APP_LINK.test(trimmed)) ? link : null
 }
 
 function isTodoistHost(hostname: string): boolean {

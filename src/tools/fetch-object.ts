@@ -33,7 +33,7 @@ const TYPED_ID = /^([a-z]+):([\s\S]*)$/
 const URL_SCHEME = /^https?:/i
 const OBJECT_ID_PATTERN = new RegExp(String.raw`^\s*(?:[a-z]+:)?${TEMPLATE_ID_FORMS}\s*$`)
 const OBJECT_ID_ERROR =
-    'Pass the ID, a prefixed form ("task:<id>"), or an https URL on todoist.com or one of its subdomains.'
+    'Pass the ID, a prefixed form ("task:<id>"), or its https://app.todoist.com/app link. Templates also take a gallery slug or an https link on todoist.com.'
 
 const ArgsSchema = {
     type: z.enum(ObjectTypes).describe('The type of object to fetch.'),
