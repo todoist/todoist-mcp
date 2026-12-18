@@ -14,3 +14,17 @@ export function optionalString(description: string) {
         .optional()
         .describe(description)
 }
+
+/**
+ * A page size from 1 to `max`. Models often ask for more than a page holds, so a
+ * larger number is cut to `max` instead of rejected, and the result's cursor
+ * fetches the rest. The advertised schema still states the maximum.
+ */
+export function pageLimit(max: number) {
+    return z
+        .number()
+        .int()
+        .min(1)
+        .overwrite((n) => Math.min(n, max))
+        .max(max)
+}

@@ -4,6 +4,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { mapComment, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { CommentSchema as CommentOutputSchema, PageFields } from '../utils/output-schemas.js'
+import { pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -16,11 +17,7 @@ const ArgsSchema = {
         ),
     commentId: z.string().optional().describe('Get a specific comment by ID.'),
     cursor: z.string().optional().describe('Pagination cursor for retrieving more results.'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.COMMENTS_MAX)
+    limit: pageLimit(ApiLimits.COMMENTS_MAX)
         .optional()
         .describe('Maximum number of comments to return'),
 }

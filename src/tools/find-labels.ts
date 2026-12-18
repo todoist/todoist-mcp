@@ -7,6 +7,7 @@ import {
     LabelSchema as LabelOutputSchema,
     PageFields,
 } from '../utils/output-schemas.js'
+import { pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -16,11 +17,7 @@ const ArgsSchema = {
         .describe(
             'Search for a label by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk. If omitted, labels are listed a page at a time.',
         ),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.LABELS_MAX)
+    limit: pageLimit(ApiLimits.LABELS_MAX)
         .default(ApiLimits.LABELS_DEFAULT)
         .describe('The maximum number of labels to return.'),
     cursor: z

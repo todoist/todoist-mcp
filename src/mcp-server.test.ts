@@ -4,6 +4,7 @@ import { createMcpHandler, type McpHttpHandler } from '@modelcontextprotocol/ser
 import { type ColorKey, TodoistApi } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Features, getMcpServer } from './mcp-server.js'
+import { ApiLimits } from './utils/constants.js'
 import {
     createMockApiResponse,
     createMockProject,
@@ -490,6 +491,21 @@ describe('tool results over MCP', () => {
             { type: 'text', text: JSON.stringify(result.structuredContent) },
             { type: 'text', text: 'Section s1 is archived. Section s2 is active.' },
         ])
+    })
+
+    it('should cut a limit above the maximum to the maximum instead of rejecting the call', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getWorkspaces').mockResolvedValue([])
+        const getProjects = vi
+            .spyOn(TodoistApi.prototype, 'getProjects')
+            .mockResolvedValue(createMockApiResponse([createMockProject({ id: 'work' })], 'next'))
+
+        const result = await withClient((client) =>
+            client.callTool({ name: 'find-projects', arguments: { limit: 1000 } }),
+        )
+
+        expect(result.isError).toBeFalsy()
+        expect(getProjects).toHaveBeenCalledWith({ limit: ApiLimits.PROJECTS_MAX, cursor: null })
+        expect(result.structuredContent).toMatchObject({ hasMore: true, nextCursor: 'next' })
     })
 
     // The API can send a colour the server doesn't know, and the advertised output schema lists

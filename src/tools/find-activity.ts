@@ -16,7 +16,7 @@ import {
     PageFields,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
-import { optionalString } from '../utils/schema-helpers.js'
+import { optionalString, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const IsoDateOrDateTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
@@ -54,11 +54,7 @@ const ArgsSchema = {
         'Exclusive end of the activity range, as an ISO 8601 date or date-time. For all events on 2026-08-02, use "2026-08-03T00:00:00-04:00". Natural-language dates such as "tomorrow" are not supported.',
     ),
 
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.ACTIVITY_MAX)
+    limit: pageLimit(ApiLimits.ACTIVITY_MAX)
         .default(ApiLimits.ACTIVITY_DEFAULT)
         .describe('Maximum number of activity events to return.'),
 
