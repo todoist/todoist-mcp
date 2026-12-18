@@ -196,7 +196,7 @@ describe('get-project-health tool', () => {
             mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
 
             await expect(errorText()).resolves.toBe(
-                'Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, get-project-activity-stats gives completion counts on a Pro plan.',
+                'Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, get-project-activity-stats gives completion counts on Pro (not Pro Legacy).',
             )
         })
 
@@ -214,7 +214,7 @@ describe('get-project-health tool', () => {
             mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
 
             await expect(errorText()).resolves.toBe(
-                "The user's plan does not include project insights: a personal project needs Pro, and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+                "The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
             )
         })
 
@@ -235,6 +235,19 @@ describe('get-project-health tool', () => {
         })
 
         it.each([
+            createApiError({ status: 403, error: 'Feature disabled', tag: 'FORBIDDEN', code: 1 }),
+            createApiError({
+                status: 403,
+                error: 'You do not have access to this workspace project',
+                tag: 'FORBIDDEN',
+                code: 1,
+            }),
+            createApiError({
+                status: 400,
+                error: 'Project is archived',
+                tag: 'BAD_REQUEST',
+                code: 42,
+            }),
             createApiError({
                 status: 400,
                 error: 'Invalid argument value',
@@ -260,6 +273,29 @@ describe('get-project-health tool', () => {
             await expect(
                 getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi),
             ).rejects.toBe(failure)
+        })
+
+        it("should explain health's refusal even when progress is refused first", async () => {
+            let refuseHealth: (error: Error) => void = () => {}
+            mockTodoistApi.getProjectHealth.mockReturnValue(
+                new Promise((_, reject) => {
+                    refuseHealth = reject
+                }),
+            )
+            mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
+
+            const text = errorText()
+            await new Promise((resolve) => setTimeout(resolve, 0))
+            refuseHealth(
+                createApiError({
+                    status: 400,
+                    error: 'Project Health is only available for workspace projects',
+                    tag: 'BAD_REQUEST',
+                    code: 42,
+                }),
+            )
+
+            await expect(text).resolves.toContain('Project health only covers workspace projects')
         })
 
         it('should still ask for health and progress at once', async () => {

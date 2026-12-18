@@ -138,7 +138,7 @@ describe('get-project-activity-stats tool', () => {
             .catch((caught: unknown) => caught)
 
         expect(formatToolExecutionError(error)).toBe(
-            "The user's plan does not include project insights: a personal project needs Pro, and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+            "The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
         )
     })
 

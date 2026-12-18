@@ -462,6 +462,7 @@ function resolveApiErrorFields(error: unknown) {
 }
 
 const RETRY_DELAY_KEYS: ReadonlySet<string> = new Set(['retry_after', 'retryAfter'])
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404, 410, 422])
 
 function extractApiErrorInfo(error: unknown): ApiErrorInfo | null {
     const {
@@ -508,10 +509,10 @@ function extractApiErrorInfo(error: unknown): ApiErrorInfo | null {
         rawMessageCandidates.find((candidate) => !isGenericHttpMessage(candidate)) ||
         rawMessageCandidates[0]
 
-    // The API sends a retry delay with every error. Shown on a refusal, it reads as
-    // an invitation to wait and send the same request again.
-    const waitHelps = statusCode === 429 || (statusCode !== undefined && statusCode >= 500)
-    const skip = waitHelps ? undefined : RETRY_DELAY_KEYS
+    // The API sends a retry delay with every error. On a refusal that waiting can't
+    // change, it reads as an invitation to send the same request again.
+    const refused = statusCode !== undefined && REFUSAL_STATUSES.has(statusCode)
+    const skip = refused ? RETRY_DELAY_KEYS : undefined
     const details = firstDefined(
         summarizeDetails(responseData?.errorExtra, skip),
         summarizeDetails(responseData?.error_extra, skip),
@@ -658,7 +659,7 @@ export class ProjectInsightsUnavailableError extends ExplainedRefusalError {
 
 const NO_RETRY = 'It is not a permission problem, and retrying will not help.'
 const INSIGHTS_PLAN_REFUSALS = {
-    project: `The user's plan does not include project insights: a personal project needs Pro, and a workspace project needs a Business workspace. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+    project: `The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
     health: `The workspace's plan does not include project health, which needs Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
     workspace: `The workspace's plan does not include project insights, which need Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
 }
@@ -667,8 +668,9 @@ const INSIGHTS_PLAN_REFUSALS = {
  * Explains project insights' refusals of a project's kind or plan, so the model stops
  * and tells the user rather than retrying. Project health covers only workspace
  * projects; the rest needs Pro for a personal project and Business for a workspace.
- * Matched on status and tag, since only these endpoints give them for these reasons.
- * Any other error is returned as it is.
+ * FORBIDDEN also covers a disabled feature and a non-member, so the generic tags are
+ * matched with the API's explanation; should its wording change, the API's own error
+ * is shown. Any other error is returned as it is.
  */
 export function explainProjectInsightsRefusal(
     error: unknown,
@@ -676,13 +678,23 @@ export function explainProjectInsightsRefusal(
 ): unknown {
     const info = extractApiErrorInfo(error)
     const tag = info?.tag?.toUpperCase()
-    if (scope === 'health' && info?.statusCode === 400 && tag === 'BAD_REQUEST') {
+    const says = (explanation: RegExp) => explanation.test(info?.message ?? '')
+    if (
+        scope === 'health' &&
+        info?.statusCode === 400 &&
+        tag === 'BAD_REQUEST' &&
+        says(/only available for workspace projects/i)
+    ) {
         return new ProjectInsightsUnavailableError(
-            `Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, ${ToolNames.GET_PROJECT_ACTIVITY_STATS} gives completion counts on a Pro plan.`,
+            `Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, ${ToolNames.GET_PROJECT_ACTIVITY_STATS} gives completion counts on Pro (not Pro Legacy).`,
             error,
         )
     }
-    if (info?.statusCode === 403 && tag === 'FORBIDDEN') {
+    if (
+        info?.statusCode === 403 &&
+        tag === 'FORBIDDEN' &&
+        says(/not available on your current plan/i)
+    ) {
         return new ProjectInsightsUnavailableError(INSIGHTS_PLAN_REFUSALS[scope], error)
     }
     if (info?.statusCode === 403 && tag === 'PROJECT_INSIGHTS_NOT_ENABLED') {

@@ -106,6 +106,8 @@ describe('formatToolExecutionError', () => {
         [400, false],
         [429, true],
         [503, true],
+        // A locked sync group answers 409 until the lock clears.
+        [409, true],
     ])('shows the retry delay of an HTTP %i only when waiting can help', (status, shown) => {
         const output = formatToolExecutionError({
             responseData: {
