@@ -1,3 +1,9 @@
+## [24.4.0](https://github.com/todoist/todoist-mcp/compare/v24.3.7...v24.4.0) (2026-12-18)
+
+### Features
+
+* Mark a rate-limited tool call's error result for hosts ([#888](https://github.com/todoist/todoist-mcp/issues/888)) ([e3b226d](https://github.com/todoist/todoist-mcp/commit/e3b226dcacaaa30b0b195c91f1d6ef25fc7d0430)), closes [todoist/mcp-core#45](https://github.com/todoist/mcp-core/issues/45)
+
 ## [24.3.7](https://github.com/todoist/todoist-mcp/compare/v24.3.6...v24.3.7) (2026-12-18)
 
 ### Bug Fixes
