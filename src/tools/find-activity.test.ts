@@ -297,6 +297,48 @@ describe(`${FIND_ACTIVITY} tool`, () => {
         })
 
         it.each([
+            ['the same date', '2026-08-02', '2026-08-02', '2026-08-03'],
+            ['a start time that day', '2026-08-02T09:00:00-04:00', '2026-08-02', '2026-08-03'],
+            ['the last day of a year', '2026-12-31', '2026-12-31', '2027-01-01'],
+        ])(
+            'should search the whole day when a date-only dateTo is on %s',
+            async (_, dateFrom, dateTo, searchedTo) => {
+                mockTodoistApi.getActivityLogs.mockResolvedValue({ results: [], nextCursor: null })
+
+                const result = await findActivity.execute(
+                    { dateFrom, dateTo, limit: 20 },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.getActivityLogs).toHaveBeenCalledWith(
+                    expect.objectContaining({ dateFrom, dateTo: searchedTo }),
+                )
+                expect(result.structuredContent.notes).toContain(
+                    `dateTo is exclusive, so the search ended at the start of ${searchedTo} to cover all of ${dateTo}.`,
+                )
+            },
+        )
+
+        it.each([
+            ['a later date', '2026-08-02', '2026-08-05'],
+            ['an earlier date', '2026-08-02', '2026-08-01'],
+            ['the same date-time', '2026-08-02T00:00:00Z', '2026-08-02T00:00:00Z'],
+            ['no start', undefined, '2026-08-02'],
+        ])('should pass dateTo through when it is %s', async (_, dateFrom, dateTo) => {
+            mockTodoistApi.getActivityLogs.mockResolvedValue({ results: [], nextCursor: null })
+
+            const result = await findActivity.execute(
+                { dateFrom, dateTo, limit: 20 },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getActivityLogs).toHaveBeenCalledWith(
+                expect.objectContaining({ dateTo }),
+            )
+            expect(result.structuredContent.notes.join(' ')).not.toContain('dateTo is exclusive')
+        })
+
+        it.each([
             ['task', 'added'],
             ['project', 'updated'],
             ['comment', 'deleted'],

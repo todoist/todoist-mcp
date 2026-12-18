@@ -47,7 +47,7 @@ const ArgsSchema = {
         ),
 
     dateFrom: optionalIsoDateOrDateTime(
-        'Inclusive start of the activity range, as an ISO 8601 date or date-time. For all events on one local calendar day, use that day\'s start, for example "2026-08-02T00:00:00-04:00". Natural-language dates such as "tomorrow" are not supported.',
+        'Inclusive start of the activity range, as an ISO 8601 date or date-time. For all events on one local calendar day, use that day\'s start, for example "2026-08-02T00:00:00-04:00". A range spans at most 365 days. Natural-language dates such as "tomorrow" are not supported.',
     ),
 
     dateTo: optionalIsoDateOrDateTime(
@@ -69,6 +69,14 @@ const OutputSchema = {
     ...PageFields,
     appliedFilters: LegacyFiltersSchema,
     notes: NotesSchema,
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+function nextDate(date: string): string {
+    const next = new Date(`${date}T00:00:00Z`)
+    next.setUTCDate(next.getUTCDate() + 1)
+    return next.toISOString().slice(0, 10)
 }
 
 const findActivity = {
@@ -113,7 +121,13 @@ const findActivity = {
         if (projectId) apiArgs.parentProjectId = projectId
         if (taskId) apiArgs.parentItemId = taskId
         if (initiatorId) apiArgs.initiatorId = initiatorId
-        if (dateTo) apiArgs.dateTo = dateTo
+        // dateTo is exclusive, but a date-only end on the start's own day means that whole
+        // day, as in "2026-08-02" to "2026-08-02". The API refuses it as an empty range.
+        const wholeDay = Boolean(
+            dateFrom && dateTo && DATE_ONLY.test(dateTo) && dateTo === dateFrom.slice(0, 10),
+        )
+        const end = wholeDay && dateTo ? nextDate(dateTo) : dateTo
+        if (end) apiArgs.dateTo = end
 
         const tooOld = (error: unknown) => {
             if (!isActivityHistoryLimitError(error)) throw error
@@ -147,6 +161,11 @@ const findActivity = {
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 notes: [
+                    ...(wholeDay
+                        ? [
+                              `dateTo is exclusive, so the search ended at the start of ${end} to cover all of ${dateTo}.`,
+                          ]
+                        : []),
                     ...(startsLater
                         ? [
                               `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so only the part of the range it keeps was searched.${nextCursor ? ' Leave out dateFrom when fetching the next page.' : ''} Tell the user that older activity needs a plan upgrade.`,
