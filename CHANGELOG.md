@@ -1,3 +1,9 @@
+## [24.2.7](https://github.com/todoist/todoist-mcp/compare/v24.2.6...v24.2.7) (2026-12-18)
+
+### Bug Fixes
+
+* Read fetch-object links only from https://app.todoist.com/app ([#873](https://github.com/todoist/todoist-mcp/issues/873)) ([4cba419](https://github.com/todoist/todoist-mcp/commit/4cba4190dd264cf8bde4d2fc4212c948d8f59ab8)), closes [#871](https://github.com/todoist/todoist-mcp/issues/871) [#871](https://github.com/todoist/todoist-mcp/issues/871)
+
 ## [24.2.6](https://github.com/todoist/todoist-mcp/compare/v24.2.5...v24.2.6) (2026-12-18)
 
 ### Bug Fixes
