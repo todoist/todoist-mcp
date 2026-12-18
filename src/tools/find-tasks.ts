@@ -161,7 +161,7 @@ const findTasks = {
                     ? ''
                     : ' with responsibleUserFiltering "all"'
             throw new Error(
-                `Todoist can't run this saved filter's query: a comma-separated part is empty or leaves a parenthesis open. Pass a corrected copy as \`filter\`${scope}.`,
+                `Todoist can't run this saved filter's query: a comma-separated part is empty or doesn't close its own parentheses. Pass a corrected copy as \`filter\`${scope}.`,
             )
         }
 

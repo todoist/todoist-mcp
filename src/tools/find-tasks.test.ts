@@ -1813,7 +1813,7 @@ ${'Background notes. '.repeat(100)}`
 
                 const output = formatToolExecutionError(error)
                 expect(output).toContain(
-                    `Todoist can't run this saved filter's query: a comma-separated part is empty or leaves a parenthesis open. Pass a corrected copy as \`filter\`${ending}`,
+                    `Todoist can't run this saved filter's query: a comma-separated part is empty or doesn't close its own parentheses. Pass a corrected copy as \`filter\`${ending}`,
                 )
                 expect(mockGetTasksByFilter).not.toHaveBeenCalled()
             },
