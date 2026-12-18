@@ -1,5 +1,6 @@
 import { listAdvertisedTools } from '@todoist/mcp-core/testing'
 import { describe, expect, it } from 'vitest'
+import { z } from 'zod'
 import { getMcpServer } from '../mcp-server.js'
 import { registeredTools } from '../tool-registry.js'
 
@@ -109,5 +110,19 @@ describe('advertised input schemas', () => {
         )
 
         expect(oversized).toEqual([])
+    })
+
+    // Models often ask for more than a page holds; rejecting that fails the whole call.
+    it('cut every page size above its maximum to the maximum', () => {
+        const rejecting = registeredTools.flatMap((tool) => {
+            const limit = (tool.parameters as Record<string, z.ZodType>).limit
+            if (!limit) return []
+            const { maximum } = z.toJSONSchema(limit, { io: 'input' }) as { maximum?: number }
+            if (maximum === undefined) return [`${tool.name}: no maximum`]
+            const parsed = limit.safeParse(maximum + 1000)
+            return parsed.success && parsed.data === maximum ? [] : [tool.name]
+        })
+
+        expect(rejecting).toEqual([])
     })
 })

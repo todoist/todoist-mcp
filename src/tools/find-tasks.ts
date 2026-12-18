@@ -37,6 +37,7 @@ import {
     NotesSchema,
     PageFields,
 } from '../utils/output-schemas.js'
+import { pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -61,11 +62,7 @@ const ArgsSchema = {
         .describe(
             'How to filter by responsible user when responsibleUser is not provided. "assigned" = only tasks assigned to others; "unassignedOrMe" = only unassigned tasks or tasks assigned to me; "all" = all tasks regardless of assignment. Default value will be `unassignedOrMe`.',
         ),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.TASKS_MAX)
+    limit: pageLimit(ApiLimits.TASKS_MAX)
         .default(ApiLimits.TASKS_DEFAULT)
         .describe('The maximum number of tasks to return.'),
     cursor: z

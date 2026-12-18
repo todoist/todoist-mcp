@@ -17,6 +17,7 @@ import {
     PageFields,
     ProjectSchema as ProjectOutputSchema,
 } from '../utils/output-schemas.js'
+import { pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { PROJECT_MANAGEMENT } = ToolNames
@@ -32,11 +33,7 @@ const ArgsSchema = {
         .describe(
             'Search for a project by name (partial and case insensitive match). Supports wildcards (e.g. "work*" for prefix match). Use "\\*" for a literal asterisk.',
         ),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.PROJECTS_MAX)
+    limit: pageLimit(ApiLimits.PROJECTS_MAX)
         .default(ApiLimits.PROJECTS_DEFAULT)
         .describe('The maximum number of projects to return.'),
     cursor: z
