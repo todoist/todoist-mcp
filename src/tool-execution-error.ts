@@ -19,6 +19,11 @@ export function getRateLimitDetails(
         return getRateLimitDetails(error.cause)
     }
     const { statusCode, responseData: data } = resolveApiErrorFields(error)
+    // An error that wraps the API's failure, such as "Failed to fetch task", has
+    // no status of its own.
+    if (statusCode === undefined && error instanceof Error && error.cause !== undefined) {
+        return getRateLimitDetails(error.cause)
+    }
     if (statusCode !== 429) return undefined
     const extra = firstRecord(data?.errorExtra, data?.error_extra)
     const delays = [extra?.retryAfter, extra?.retry_after, data?.retryAfter, data?.retry_after]
@@ -387,7 +392,7 @@ function getKnownErrorHint(error: ApiErrorInfo): string | undefined {
     return tag ? TODOIST_ERROR_TAG_HINTS[tag] : undefined
 }
 
-function getNextStepHint(error: ApiErrorInfo): string {
+function getNextStepHint(error: ApiErrorInfo, retryAfterSeconds?: number): string {
     const knownErrorHint = getKnownErrorHint(error)
     if (knownErrorHint) {
         return knownErrorHint
@@ -412,7 +417,7 @@ function getNextStepHint(error: ApiErrorInfo): string {
     }
 
     if (statusCode === 429) {
-        return 'Rate limit reached. Wait briefly and retry.'
+        return rateLimitHint(retryAfterSeconds)
     }
 
     if (statusCode !== undefined && statusCode >= 500) {
@@ -428,6 +433,24 @@ function getNextStepHint(error: ApiErrorInfo): string {
     }
 
     return 'Check the request parameters and retry.'
+}
+
+/**
+ * Every Todoist REST endpoint draws on one quota per user, so once it runs out
+ * the other Todoist tools fail too until it refills. A model can't wait between
+ * calls, and its retries only add failures, so it is told to stop and when.
+ */
+function rateLimitHint(retryAfterSeconds: number | undefined): string {
+    const tellUser = 'Tell the user what is unfinished and when to try again.'
+    if (!retryAfterSeconds) {
+        return `Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes: most of them will fail. ${tellUser}`
+    }
+    const wait =
+        retryAfterSeconds < 90
+            ? `${retryAfterSeconds} seconds`
+            : `about ${Math.ceil(retryAfterSeconds / 60)} minutes`
+    const until = new Date(Date.now() + retryAfterSeconds * 1000).toISOString().slice(11, 16)
+    return `Todoist is rate limiting this user for ${wait}, until ${until} UTC. Stop calling Todoist tools until then: most of them will fail. ${tellUser}`
 }
 
 function resolveApiErrorFields(error: unknown) {
@@ -561,7 +584,7 @@ function buildErrorContext(error: ApiErrorInfo): string[] {
     return context
 }
 
-function formatApiErrorMessage(error: ApiErrorInfo): string {
+function formatApiErrorMessage(error: ApiErrorInfo, retryAfterSeconds?: number): string {
     const context = buildErrorContext(error)
 
     const lines = [
@@ -582,7 +605,7 @@ function formatApiErrorMessage(error: ApiErrorInfo): string {
         lines.push(`Field hints: ${error.fieldHints.join('; ')}`)
     }
 
-    lines.push(`Try next: ${getNextStepHint(error)}`)
+    lines.push(`Try next: ${getNextStepHint(error, retryAfterSeconds)}`)
 
     return lines.join('\n')
 }
@@ -911,7 +934,7 @@ export function formatToolExecutionError(error: unknown): string {
 
     const parsedApiError = extractApiErrorInfo(error)
     if (parsedApiError) {
-        return formatApiErrorMessage(parsedApiError)
+        return formatApiErrorMessage(parsedApiError, getRateLimitDetails(error)?.retryAfterSeconds)
     }
 
     return formatGenericError(error)

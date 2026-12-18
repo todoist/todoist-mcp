@@ -1,3 +1,5 @@
+import { TodoistRequestError } from '@todoist/sdk'
+import { afterEach, beforeEach, vi } from 'vitest'
 import z from 'zod'
 import {
     AmbiguousUserError,
@@ -121,6 +123,55 @@ describe('formatToolExecutionError', () => {
 
         expect(output).toContain('event_id: abc123')
         expect(output.includes('retry_after: 7')).toBe(shown)
+    })
+
+    describe('rate limits', () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ now: new Date('2026-12-18T15:25:00Z') })
+        })
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        const limited = (extra: Record<string, unknown>) => ({
+            responseData: {
+                error: 'Too many requests',
+                error_code: 35,
+                error_tag: 'LIMITS_REACHED',
+                http_code: 429,
+                error_extra: extra,
+            },
+        })
+
+        it.each([
+            [1280, 'for about 22 minutes, until 15:46 UTC'],
+            [66, 'for 66 seconds, until 15:26 UTC'],
+            [90, 'for about 2 minutes, until 15:26 UTC'],
+        ])('says to stop calling tools until a %i-second limit lifts', (retryAfter, when) => {
+            const output = formatToolExecutionError(limited({ retry_after: retryAfter }))
+
+            expect(output).toContain(
+                `Try next: Todoist is rate limiting this user ${when}. Stop calling Todoist tools until then: most of them will fail. Tell the user what is unfinished and when to try again.`,
+            )
+            expect(output).not.toContain('retry.')
+        })
+
+        it('says to stop for a few minutes when the API gives no delay', () => {
+            expect(formatToolExecutionError(limited({}))).toContain(
+                'Try next: Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes',
+            )
+        })
+
+        it('reads the delay through an error that wraps the API failure', () => {
+            const wrapped = new Error('Failed to fetch task with id 1', {
+                cause: new TodoistRequestError('Request failed with status code 429', 429, {
+                    error_tag: 'LIMITS_REACHED',
+                    error_extra: { retry_after: 1280 },
+                }),
+            })
+
+            expect(formatToolExecutionError(wrapped)).toContain('until 15:46 UTC')
+        })
     })
 
     it('supports canonical Todoist snake_case error payloads', () => {
