@@ -66,9 +66,33 @@ function extractTemplateId(input: string): string {
     return parsed.id
 }
 
+/**
+ * What a Todoist URL names, or null for another host or a URL naming nothing.
+ * The SDK recognises a fixed set of Todoist hosts, narrower than the
+ * subdomains the ID patterns accept, so the URL is pointed at the canonical
+ * host first.
+ */
+function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
+    let url: URL
+    try {
+        url = new URL(input.trim())
+    } catch {
+        return null
+    }
+    if (!isTodoistHost(url.hostname)) return null
+    url.hostname = 'todoist.com'
+    return parseTodoistUrl(url.toString())
+}
+
 function isTodoistHost(hostname: string): boolean {
     const host = hostname.toLowerCase()
     return host === 'todoist.com' || host.endsWith('.todoist.com')
 }
 
-export { extractTemplateId, TEMPLATE_ID_ERROR, TEMPLATE_ID_FORMS, TEMPLATE_ID_PATTERN }
+export {
+    extractTemplateId,
+    parseTodoistLink,
+    TEMPLATE_ID_ERROR,
+    TEMPLATE_ID_FORMS,
+    TEMPLATE_ID_PATTERN,
+}

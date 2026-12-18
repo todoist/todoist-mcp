@@ -217,12 +217,9 @@ describe(`${FETCH_OBJECT} tool`, () => {
         const accepts = (type: string, id: string) =>
             z.object(fetchObject.parameters).safeParse({ type, id }).success
 
-        it.each(['task', 'project', 'comment', 'section', 'template', 'label'])(
-            'should let a %s: prefix through to the tool',
-            (type) => {
-                expect(accepts('task', `${type}:abc123`)).toBe(true)
-            },
-        )
+        it('should accept an ID behind any lowercase word and a colon', () => {
+            expect(accepts('task', 'label:abc123')).toBe(true)
+        })
 
         it.each([
             { name: 'the prefixed form', id: 'task:task123' },
@@ -338,6 +335,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
             },
             {
                 type: 'task',
+                id: 'https://attacker.example/app/task/buy-milk-task123',
+                message: "Could not read a task ID from that URL. Pass the task's ID.",
+            },
+            {
+                type: 'task',
                 id: 'https://app.todoist.com/app/today',
                 message: "Could not read a task ID from that URL. Pass the task's ID.",
             },
@@ -362,15 +364,38 @@ describe(`${FETCH_OBJECT} tool`, () => {
             },
         )
 
-        it('should fetch a section named by its URL', async () => {
+        it.each([
+            { name: 'its URL', id: getSectionUrl(MOCK_SECTION.id, MOCK_SECTION.name) },
+            { name: 'its prefixed form', id: `section:${MOCK_SECTION.id}` },
+        ])('should fetch a section named by $name', async ({ id }) => {
             mockTodoistApi.getSection.mockResolvedValue(MOCK_SECTION)
 
-            await fetchObject.execute(
-                { type: 'section', id: getSectionUrl(MOCK_SECTION.id, MOCK_SECTION.name) },
+            const result = await fetchObject.execute({ type: 'section', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getSection).toHaveBeenCalledWith(MOCK_SECTION.id)
+            expect(result.structuredContent).toMatchObject({ type: 'section', id: MOCK_SECTION.id })
+        })
+
+        it('should fetch a comment named by its prefixed form', async () => {
+            mockTodoistApi.getComment.mockResolvedValue(createMockComment({ id: 'comment456' }))
+
+            const result = await fetchObject.execute(
+                { type: 'comment', id: 'comment:comment456' },
                 mockTodoistApi,
             )
 
-            expect(mockTodoistApi.getSection).toHaveBeenCalledWith(MOCK_SECTION.id)
+            expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment456')
+            expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
+        })
+
+        it('should read a URL on a Todoist subdomain the SDK does not list', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
+            const id = 'https://beta.todoist.com/app/task/buy-milk-task123'
+
+            expect(accepts('task', id)).toBe(true)
+            await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
         })
     })
 
