@@ -376,15 +376,13 @@ type TeamShareDefault =
  * its tasks and comments aren't shown to members who weren't invited, and so does one
  * saved by a guest of the workspace. It is shared only when the user is known to be an
  * admin or member: if their role can't be read, even because the lookup failed, it stays
- * unshared, so this never rejects. The workspace is read from the resolver's cache.
+ * unshared, so this never rejects.
  */
 async function getTeamShareDefault(
     client: TodoistApi,
     project: WorkspaceProject,
 ): Promise<TeamShareDefault> {
-    const workspace = await workspaceResolver
-        .findWorkspace(client, project.workspaceId)
-        .catch(() => undefined)
+    const workspace = await getSyncedWorkspace(client, project.workspaceId).catch(() => undefined)
     const workspaceName = workspace?.name ?? project.workspaceId
     const notShared = (reason: string) => ({ workspaceName, shared: false as const, reason })
     if (project.isInviteOnly === true || project.access?.visibility === 'restricted') {
@@ -397,6 +395,15 @@ async function getTeamShareDefault(
         return notShared("the user's role in the workspace could not be read")
     }
     return { workspaceName, shared: true }
+}
+
+/**
+ * A workspace with the user's role in it. The REST workspaces list leaves the role out, so
+ * it is read from sync, as the CLI does.
+ */
+async function getSyncedWorkspace(client: TodoistApi, workspaceId: string) {
+    const { workspaces } = await client.sync({ resourceTypes: ['workspaces'], syncToken: '*' })
+    return workspaces?.find((workspace) => workspace.id === workspaceId)
 }
 
 /** What saving a project's template with these arguments does with its workspace and sharing. */

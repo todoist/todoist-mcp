@@ -134,15 +134,6 @@ export class WorkspaceResolver {
     }
 
     /**
-     * Find one of the user's workspaces by ID, with the user's role in it, from the
-     * same cache that {@link resolveWorkspace} reads.
-     */
-    async findWorkspace(client: TodoistApi, workspaceId: string): Promise<Workspace | undefined> {
-        const workspaces = await this.getWorkspaces(client)
-        return workspaces.find((workspace) => workspace.id === workspaceId)
-    }
-
-    /**
      * Clear all client caches and detach pending requests — useful for testing.
      */
     clearCache(): void {

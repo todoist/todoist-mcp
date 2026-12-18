@@ -23,6 +23,7 @@ const mockTodoistApi = {
     updateTemplate: vi.fn(),
     getProject: vi.fn(),
     getWorkspaces: vi.fn(),
+    sync: vi.fn(),
     getWorkspaceActiveProjects: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
@@ -48,6 +49,17 @@ const BLANK_SDK_CONTENT = {
     projectViewOptionsDefaults: [],
 }
 
+/**
+ * The user's workspaces as both the REST list and sync return them. Only sync carries the
+ * user's role, so sharing defaults read it from there.
+ */
+function mockWorkspaces(getWorkspaces: () => Promise<Workspace[]>) {
+    mockTodoistApi.getWorkspaces.mockImplementation(getWorkspaces)
+    mockTodoistApi.sync.mockImplementation(
+        async () => ({ workspaces: await getWorkspaces() }) as never,
+    )
+}
+
 describe(`${ADD_TEMPLATE} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -57,7 +69,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
         mockTodoistApi.getProject.mockResolvedValue(
             createMockProject({ id: 'project-1', color: 'berry_red' }),
         )
-        mockTodoistApi.getWorkspaces.mockResolvedValue([createMockWorkspace()])
+        mockWorkspaces(async () => [createMockWorkspace()])
     })
 
     describe('draft', () => {
@@ -161,7 +173,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 mockTodoistApi.getProject.mockResolvedValue(
                     createMockWorkspaceProject(projectOverrides),
                 )
-                mockTodoistApi.getWorkspaces.mockResolvedValue([createMockWorkspace({ role })])
+                mockWorkspaces(async () => [createMockWorkspace({ role })])
 
                 const result = await addTemplate.execute(
                     { projectId: TEST_IDS.PROJECT_WORKSPACE },
@@ -180,7 +192,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 content: BLANK_SDK_CONTENT,
             })
             mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
-            mockTodoistApi.getWorkspaces.mockRejectedValue(new Error('Service unavailable'))
+            mockWorkspaces(() => Promise.reject(new Error('Service unavailable')))
 
             const result = await addTemplate.execute(
                 { projectId: TEST_IDS.PROJECT_WORKSPACE },
@@ -215,7 +227,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 content: BLANK_SDK_CONTENT,
             })
             mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
-            mockTodoistApi.getWorkspaces.mockResolvedValue([
+            mockWorkspaces(async () => [
                 createMockWorkspace(),
                 createMockWorkspace({ id: 'other-workspace', name: 'Other Workspace' }),
             ])
@@ -433,6 +445,33 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             })
         })
 
+        it("reads the user's role from sync, since the workspaces list leaves it out", async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
+            mockTodoistApi.getWorkspaces.mockResolvedValue([
+                createMockWorkspace({ role: undefined }),
+            ])
+            mockTodoistApi.sync.mockResolvedValue({
+                workspaces: [createMockWorkspace({ role: 'ADMIN' })],
+            } as never)
+            mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
+                createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
+            )
+
+            await addTemplate.execute(
+                { projectId: TEST_IDS.PROJECT_WORKSPACE, ...SAVE },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.sync).toHaveBeenCalledWith({
+                resourceTypes: ['workspaces'],
+                syncToken: '*',
+            })
+            expect(mockTodoistApi.updateTemplate).toHaveBeenCalledWith('UT_28Ex1', {
+                workspaceId: undefined,
+                sharedWithWorkspaceMembers: true,
+            })
+        })
+
         it('saves a project from another workspace as personal, then moves it', async () => {
             mockTodoistApi.getProject.mockResolvedValue(
                 createMockWorkspaceProject({ workspaceId: 'other-workspace' }),
@@ -507,7 +546,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 mockTodoistApi.getProject.mockResolvedValue(
                     createMockWorkspaceProject(projectOverrides),
                 )
-                mockTodoistApi.getWorkspaces.mockResolvedValue([createMockWorkspace({ role })])
+                mockWorkspaces(async () => [createMockWorkspace({ role })])
                 mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
                     createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
                 )
@@ -536,7 +575,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             'saves a team project into its workspace without sharing it when %s',
             async (_, getWorkspaces) => {
                 mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
-                mockTodoistApi.getWorkspaces.mockImplementation(async () => getWorkspaces())
+                mockWorkspaces(async () => getWorkspaces())
                 mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
                     createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
                 )
@@ -590,11 +629,10 @@ describe(`${ADD_TEMPLATE} tool`, () => {
         it("starts saving a team project's template without waiting for the user's role", async () => {
             mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
             let resolveWorkspaces: (workspaces: Workspace[]) => void = () => {}
-            mockTodoistApi.getWorkspaces.mockReturnValue(
-                new Promise((resolve) => {
-                    resolveWorkspaces = resolve
-                }),
-            )
+            const workspaces = new Promise<Workspace[]>((resolve) => {
+                resolveWorkspaces = resolve
+            })
+            mockWorkspaces(() => workspaces)
             mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
                 createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
             )
@@ -648,7 +686,7 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             mockTodoistApi.getProject.mockRejectedValue(
                 createApiError({ status: 404, error: 'Not found' }),
             )
-            mockTodoistApi.getWorkspaces.mockResolvedValue([])
+            mockWorkspaces(async () => [])
 
             await expect(
                 addTemplate.execute({ projectId: 'missing', ...SAVE }, mockTodoistApi),
