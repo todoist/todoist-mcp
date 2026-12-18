@@ -1,3 +1,9 @@
+## [24.2.10](https://github.com/todoist/todoist-mcp/compare/v24.2.9...v24.2.10) (2026-12-18)
+
+### Bug Fixes
+
+* Take a date padded into a timestamp as that date ([#877](https://github.com/todoist/todoist-mcp/issues/877)) ([e62dddc](https://github.com/todoist/todoist-mcp/commit/e62dddc7dcf7b5b7acb617d0711b8dc840fbd021)), closes [todoist/todoist-ai-integrations#504](https://github.com/todoist/todoist-ai-integrations/issues/504)
+
 ## [24.2.9](https://github.com/todoist/todoist-mcp/compare/v24.2.8...v24.2.9) (2026-12-18)
 
 ### Bug Fixes
