@@ -746,6 +746,9 @@ describe('registerTools error path', () => {
             name: 'TodoistRequestError',
             ...expected,
         })
+        // A request error may carry its retry delay at the top of its response.
+        const topLevel = new TodoistRequestError('Too many requests', 429, { retry_after: 60 })
+        expect(loggedFailure({}, {}, topLevel).error.retryAfter).toBe(60)
     })
 
     it('keeps the codes of a network failure and its addresses', async () => {

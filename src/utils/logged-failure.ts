@@ -310,14 +310,14 @@ function apiFailure(
     name: string,
     fields: Record<string, unknown>,
 ): { tag?: unknown; code?: unknown; retryAfter?: unknown } {
-    const source =
-        name === 'TodoistSyncError'
-            ? asRecord(
-                  Object.values(asRecord(fields.syncStatus)).find(
-                      (status) => typeof status === 'object' && status !== null,
-                  ),
-              )
-            : asRecord(fields.responseData)
+    const sync = name === 'TodoistSyncError'
+    const source = sync
+        ? asRecord(
+              Object.values(asRecord(fields.syncStatus)).find(
+                  (status) => typeof status === 'object' && status !== null,
+              ),
+          )
+        : asRecord(fields.responseData)
     const extra = asRecord(source.error_extra ?? source.errorExtra)
     return {
         tag:
@@ -325,7 +325,10 @@ function apiFailure(
             source.errorTag ??
             (name === 'ActivityHistoryLimitError' ? fields.tag : undefined),
         code: source.error_code ?? source.errorCode,
-        retryAfter: extra.retry_after ?? extra.retryAfter,
+        retryAfter:
+            extra.retry_after ??
+            extra.retryAfter ??
+            (sync ? undefined : (source.retry_after ?? source.retryAfter)),
     }
 }
 
