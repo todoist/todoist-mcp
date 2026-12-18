@@ -414,6 +414,17 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
         })
 
+        // Scheme and host are case-insensitive; the path is not.
+        it('should read an app link whose scheme and host are in upper case', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
+            const id = 'HTTPS://APP.TODOIST.COM/app/task/buy-milk-task123'
+
+            expect(accepts('task', id)).toBe(true)
+            await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
+        })
+
         // Old links name an object by its numeric ID in the fragment.
         it.each(['task', 'project'] as const)(
             'should read a legacy #%s/<id> fragment on the app root',
@@ -1149,6 +1160,19 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 {
                     type: 'template',
                     id: 'https://www.todoist.com/templates/category/café/UT_28Ex1/view',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
+        // The SDK doesn't list this host, so the link reaches the template reader as sent.
+        it('should read an in-app template link on local.todoist.com', async () => {
+            await fetchObject.execute(
+                {
+                    type: 'template',
+                    id: 'https://local.todoist.com/app/templates/category/my-templates/UT_28Ex1/view',
                 },
                 mockTodoistApi,
             )
