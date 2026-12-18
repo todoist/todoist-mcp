@@ -303,6 +303,16 @@ describe(`${FETCH_OBJECT} tool`, () => {
             },
             {
                 type: 'task',
+                id: getTaskCommentUrl('task123', 'comment456', 'Buy milk'),
+                message: 'not a task. Call fetch-object again with type "comment".',
+            },
+            {
+                type: 'template',
+                id: `comment:${getTaskCommentUrl('task123', 'comment456', 'Buy milk')}`,
+                message: 'not a template. Call fetch-object again with type "comment".',
+            },
+            {
+                type: 'task',
                 id: 'https:task123',
                 message: "Could not read a task ID from that URL. Pass the task's ID.",
             },

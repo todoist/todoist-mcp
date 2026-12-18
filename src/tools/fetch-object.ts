@@ -229,11 +229,15 @@ function objectIdOf(type: ObjectType, reference: string): string {
     if (!/^https?:\/\//i.test(id)) throw unreadable
 
     const link = parseTodoistUrl(id)
+    // A comment link is its task's or project's URL with the comment in the fragment.
+    if (link?.commentId) {
+        ensureNames(type, 'comment')
+        return link.commentId
+    }
     if (type === 'template') {
         if (link && link.type !== 'template') ensureNames(type, link.type)
         return id
     }
-    if (type === 'comment' && link?.commentId) return link.commentId
     if (!link) throw unreadable
     ensureNames(type, link.type)
     return link.id
