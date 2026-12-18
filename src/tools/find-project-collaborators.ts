@@ -1,7 +1,7 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ProjectAccessError } from '../tool-execution-error.js'
+import { getRateLimitDetails, ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, type Project } from '../tool-helpers.js'
 import {
     LegacyFiltersSchema,
@@ -89,12 +89,11 @@ const findProjectCollaborators = {
                 }
             }
         } catch (error) {
-            if (error instanceof ProjectAccessError) {
+            if (error instanceof ProjectAccessError || getRateLimitDetails(error)) {
                 throw error
             }
             throw new Error(
                 `Failed to access project "${projectId}": ${error instanceof Error ? error.message : 'Unknown error'}`,
-                { cause: error },
             )
         }
 

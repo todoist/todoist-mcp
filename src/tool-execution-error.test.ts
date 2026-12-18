@@ -211,12 +211,26 @@ describe('formatToolExecutionError', () => {
         })
 
         it('keeps the delay under an ErrorWithContext that copied the status', () => {
-            const error = new ErrorWithContext(wrappedLimit(1), 'Task ID: 1.')
+            const error = new ErrorWithContext(wrappedLimit(0), 'Task ID: 1.')
 
+            expect(error.httpStatusCode).toBe(429)
             expect(getRateLimitDetails(error)).toEqual({
                 code: 'RATE_LIMITED',
                 retryAfterSeconds: 1280,
             })
+        })
+
+        it("shows a wrapped failure with its cause's status, not its body's", () => {
+            const unavailable = new TodoistRequestError('Service unavailable', 503, {
+                http_code: 429,
+                retry_after: 60,
+            })
+            const output = formatToolExecutionError(
+                new Error('Failed to fetch task with id 1', { cause: unavailable }),
+            )
+
+            expect(output).toContain('HTTP 503')
+            expect(output).not.toContain('rate limit')
         })
 
         it("keeps a known tag's hint when a 429 is only in the message text", () => {

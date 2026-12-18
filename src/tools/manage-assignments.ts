@@ -1,7 +1,7 @@
 import type { Task } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { getRateLimitDetails } from '../tool-execution-error.js'
+import { ErrorWithContext, getRateLimitDetails } from '../tool-execution-error.js'
 import {
     type Assignment,
     assignmentValidator,
@@ -97,13 +97,16 @@ const manageAssignments = {
     },
     async execute(args, client) {
         const { operation, taskIds, responsibleUser, fromAssigneeUser, dryRun } = args
-        // Kept as the cause when every operation fails, so a rate limit still reads as one.
+        // When every operation fails, a rate limit among them leads the error, so the model is
+        // told to stop, and the per-task failures follow it.
         let rateLimited: unknown
         const noteRateLimit = (error: unknown) => {
             if (rateLimited === undefined && getRateLimitDetails(error)) rateLimited = error
         }
-        const rateLimitCause = () =>
-            rateLimited === undefined ? undefined : { cause: rateLimited }
+        const allFailed = (message: string) =>
+            rateLimited === undefined
+                ? new Error(message)
+                : new ErrorWithContext(rateLimited, message)
 
         // Validate required parameters based on operation
         if ((operation === 'assign' || operation === 'reassign') && !responsibleUser) {
@@ -149,7 +152,7 @@ const manageAssignments = {
 
         if (validTasks.length === 0) {
             const details = taskErrors.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-            throw new Error(`All ${taskErrors.length} task(s) failed: ${details}`, rateLimitCause())
+            throw allFailed(`All ${taskErrors.length} task(s) failed: ${details}`)
         }
 
         // Pre-resolve fromAssigneeUser once for reassign operations
@@ -227,10 +230,7 @@ const manageAssignments = {
             // Guard against empty allResults (e.g. reassign filtered out all tasks via fromAssigneeUser)
             if (allResults.length > 0 && allResults.every((r) => !r.success)) {
                 const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-                throw new Error(
-                    `All ${allResults.length} unassign operation(s) failed: ${details}`,
-                    rateLimitCause(),
-                )
+                throw allFailed(`All ${allResults.length} unassign operation(s) failed: ${details}`)
             }
 
             return {
@@ -346,10 +346,7 @@ const manageAssignments = {
         // Guard against empty allResults (e.g. reassign filtered out all tasks via fromAssigneeUser)
         if (allResults.length > 0 && allResults.every((r) => !r.success)) {
             const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-            throw new Error(
-                `All ${allResults.length} ${operation} operation(s) failed: ${details}`,
-                rateLimitCause(),
-            )
+            throw allFailed(`All ${allResults.length} ${operation} operation(s) failed: ${details}`)
         }
 
         return {

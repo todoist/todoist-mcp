@@ -563,12 +563,39 @@ describe('Assignment Integration Tests', () => {
                     )
                     .catch((thrown: unknown) => thrown)
 
-                expect((error as Error).message).toMatch(
-                    new RegExp(`^All 2 ${operation} operation\\(s\\) failed: `),
+                expect(formatToolExecutionError(error)).toContain(
+                    `All 2 ${operation} operation(s) failed: "task-1": Too many requests`,
                 )
                 expect(formatToolExecutionError(error)).toContain(stopHint)
             },
         )
+
+        it('should keep every task failure beside the stop hint', async () => {
+            mockTodoistApi.updateTask.mockImplementation(async (id) => {
+                throw id === 'task-1'
+                    ? new TodoistRequestError('Forbidden', 403, { error: 'Forbidden' })
+                    : tooManyRequests()
+            })
+
+            const output = formatToolExecutionError(
+                await manageAssignments
+                    .execute(
+                        {
+                            operation: 'assign',
+                            taskIds: ['task-1', 'task-2'],
+                            responsibleUser: 'john@example.com',
+                            dryRun: false,
+                        },
+                        mockTodoistApi,
+                    )
+                    .catch((thrown: unknown) => thrown),
+            )
+
+            expect(output).toContain(stopHint)
+            expect(output).toMatch(
+                /All 2 assign operation\(s\) failed: "task-1": Forbidden; "task-2": Too many requests$/,
+            )
+        })
 
         it('should say to stop when a rate limit fails every task lookup', async () => {
             mockTodoistApi.getTask.mockRejectedValue(tooManyRequests())
@@ -580,7 +607,9 @@ describe('Assignment Integration Tests', () => {
                 )
                 .catch((thrown: unknown) => thrown)
 
-            expect((error as Error).message).toMatch(/^All 2 task\(s\) failed: /)
+            expect(formatToolExecutionError(error)).toContain(
+                'All 2 task(s) failed: "task-1": Too many requests',
+            )
             expect(formatToolExecutionError(error)).toContain(stopHint)
         })
 

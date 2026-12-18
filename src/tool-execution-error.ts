@@ -503,6 +503,8 @@ function resolveApiErrorFields(error: unknown, ownOnly = false) {
         toNumber(errorRecord?.statusCode),
         toNumber(errorRecord?.status),
         toNumber(responseRecord?.status),
+        // A cause's own status outranks the status written in a response body.
+        toNumber(errorCauseRecord?.httpStatusCode),
         toNumber(responseData?.httpStatusCode),
         toNumber(responseData?.statusCode),
         toNumber(responseData?.status),
