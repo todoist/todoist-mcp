@@ -14,6 +14,7 @@ import {
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
 import { formatToolExecutionError, ObjectNotFoundError } from '../tool-execution-error.js'
+import { extractHttpStatusCode } from '../utils/retry.js'
 import {
     createApiError,
     createMockProject,
@@ -898,7 +899,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
             ['project', 'getProject'],
             ['section', 'getSection'],
         ] as const)(
-            'should name the %s asked for when another type fails with something other than a miss',
+            "should keep the status of another type's failure after a %s miss, so it can be retried",
             async (type, typedLookup) => {
                 const failure = createApiError({ status: 503, error: 'Service Unavailable' })
                 for (const lookup of [
@@ -918,10 +919,8 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     .execute({ type, id: ID }, mockTodoistApi)
                     .catch((thrown: unknown) => thrown)
 
-                expect((error as Error).message).toMatch(
-                    new RegExp(`^Failed to fetch ${type} with id ${ID}: `),
-                )
-                expect((error as Error).cause).toBe(failure)
+                expect(error).toBe(failure)
+                expect(extractHttpStatusCode(error)).toBe(503)
             },
         )
 
