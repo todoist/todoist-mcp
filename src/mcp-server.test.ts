@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { Client, InMemoryTransport } from '@modelcontextprotocol/client'
 import { createMcpHandler, type McpHttpHandler } from '@modelcontextprotocol/server'
-import { type ColorKey, TodoistApi } from '@todoist/sdk'
+import { type ColorKey, TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { type Features, getMcpServer } from './mcp-server.js'
 import { ApiLimits } from './utils/constants.js'
@@ -491,6 +491,45 @@ describe('tool results over MCP', () => {
             { type: 'text', text: JSON.stringify(result.structuredContent) },
             { type: 'text', text: 'Section s1 is archived. Section s2 is active.' },
         ])
+    })
+
+    // A host counts these apart from failures: the call was refused for its pace, not broken.
+    it.each([
+        ['fetch-object', 'getTask', { type: 'task', id: '6X7rM8997g3RQmvh' }],
+        ['find-comments', 'getComments', { taskId: '6X7rM8997g3RQmvh' }],
+    ] as const)(
+        'should mark a rate-limited %s call as rate_limited',
+        async (name, method, args) => {
+            vi.spyOn(TodoistApi.prototype, method).mockRejectedValue(
+                new TodoistRequestError('Too many requests', 429, {
+                    error_tag: 'LIMITS_REACHED',
+                    error_extra: { retry_after: 30 },
+                }),
+            )
+            vi.spyOn(console, 'error').mockImplementation(() => {})
+
+            const result = await withClient((client) => client.callTool({ name, arguments: args }))
+
+            expect(result.isError).toBe(true)
+            expect(result._meta).toEqual({ 'com.todoist/error-kind': 'rate_limited' })
+        },
+    )
+
+    it('should send no error kind for an error that is not a rate limit', async () => {
+        vi.spyOn(TodoistApi.prototype, 'getTask').mockRejectedValue(
+            new TodoistRequestError('Task not found', 404, { error_tag: 'NOT_FOUND' }),
+        )
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        const result = await withClient((client) =>
+            client.callTool({
+                name: 'fetch-object',
+                arguments: { type: 'task', id: '6X7rM8997g3RQmvh' },
+            }),
+        )
+
+        expect(result.isError).toBe(true)
+        expect(result._meta).toBeUndefined()
     })
 
     it('should cut a limit above the maximum to the maximum instead of rejecting the call', async () => {
