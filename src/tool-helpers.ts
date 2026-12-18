@@ -282,6 +282,7 @@ async function explainMissingProject(
     if (unjoined) {
         return new ProjectAccessError(
             `Project ${id} ("${unjoined.name}") is a workspace project the user hasn't joined, so it can't be read yet. Ask the user whether to join it. If they agree, join it with ${ToolNames.PROJECT_MANAGEMENT} (action: "join"), then retry.`,
+            true,
         )
     }
 

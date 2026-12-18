@@ -51,7 +51,7 @@ const ArgsSchema = {
         .enum(ObjectTypes)
         .optional()
         .describe(
-            'The type of object to fetch. Leave it out when you do not know it, and the server finds what the ID names. Templates need it.',
+            'The type of object to fetch. Optional for a 16-character ID, a prefixed ID or a link: the server finds what it names.',
         ),
     id: z
         .string()
@@ -222,24 +222,25 @@ const fetchObject = {
                 }
             }
         } catch (error) {
-            if (error instanceof ProjectAccessError || !type) {
-                throw error
-            }
-            const failed = new Error(
-                `Failed to fetch ${type} with id ${id}: ${error instanceof Error ? error.message : String(error)}`,
-                { cause: error },
-            )
+            if (!type) throw error
             // A bare ID with a type the model chose may name another kind of object.
             const guessed =
                 args.type !== undefined &&
                 BARE_ID.test(args.id.trim()) &&
-                extractHttpStatusCode(error) === 404
-            throw guessed
-                ? new ErrorWithContext(
-                      failed,
-                      `If the type was a guess, call ${ToolNames.FETCH_OBJECT} again without type.`,
-                  )
-                : failed
+                (error instanceof ProjectAccessError
+                    ? !error.unjoined
+                    : extractHttpStatusCode(error) === 404)
+            if (guessed) {
+                throw new ErrorWithContext(
+                    error,
+                    `If the type was a guess, call ${ToolNames.FETCH_OBJECT} again without type.`,
+                )
+            }
+            if (error instanceof ProjectAccessError) throw error
+            throw new Error(
+                `Failed to fetch ${type} with id ${id}: ${error instanceof Error ? error.message : String(error)}`,
+                { cause: error },
+            )
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
@@ -302,7 +303,7 @@ type Found =
  * The object a bare ID names. The backend draws every task, project, section
  * and comment ID from the same space of creation second plus a random number,
  * so at most one type has it. Types are tried one at a time, the most fetched
- * first, so a task costs one request. Anything but a miss stops the search.
+ * first, so a task costs one request. Anything but a 404 stops the search.
  */
 async function findById(client: TodoistApi, id: string): Promise<Found> {
     const lookups: (() => Promise<Found>)[] = [
@@ -314,8 +315,7 @@ async function findById(client: TodoistApi, id: string): Promise<Found> {
     ]
     for (const lookup of lookups) {
         try {
-            const found = await lookup()
-            if (found.object) return found
+            return await lookup()
         } catch (error) {
             if (extractHttpStatusCode(error) !== 404) throw error
         }
