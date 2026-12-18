@@ -1,4 +1,4 @@
-import type { TodoistApi } from '@todoist/sdk'
+import { type TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { formatToolExecutionError } from '../tool-execution-error.js'
 import { createMockProject, mockUnjoinedWorkspaceProject } from '../utils/test-helpers.js'
@@ -132,6 +132,22 @@ describe(`${FIND_PROJECT_COLLABORATORS} tool`, () => {
             )
 
             expect(result.structuredContent.collaborators).toEqual([zoe])
+        })
+
+        it('says to stop when a rate limit stops the project lookup', async () => {
+            mockTodoistApi.getProject.mockRejectedValue(
+                new TodoistRequestError('Too many requests', 429, {
+                    error_extra: { retry_after: 1280 },
+                }),
+            )
+
+            const error = await findProjectCollaborators
+                .execute({ projectId: 'project-shared' }, mockTodoistApi)
+                .catch((thrown: unknown) => thrown)
+
+            expect(formatToolExecutionError(error)).toContain(
+                'Try next: Todoist is rate limiting this user for about 22 minutes',
+            )
         })
 
         it('returns empty result with helpful message for non-shared projects', async () => {

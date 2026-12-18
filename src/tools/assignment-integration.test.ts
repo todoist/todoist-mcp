@@ -1,7 +1,8 @@
-import type { Task, TodoistApi } from '@todoist/sdk'
+import { type Task, type TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
 import { AmbiguousUserError } from '../tool-execution-error.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
 import { AssignmentErrorType, assignmentValidator } from '../utils/assignment-validator.js'
 import {
     answerTaskCreates,
@@ -537,6 +538,149 @@ describe('Assignment Integration Tests', () => {
                 failed: 1,
                 dryRun: false,
             })
+        })
+        const tooManyRequests = () =>
+            new TodoistRequestError('Too many requests', 429, {
+                error_extra: { retry_after: 1280 },
+            })
+        const stopHint = 'Try next: Todoist is rate limiting this user for about 22 minutes'
+
+        it.each(['assign', 'unassign'] as const)(
+            'should say to stop when a rate limit fails every %s update',
+            async (operation) => {
+                mockTodoistApi.updateTask.mockRejectedValue(tooManyRequests())
+
+                const error = await manageAssignments
+                    .execute(
+                        {
+                            operation,
+                            taskIds: ['task-1', 'task-2'],
+                            responsibleUser:
+                                operation === 'assign' ? 'john@example.com' : undefined,
+                            dryRun: false,
+                        },
+                        mockTodoistApi,
+                    )
+                    .catch((thrown: unknown) => thrown)
+
+                expect(formatToolExecutionError(error)).toContain(
+                    `All 2 ${operation} operation(s) failed: "task-1": Too many requests`,
+                )
+                expect(formatToolExecutionError(error)).toContain(stopHint)
+            },
+        )
+
+        it('should keep every task failure beside the stop hint', async () => {
+            mockTodoistApi.updateTask.mockImplementation(async (id) => {
+                throw id === 'task-1'
+                    ? new TodoistRequestError('Forbidden', 403, { error: 'Forbidden' })
+                    : tooManyRequests()
+            })
+
+            const output = formatToolExecutionError(
+                await manageAssignments
+                    .execute(
+                        {
+                            operation: 'assign',
+                            taskIds: ['task-1', 'task-2'],
+                            responsibleUser: 'john@example.com',
+                            dryRun: false,
+                        },
+                        mockTodoistApi,
+                    )
+                    .catch((thrown: unknown) => thrown),
+            )
+
+            expect(output).toContain(stopHint)
+            expect(output).toMatch(
+                /All 2 assign operation\(s\) failed: "task-1": Forbidden; "task-2": Too many requests$/,
+            )
+        })
+
+        it('should say to stop when a rate limit fails every task lookup', async () => {
+            mockTodoistApi.getTask.mockRejectedValue(tooManyRequests())
+
+            const error = await manageAssignments
+                .execute(
+                    { operation: 'unassign', taskIds: ['task-1', 'task-2'], dryRun: true },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect(formatToolExecutionError(error)).toContain(
+                'All 2 task(s) failed: "task-1": Too many requests',
+            )
+            expect(formatToolExecutionError(error)).toContain(stopHint)
+        })
+
+        it.each([
+            [[1280, undefined], 'this user for about 22 minutes'],
+            [[undefined, 1280], 'this user for about 22 minutes'],
+            [[60, 1280], 'this user for about 22 minutes'],
+            [[1280, 60], 'this user for about 22 minutes'],
+            [[86_401, 1280], 'this user for about 22 minutes'],
+            [[1280, 86_401], 'this user for about 22 minutes'],
+            [[86_400, 86_401], 'this user for about 1440 minutes'],
+            [[undefined, 0], 'this user for 1 second'],
+            [[undefined, undefined], 'Stop calling Todoist tools for a few minutes'],
+        ] as const)('should give the longest usable delay of %j', async (delays, shown) => {
+            mockTodoistApi.getTask.mockImplementation(async (id) => {
+                const retryAfter = delays[id === 'task-1' ? 0 : 1]
+                throw new TodoistRequestError(
+                    'Too many requests',
+                    429,
+                    retryAfter === undefined ? {} : { error_extra: { retry_after: retryAfter } },
+                )
+            })
+
+            const error = await manageAssignments
+                .execute(
+                    { operation: 'unassign', taskIds: ['task-1', 'task-2'], dryRun: true },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect(formatToolExecutionError(error)).toContain(shown)
+        })
+
+        it('should redact secrets in the task failures beside a rate limit', async () => {
+            mockTodoistApi.getTask.mockImplementation(async (id) => {
+                if (id === 'task-1') throw tooManyRequests()
+                return { ...mockTask, id, responsibleUid: 'user-123' }
+            })
+            mockTodoistApi.updateTask.mockRejectedValue(
+                new Error('Request failed with Authorization: Bearer abc123secret'),
+            )
+
+            const output = formatToolExecutionError(
+                await manageAssignments
+                    .execute(
+                        { operation: 'unassign', taskIds: ['task-1', 'task-2'], dryRun: false },
+                        mockTodoistApi,
+                    )
+                    .catch((thrown: unknown) => thrown),
+            )
+
+            expect(output).toContain(stopHint)
+            expect(output).toContain('"task-2": Request failed with')
+            expect(output).not.toContain('abc123secret')
+        })
+
+        it('should not give a failure that is not a rate limit a cause', async () => {
+            mockTodoistApi.getTask.mockRejectedValue(new Error('gone'))
+
+            const error = await manageAssignments
+                .execute(
+                    { operation: 'unassign', taskIds: ['task-1'], dryRun: true },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect(error).toBeInstanceOf(Error)
+            expect(Object.hasOwn(error as Error, 'cause')).toBe(false)
+            const output = formatToolExecutionError(error)
+            expect(output).toContain('"task-1": Task task-1 not found or not accessible')
+            expect(output).not.toContain('rate limit')
         })
     })
 
