@@ -142,35 +142,84 @@ describe('formatToolExecutionError', () => {
                 error_extra: extra,
             },
         })
+        const STOP =
+            "don't retry, and don't switch to other Todoist tools, since most of them share this limit. Tell the user what is unfinished and when to try again."
 
         it.each([
-            [1280, 'for about 22 minutes, until 15:46 UTC'],
-            [66, 'for 66 seconds, until 15:26 UTC'],
-            [90, 'for about 2 minutes, until 15:26 UTC'],
-        ])('says to stop calling tools until a %i-second limit lifts', (retryAfter, when) => {
-            const output = formatToolExecutionError(limited({ retry_after: retryAfter }))
-
-            expect(output).toContain(
-                `Try next: Todoist is rate limiting this user ${when}. Stop calling Todoist tools until then: most of them will fail. Tell the user what is unfinished and when to try again.`,
-            )
-            expect(output).not.toContain('retry.')
-        })
-
-        it('says to stop for a few minutes when the API gives no delay', () => {
-            expect(formatToolExecutionError(limited({}))).toContain(
-                'Try next: Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes',
+            [1280, 'about 22 minutes, until 15:47 UTC'],
+            [90, 'about 2 minutes, until 15:27 UTC'],
+            [89.2, 'about 2 minutes, until 15:27 UTC'],
+            [60, '60 seconds, until 15:26 UTC'],
+            [59, '59 seconds, until 15:26 UTC'],
+            [1, '1 second, until 15:26 UTC'],
+            [0, '1 second, until 15:26 UTC'],
+        ])('says to stop calling tools until a %s-second limit lifts', (retryAfter, when) => {
+            expect(formatToolExecutionError(limited({ retry_after: retryAfter }))).toContain(
+                `Try next: Todoist is rate limiting this user for ${when}. Stop calling Todoist tools until then: ${STOP}`,
             )
         })
 
-        it('reads the delay through an error that wraps the API failure', () => {
-            const wrapped = new Error('Failed to fetch task with id 1', {
-                cause: new TodoistRequestError('Request failed with status code 429', 429, {
-                    error_tag: 'LIMITS_REACHED',
-                    error_extra: { retry_after: 1280 },
-                }),
+        it("names the next day's time across midnight", () => {
+            vi.setSystemTime(new Date('2026-12-18T23:50:30Z'))
+
+            expect(formatToolExecutionError(limited({ retry_after: 1200 }))).toContain(
+                'until 00:11 UTC',
+            )
+        })
+
+        it.each([
+            ['no delay', {}],
+            ['a delay no real limit has', { retry_after: 1e13 }],
+        ])('says to stop for a few minutes given %s', (_, extra) => {
+            expect(formatToolExecutionError(limited(extra))).toContain(
+                `Try next: Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes: ${STOP}`,
+            )
+        })
+
+        it.each([
+            ['one wrapper', 1],
+            ['two wrappers', 2],
+        ])('reads the limit through %s, even without the status in a message', (_, depth) => {
+            let error: unknown = new TodoistRequestError('Too many requests', 429, {
+                error_extra: { retry_after: 1280 },
             })
+            for (let level = 0; level < depth; level++) {
+                error = new Error('Failed to fetch task with id 1', { cause: error })
+            }
 
-            expect(formatToolExecutionError(wrapped)).toContain('until 15:46 UTC')
+            const output = formatToolExecutionError(error)
+
+            expect(output).toContain('until 15:47 UTC')
+            expect(getRateLimitDetails(error)).toEqual({
+                code: 'RATE_LIMITED',
+                retryAfterSeconds: 1280,
+            })
+        })
+
+        it('does not read a rate limit from message text alone', () => {
+            const output = formatToolExecutionError(new Error('Filter "HTTP 429" was not found'))
+
+            expect(output).not.toContain('Stop calling Todoist tools')
+        })
+
+        it('does not take a status of its own from the limit it wraps', () => {
+            const error = Object.assign(
+                new Error('Unavailable', {
+                    cause: new TodoistRequestError('Too many requests', 429, {}),
+                }),
+                { httpStatusCode: 503 },
+            )
+
+            expect(getRateLimitDetails(error)).toBeUndefined()
+        })
+
+        it('stops at a cause that loops back', () => {
+            const outer = new Error('outer')
+            const inner = new Error('inner', { cause: outer })
+            Object.assign(outer, { cause: inner })
+
+            expect(getRateLimitDetails(outer)).toBeUndefined()
+            expect(() => formatToolExecutionError(outer)).not.toThrow()
         })
     })
 

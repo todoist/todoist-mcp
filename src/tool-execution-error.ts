@@ -15,28 +15,37 @@ type ApiErrorInfo = {
 export function getRateLimitDetails(
     error: unknown,
 ): { code: 'RATE_LIMITED'; retryAfterSeconds?: number } | undefined {
-    if (error instanceof UnconfirmedCreateError) {
-        return getRateLimitDetails(error.cause)
+    // An error that wraps the API's failure, such as "Failed to fetch task", has no
+    // status of its own, so its causes are followed, a few deep and never in a loop.
+    const seen = new Set<unknown>()
+    let current = error
+    while (current !== undefined && !seen.has(current) && seen.size < MAX_CAUSE_DEPTH) {
+        seen.add(current)
+        const { statusCode, responseData: data } = resolveApiErrorFields(current)
+        const wrapper =
+            current instanceof UnconfirmedCreateError ||
+            (statusCode === undefined && current instanceof Error)
+        if (wrapper) {
+            current = (current as Error).cause
+            continue
+        }
+        if (statusCode !== 429) return undefined
+        const extra = firstRecord(data?.errorExtra, data?.error_extra)
+        const delays = [extra?.retryAfter, extra?.retry_after, data?.retryAfter, data?.retry_after]
+            .map(toNumber)
+            .filter(
+                (value): value is number =>
+                    value !== undefined && Number.isFinite(value) && value >= 0,
+            )
+        return {
+            code: 'RATE_LIMITED',
+            ...(delays.length ? { retryAfterSeconds: Math.max(...delays) } : {}),
+        }
     }
-    const { statusCode, responseData: data } = resolveApiErrorFields(error)
-    // An error that wraps the API's failure, such as "Failed to fetch task", has
-    // no status of its own.
-    if (statusCode === undefined && error instanceof Error && error.cause !== undefined) {
-        return getRateLimitDetails(error.cause)
-    }
-    if (statusCode !== 429) return undefined
-    const extra = firstRecord(data?.errorExtra, data?.error_extra)
-    const delays = [extra?.retryAfter, extra?.retry_after, data?.retryAfter, data?.retry_after]
-        .map(toNumber)
-        .filter(
-            (value): value is number => value !== undefined && Number.isFinite(value) && value >= 0,
-        )
-
-    return {
-        code: 'RATE_LIMITED',
-        ...(delays.length ? { retryAfterSeconds: Math.max(...delays) } : {}),
-    }
+    return undefined
 }
+
+const MAX_CAUSE_DEPTH = 5
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null
@@ -392,7 +401,11 @@ function getKnownErrorHint(error: ApiErrorInfo): string | undefined {
     return tag ? TODOIST_ERROR_TAG_HINTS[tag] : undefined
 }
 
-function getNextStepHint(error: ApiErrorInfo, retryAfterSeconds?: number): string {
+function getNextStepHint(error: ApiErrorInfo, rateLimit?: RateLimitDetails): string {
+    if (rateLimit) {
+        return rateLimitHint(rateLimit.retryAfterSeconds)
+    }
+
     const knownErrorHint = getKnownErrorHint(error)
     if (knownErrorHint) {
         return knownErrorHint
@@ -416,10 +429,6 @@ function getNextStepHint(error: ApiErrorInfo, retryAfterSeconds?: number): strin
         return 'Confirm the referenced IDs exist and are accessible, then retry.'
     }
 
-    if (statusCode === 429) {
-        return rateLimitHint(retryAfterSeconds)
-    }
-
     if (statusCode !== undefined && statusCode >= 500) {
         return 'Todoist API may be temporarily unavailable. Retry shortly.'
     }
@@ -435,22 +444,34 @@ function getNextStepHint(error: ApiErrorInfo, retryAfterSeconds?: number): strin
     return 'Check the request parameters and retry.'
 }
 
+type RateLimitDetails = NonNullable<ReturnType<typeof getRateLimitDetails>>
+
+const STOP_CALLING =
+    "don't retry, and don't switch to other Todoist tools, since most of them share this limit. Tell the user what is unfinished and when to try again."
+/** Longer than any real limit: a delay past it is a malformed response. */
+const MAX_RATE_LIMIT_SECONDS = 86_400
+
 /**
  * Every Todoist REST endpoint draws on one quota per user, so once it runs out
- * the other Todoist tools fail too until it refills. A model can't wait between
- * calls, and its retries only add failures, so it is told to stop and when.
+ * most other Todoist tools fail too until it refills. A model can't wait between
+ * calls, and its retries only add failures, so it is told to stop and until when.
+ * The time is rounded up to the minute, so it is never before the limit lifts.
  */
 function rateLimitHint(retryAfterSeconds: number | undefined): string {
-    const tellUser = 'Tell the user what is unfinished and when to try again.'
-    if (!retryAfterSeconds) {
-        return `Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes: most of them will fail. ${tellUser}`
+    const seconds =
+        retryAfterSeconds === undefined ? undefined : Math.max(1, Math.ceil(retryAfterSeconds))
+    if (seconds === undefined || seconds > MAX_RATE_LIMIT_SECONDS) {
+        return `Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes: ${STOP_CALLING}`
     }
+    const lifts = new Date(Math.ceil((Date.now() + seconds * 1000) / 60_000) * 60_000)
+    const clock = [lifts.getUTCHours(), lifts.getUTCMinutes()]
+        .map((part) => String(part).padStart(2, '0'))
+        .join(':')
     const wait =
-        retryAfterSeconds < 90
-            ? `${retryAfterSeconds} seconds`
-            : `about ${Math.ceil(retryAfterSeconds / 60)} minutes`
-    const until = new Date(Date.now() + retryAfterSeconds * 1000).toISOString().slice(11, 16)
-    return `Todoist is rate limiting this user for ${wait}, until ${until} UTC. Stop calling Todoist tools until then: most of them will fail. ${tellUser}`
+        seconds < 90
+            ? `${seconds} second${seconds === 1 ? '' : 's'}`
+            : `about ${Math.ceil(seconds / 60)} minutes`
+    return `Todoist is rate limiting this user for ${wait}, until ${clock} UTC. Stop calling Todoist tools until then: ${STOP_CALLING}`
 }
 
 function resolveApiErrorFields(error: unknown) {
@@ -584,7 +605,7 @@ function buildErrorContext(error: ApiErrorInfo): string[] {
     return context
 }
 
-function formatApiErrorMessage(error: ApiErrorInfo, retryAfterSeconds?: number): string {
+function formatApiErrorMessage(error: ApiErrorInfo, rateLimit?: RateLimitDetails): string {
     const context = buildErrorContext(error)
 
     const lines = [
@@ -605,7 +626,7 @@ function formatApiErrorMessage(error: ApiErrorInfo, retryAfterSeconds?: number):
         lines.push(`Field hints: ${error.fieldHints.join('; ')}`)
     }
 
-    lines.push(`Try next: ${getNextStepHint(error, retryAfterSeconds)}`)
+    lines.push(`Try next: ${getNextStepHint(error, rateLimit)}`)
 
     return lines.join('\n')
 }
@@ -933,8 +954,16 @@ export function formatToolExecutionError(error: unknown): string {
     }
 
     const parsedApiError = extractApiErrorInfo(error)
+    // A rate limit is read from the API's structured failure, never from message text.
+    const rateLimit = getRateLimitDetails(error)
     if (parsedApiError) {
-        return formatApiErrorMessage(parsedApiError, getRateLimitDetails(error)?.retryAfterSeconds)
+        return formatApiErrorMessage(
+            rateLimit ? { ...parsedApiError, statusCode: 429 } : parsedApiError,
+            rateLimit,
+        )
+    }
+    if (rateLimit) {
+        return `${formatGenericError(error)}\nTry next: ${rateLimitHint(rateLimit.retryAfterSeconds)}`
     }
 
     return formatGenericError(error)
