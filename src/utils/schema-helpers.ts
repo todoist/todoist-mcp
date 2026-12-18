@@ -32,7 +32,7 @@ export function pageLimit(max: number) {
 // A day's first or last minute, extended or compact, with its seconds, their
 // fraction and an offset optional: how a date is padded into a timestamp.
 const DAY_BOUNDARY =
-    /^(?:(\d{4})-(\d{2})-(\d{2})[T ](?:00:00(?::00(?:[.,]0{1,9})?)?|23:59(?::59(?:[.,]9{1,9})?)?)|(\d{4})(\d{2})(\d{2})T(?:0000(?:00(?:[.,]0{1,9})?)?|2359(?:59(?:[.,]9{1,9})?)?))(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i
+    /^(?:(\d{4})-(\d{2})-(\d{2})[T ](?:00:00(?::00(?:[.,]0{1,9})?)?|23:59(?::59(?:[.,](?:9{1,9}|0{1,9}))?)?)|(\d{4})(\d{2})(\d{2})T(?:0000(?:00(?:[.,]0{1,9})?)?|2359(?:59(?:[.,](?:9{1,9}|0{1,9}))?)?))(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i
 const ISO_DATE = z.iso.date()
 
 /**

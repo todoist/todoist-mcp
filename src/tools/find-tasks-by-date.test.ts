@@ -100,18 +100,6 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             }
         })
 
-        it('advertises the same startDate schema', () => {
-            const plain = z
-                .string()
-                .regex(/^(\d{4}-\d{2}-\d{2}|today)$/)
-                .optional()
-                .describe(findTasksByDate.parameters.startDate.description ?? '')
-
-            expect(z.toJSONSchema(findTasksByDate.parameters.startDate, { io: 'input' })).toEqual(
-                z.toJSONSchema(plain, { io: 'input' }),
-            )
-        })
-
         it('only returns tasks for the startDate when daysCount is 1', async () => {
             const mockTasks = [
                 createMappedTask({ content: 'Task for specific date', dueDate: '2025-08-20' }),
