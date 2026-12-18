@@ -495,7 +495,7 @@ describe('tool results over MCP', () => {
 
     // A host counts these apart from failures: the call was refused for its pace, not broken.
     it.each([
-        ['fetch-object', 'getTask', { type: 'task', id: '6X7rM8997g3RQmvh' }],
+        ['fetch-object', 'getTask', { id: 'task:6X7rM8997g3RQmvh' }],
         ['find-comments', 'getComments', { taskId: '6X7rM8997g3RQmvh' }],
     ] as const)(
         'should mark a rate-limited %s call as rate_limited',
@@ -512,6 +512,12 @@ describe('tool results over MCP', () => {
 
             expect(result.isError).toBe(true)
             expect(result._meta).toEqual({ 'com.todoist/error-kind': 'rate_limited' })
+            // The client still gets the rate limit's advice, unchanged by the marker.
+            expect(result.structuredContent).toBeUndefined()
+            expect(result.content).toEqual([
+                { type: 'text', text: expect.stringContaining('HTTP 429') },
+            ])
+            expect(JSON.stringify(result.content)).toContain('30 seconds')
         },
     )
 
@@ -524,7 +530,7 @@ describe('tool results over MCP', () => {
         const result = await withClient((client) =>
             client.callTool({
                 name: 'fetch-object',
-                arguments: { type: 'task', id: '6X7rM8997g3RQmvh' },
+                arguments: { id: 'task:6X7rM8997g3RQmvh' },
             }),
         )
 
