@@ -29,25 +29,33 @@ export function pageLimit(max: number) {
         .max(max)
 }
 
-// A whole ISO 8601 timestamp, extended or compact, with seconds, fractions and an offset optional.
-const ISO_TIMESTAMP =
-    /^(\d{4})-?(\d{2})-?(\d{2})[T ]\d{2}:?\d{2}(?::?\d{2}(?:[.,]\d{1,9})?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?$/i
+// A day's first or last minute, extended or compact, with its seconds, their
+// fraction and an offset optional: how a date is padded into a timestamp.
+const DAY_BOUNDARY =
+    /^(?:(\d{4})-(\d{2})-(\d{2})[T ](?:00:00(?::00(?:[.,]0{1,9})?)?|23:59(?::59(?:[.,]9{1,9})?)?)|(\d{4})(\d{2})(\d{2})T(?:0000(?:00(?:[.,]0{1,9})?)?|2359(?:59(?:[.,]9{1,9})?)?))(?:Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i
+const ISO_DATE = z.iso.date()
 
 /**
- * The date a whole ISO timestamp was written for, such as `2026-12-01` for
- * `2026-12-01T23:30:00-05:00`; anything else unchanged. Models often send a
- * timestamp where a date belongs, and they mean the day as written, not that
- * day in UTC or in the user's time zone.
+ * The date of a timestamp at the very start or end of a day, such as
+ * `2026-12-01` for `2026-12-01T00:00:00Z` or `2026-12-01T23:59:59-05:00`;
+ * anything else unchanged. Models pad a date this way where a plain date
+ * belongs, and mean the day as written. A time within the day is left alone,
+ * and so still rejected: it may be a local day converted to UTC, such as
+ * `2026-12-18T15:00:00Z` for midnight in Tokyo, whose date is the wrong day.
  */
-export function dateOfTimestamp(value: string): string {
-    const match = ISO_TIMESTAMP.exec(value)
-    return match ? `${match[1]}-${match[2]}-${match[3]}` : value
+export function dateOfDayBoundary(value: string): string {
+    const match = DAY_BOUNDARY.exec(value)
+    if (!match) return value
+    const date = match[1]
+        ? `${match[1]}-${match[2]}-${match[3]}`
+        : `${match[4]}-${match[5]}-${match[6]}`
+    return ISO_DATE.safeParse(date).success ? date : value
 }
 
 /**
- * A YYYY-MM-DD date that also takes a whole ISO timestamp, cut to its date
- * instead of rejected. The advertised schema is still a plain date's.
+ * A YYYY-MM-DD date that also takes a timestamp at a day's start or end, as
+ * the date it names. The advertised schema is still a plain date's.
  */
 export function isoDate() {
-    return z.string().overwrite(dateOfTimestamp).check(z.iso.date())
+    return z.string().overwrite(dateOfDayBoundary).check(z.iso.date())
 }

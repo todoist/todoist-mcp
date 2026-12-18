@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { dateOfTimestamp, isoDate, pageLimit } from './schema-helpers.js'
+import { dateOfDayBoundary, isoDate, pageLimit } from './schema-helpers.js'
 
 describe('pageLimit', () => {
     const limit = pageLimit(100)
@@ -28,17 +28,33 @@ describe('isoDate', () => {
     it.each([
         ['2026-12-01', '2026-12-01'],
         ['2026-12-01T00:00:00Z', '2026-12-01'],
-        ['2026-12-01T23:30:00-05:00', '2026-12-01'],
-        ['2026-12-01 09:30', '2026-12-01'],
-        ['2026-12-01t09:30:00.123z', '2026-12-01'],
+        ['2026-12-01T23:59:59-05:00', '2026-12-01'],
+        ['2026-12-01 00:00', '2026-12-01'],
+        ['2026-12-01t00:00:00.000z', '2026-12-01'],
+        ['2026-12-01T23:59:59,999999+0100', '2026-12-01'],
+        ['2026-12-01T00:00+09', '2026-12-01'],
         ['20261201T000000Z', '2026-12-01'],
+        ['20261201T235959', '2026-12-01'],
     ])('should take %s as %s', (value, expected) => {
         expect(date.parse(value)).toBe(expected)
     })
 
     it.each([
+        // A time within the day may be a local day converted to UTC.
+        '2026-12-01T09:30:00Z',
+        '2026-12-18T15:00:00Z',
+        '2026-12-01T00:00:01Z',
+        '2026-12-01T24:00:00Z',
+        '2026-12-01T25:00',
+        '2026-12-01T00:00:00+25:00',
+        '2026-1201T00:00:00Z',
+        '2026-1201T000000Z',
+        '2026-12-01T000000Z',
+        '2026-12-01T0000:00',
+        '20261201 000000',
         '2026-13-01T00:00:00Z',
-        '2026-02-30T10:00',
+        '2025-02-29T00:00:00Z',
+        '20250229T000000Z',
         '2026-12-01Tnoon',
         '2026-12-01T00:00:00Z/2026-12-02T00:00:00Z',
         'yesterday',
@@ -54,8 +70,11 @@ describe('isoDate', () => {
     })
 })
 
-describe('dateOfTimestamp', () => {
-    it.each(['today', '2026-12-01', '2026-12-01T25', ''])('should leave %j unchanged', (value) => {
-        expect(dateOfTimestamp(value)).toBe(value)
-    })
+describe('dateOfDayBoundary', () => {
+    it.each(['today', '2026-12-01', '2026-12-01T12:00:00Z', '2026-02-30T00:00:00Z', ''])(
+        'should leave %j unchanged',
+        (value) => {
+            expect(dateOfDayBoundary(value)).toBe(value)
+        },
+    )
 })
