@@ -54,7 +54,7 @@ const fetch = {
         const id = args.id.trim()
 
         // A composite ID, or a bare one as the other tools return it.
-        const composite = /^(task|project):(.+)$/.exec(id)
+        const composite = /^(task|project):([^:\s]+)$/.exec(id)
         const objectId = composite?.[2] ?? (BARE_ID.test(id) ? id : undefined)
         if (!objectId) {
             throw new Error(

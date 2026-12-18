@@ -297,6 +297,17 @@ describe(`${FETCH} tool`, () => {
             )
         })
 
+        it.each(['task::8485093748', 'project::', 'task:a b', 'task:6cfCcrrCFg2xP94Q:extra'])(
+            'should refuse %j without a lookup',
+            async (id) => {
+                await expect(fetch.execute({ id }, mockTodoistApi)).rejects.toThrow(
+                    'Invalid ID format',
+                )
+                expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
+                expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
+            },
+        )
+
         it('should throw error for invalid type', async () => {
             await expect(fetch.execute({ id: 'section:123' }, mockTodoistApi)).rejects.toThrow(
                 'Invalid ID format',
@@ -357,6 +368,7 @@ describe(`${FETCH} tool`, () => {
             const result = await fetch.execute({ id }, mockTodoistApi)
 
             expect(result.structuredContent.id).toBe(`task:${id.trim()}`)
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith(id.trim())
             expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
         })
 
@@ -370,6 +382,12 @@ describe(`${FETCH} tool`, () => {
             const result = await fetch.execute({ id }, mockTodoistApi)
 
             expect(result.structuredContent.id).toBe(`project:${ID}`)
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith(ID)
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith(ID)
+            expect(mockTodoistApi.getTask.mock.invocationCallOrder[0]).toBeLessThan(
+                mockTodoistApi.getProject.mock.invocationCallOrder[0] ?? 0,
+            )
+            expect(mockTodoistApi.getWorkspaces).not.toHaveBeenCalled()
         })
 
         it('should fetch the task a project ID names when no project has it', async () => {
@@ -379,6 +397,12 @@ describe(`${FETCH} tool`, () => {
             const result = await fetch.execute({ id: `project:${ID}` }, mockTodoistApi)
 
             expect(result.structuredContent.id).toBe(`task:${ID}`)
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith(ID)
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith(ID)
+            expect(mockTodoistApi.getProject.mock.invocationCallOrder[0]).toBeLessThan(
+                mockTodoistApi.getTask.mock.invocationCallOrder[0] ?? 0,
+            )
+            expect(mockTodoistApi.getWorkspaces).not.toHaveBeenCalled()
         })
 
         it('should say nothing has the ID when neither a task nor a project does', async () => {
