@@ -1,3 +1,9 @@
+## [24.2.11](https://github.com/todoist/todoist-mcp/compare/v24.2.10...v24.2.11) (2026-12-18)
+
+### Bug Fixes
+
+* Return the activity a plan keeps instead of failing on older dates ([#878](https://github.com/todoist/todoist-mcp/issues/878)) ([b42a726](https://github.com/todoist/todoist-mcp/commit/b42a72699a40e82ff18d097f734cd5c61abc876e)), closes [#853](https://github.com/todoist/todoist-mcp/issues/853)
+
 ## [24.2.10](https://github.com/todoist/todoist-mcp/compare/v24.2.9...v24.2.10) (2026-12-18)
 
 ### Bug Fixes
