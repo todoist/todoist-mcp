@@ -33,12 +33,14 @@ type ObjectType = (typeof ObjectTypes)[number]
 const TYPED_ID = /^([a-z]+):([\s\S]*)$/
 const URL_SCHEME = /^https?:/i
 const OBJECT_ID_PATTERN = new RegExp(String.raw`^\s*(?:[a-z]+:)?${TEMPLATE_ID_FORMS}\s*$`)
+const OBJECT_ID_ERROR =
+    'Pass the ID, a prefixed form ("task:<id>"), or an https URL on todoist.com or one of its subdomains.'
 
 const ArgsSchema = {
     type: z.enum(ObjectTypes).describe('The type of object to fetch.'),
     id: z
         .string()
-        .regex(OBJECT_ID_PATTERN)
+        .regex(OBJECT_ID_PATTERN, OBJECT_ID_ERROR)
         .describe(
             'The ID, a prefixed form ("task:<id>"), or a Todoist URL. Templates also take a gallery slug ("product-launch").',
         ),
@@ -221,6 +223,10 @@ function objectIdOf(type: ObjectType, reference: string): string {
     }
     if (id === '') throw new Error(`The ID is empty. Pass the ${type}'s ID.`)
     if (!URL_SCHEME.test(id)) return id
+    const unreadable = new Error(
+        `Could not read a ${type} ID from that URL. Pass the ${type}'s ID.`,
+    )
+    if (!/^https?:\/\//i.test(id)) throw unreadable
 
     const link = parseTodoistUrl(id)
     if (type === 'template') {
@@ -228,7 +234,7 @@ function objectIdOf(type: ObjectType, reference: string): string {
         return id
     }
     if (type === 'comment' && link?.commentId) return link.commentId
-    if (!link) throw new Error(`Could not read a ${type} ID from that URL. Pass the ${type}'s ID.`)
+    if (!link) throw unreadable
     ensureNames(type, link.type)
     return link.id
 }

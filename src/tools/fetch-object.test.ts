@@ -1,6 +1,7 @@
 import {
     type Comment,
     getProjectUrl,
+    getSectionUrl,
     getTaskCommentUrl,
     getTaskUrl,
     type Section,
@@ -297,7 +298,22 @@ describe(`${FETCH_OBJECT} tool`, () => {
             { type: 'task', id: 'task:', message: "The ID is empty. Pass the task's ID." },
             {
                 type: 'task',
+                id: `task:${getProjectUrl('project123', 'Work')}`,
+                message: 'not a task. Call fetch-object again with type "project".',
+            },
+            {
+                type: 'task',
                 id: 'https:task123',
+                message: "Could not read a task ID from that URL. Pass the task's ID.",
+            },
+            {
+                type: 'template',
+                id: 'https:task123',
+                message: "Could not read a template ID from that URL. Pass the template's ID.",
+            },
+            {
+                type: 'task',
+                id: 'https://app.todoist.com/app/today',
                 message: "Could not read a task ID from that URL. Pass the task's ID.",
             },
         ])('should explain why $id cannot be fetched as a $type', async ({ type, id, message }) => {
@@ -306,6 +322,29 @@ describe(`${FETCH_OBJECT} tool`, () => {
             ).rejects.toThrow(message)
             expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
             expect(mockTodoistApi.getTemplate).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getTemplateContent).not.toHaveBeenCalled()
+        })
+
+        it.each(['task:', 'task: task123', ''])(
+            'should tell a caller passing %j which forms the ID takes',
+            (id) => {
+                const parsed = z.object(fetchObject.parameters).safeParse({ type: 'task', id })
+
+                expect(parsed.error?.issues[0]?.message).toBe(
+                    'Pass the ID, a prefixed form ("task:<id>"), or an https URL on todoist.com or one of its subdomains.',
+                )
+            },
+        )
+
+        it('should fetch a section named by its URL', async () => {
+            mockTodoistApi.getSection.mockResolvedValue(MOCK_SECTION)
+
+            await fetchObject.execute(
+                { type: 'section', id: getSectionUrl(MOCK_SECTION.id, MOCK_SECTION.name) },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getSection).toHaveBeenCalledWith(MOCK_SECTION.id)
         })
     })
 
@@ -952,6 +991,8 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
             it.each([
                 ['task', '6X7rM8997g3RQmvh'],
+                ['task', 'task:6X7rM8997g3RQmvh'],
+                ['task', 'https://app.todoist.com/app/task/buy-milk-6X7rM8997g3RQmvh'],
                 ['template', 'product-launch'],
                 [
                     'template',
@@ -968,6 +1009,15 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 'http://todoist.com/templates/product-launch',
             ])('rejects %s', (id) => {
                 expect(schema.safeParse({ type: 'template', id }).success).toBe(false)
+                expect(pattern.test(id)).toBe(false)
+            })
+
+            it.each([
+                'task:https://attacker.example/app/task/123',
+                'task:https://todoist.com.attacker.example/app/task/123',
+                'task:http://todoist.com/app/task/123',
+            ])('rejects the prefixed %s', (id) => {
+                expect(schema.safeParse({ type: 'task', id }).success).toBe(false)
                 expect(pattern.test(id)).toBe(false)
             })
         })
