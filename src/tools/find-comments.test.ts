@@ -426,6 +426,21 @@ describe(`${FIND_COMMENTS} tool`, () => {
             })
         })
 
+        it.each([
+            ['the inbox', { projectId: 'inbox' }],
+            ['a later page', { projectId: ID, cursor: 'next-page' }],
+            ['a legacy numeric ID', { projectId: '8485093748' }],
+        ])('should not check an empty project for %s', async (_, args) => {
+            mockTodoistApi.getComments.mockResolvedValue(empty)
+            mockTodoistApi.getUser.mockResolvedValue(createMockUser({ inboxProjectId: 'inbox-id' }))
+
+            const result = await findComments.execute(args, mockTodoistApi)
+
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+            expect(result.structuredContent.comments).toEqual([])
+        })
+
         it('should keep a failure to check an empty project as it is', async () => {
             const failure = createApiError({ status: 503, error: 'Service Unavailable' })
             mockTodoistApi.getComments.mockResolvedValue(empty)
