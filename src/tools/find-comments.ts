@@ -1,9 +1,15 @@
 import type { Comment } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { mapComment, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
+import {
+    mapComment,
+    missingObjectError,
+    normalizePaginationCursor,
+    resolveInboxProjectId,
+} from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { CommentSchema as CommentOutputSchema, PageFields } from '../utils/output-schemas.js'
+import { extractHttpStatusCode } from '../utils/retry.js'
 import { pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -44,55 +50,78 @@ const findComments = {
         const normalizedCursor = normalizePaginationCursor(args.cursor)
 
         // Validate that exactly one search parameter is provided
-        const searchParams = [args.taskId, args.projectId, args.commentId].filter(Boolean)
-        if (searchParams.length === 0) {
+        const given = (
+            [
+                ['comment', args.commentId?.trim()],
+                ['task', args.taskId?.trim()],
+                ['project', args.projectId?.trim()],
+            ] as const
+        ).filter((entry): entry is readonly [Target['kind'], string] => Boolean(entry[1]))
+        if (given.length === 0) {
             throw new Error(
                 `Provide exactly one of taskId, projectId or commentId: comments cannot be listed across the whole account. For a task or project you know by name, get its ID with ${ToolNames.FIND_TASKS} or ${ToolNames.FIND_PROJECTS} first.`,
             )
         }
-        if (searchParams.length > 1) {
+        if (given.length > 1) {
             throw new Error(
                 'Cannot provide multiple search parameters. Choose one of: taskId, projectId, or commentId.',
             )
         }
 
-        // Resolve "inbox" to actual inbox project ID if needed
-        const resolvedProjectId = await resolveInboxProjectId({
-            projectId: args.projectId,
-            client,
-        })
+        const [argKind, value] = given[0] as readonly [Target['kind'], string]
+        let target = targetOf(argKind, value)
 
         let hasMore = false
         let nextCursor: string | null = null
         let rawComments: Comment[]
 
-        if (args.commentId) {
-            // Get single comment
-            const comment = await client.getComment(args.commentId)
-            rawComments = [comment]
-        } else if (args.taskId) {
-            // Get comments by task
-            const response = await client.getComments({
-                taskId: args.taskId,
-                cursor: normalizedCursor ?? null,
-                limit: args.limit || ApiLimits.COMMENTS_DEFAULT,
-            })
-            rawComments = response.results
-            hasMore = response.nextCursor !== null
-            nextCursor = response.nextCursor
-        } else if (resolvedProjectId) {
-            // Get comments by project
-            const response = await client.getComments({
-                projectId: resolvedProjectId,
-                cursor: normalizedCursor ?? null,
-                limit: args.limit || ApiLimits.COMMENTS_DEFAULT,
-            })
-            rawComments = response.results
-            hasMore = response.nextCursor !== null
-            nextCursor = response.nextCursor
+        if (target.kind === 'comment') {
+            rawComments = [await client.getComment(target.id)]
         } else {
-            // This should never happen due to validation, but TypeScript needs it
-            throw new Error('Invalid state: no search parameter provided')
+            const list = async (kind: ListKind, id: string) => {
+                const page = {
+                    cursor: normalizedCursor ?? null,
+                    limit: args.limit || ApiLimits.COMMENTS_DEFAULT,
+                }
+                if (kind === 'task') return client.getComments({ taskId: id, ...page })
+                const projectId = (await resolveInboxProjectId({ projectId: id, client })) ?? id
+                return client.getComments({ projectId, ...page })
+            }
+            const first = target.kind
+            const id = target.id
+            // Current IDs are unique across tasks and projects, and models pass one for
+            // the other, so a miss tries the other type. A cursor belongs to the first
+            // one, so a later page doesn't.
+            const canFallBack = !normalizedCursor && CURRENT_ID.test(id)
+            const listChecked = async (kind: ListKind) => {
+                const response = await list(kind, id)
+                // Listing a project's comments answers 200 with none for any ID, so
+                // an empty page is checked against the project itself.
+                if (kind === 'project' && canFallBack && response.results.length === 0) {
+                    await client.getProject(id)
+                }
+                return response
+            }
+            let response: Awaited<ReturnType<typeof list>>
+            try {
+                response = await listChecked(first)
+            } catch (miss) {
+                if (extractHttpStatusCode(miss) !== 404 || !canFallBack) throw miss
+                const other: ListKind = first === 'task' ? 'project' : 'task'
+                try {
+                    response = await listChecked(other)
+                } catch (error) {
+                    if (extractHttpStatusCode(error) !== 404) throw error
+                    throw await missingObjectError(client, id, {
+                        kinds: 'task or project',
+                        miss,
+                    })
+                }
+                target = { kind: other, id }
+            }
+            rawComments = response.results
+            hasMore = response.nextCursor !== null
+            nextCursor = response.nextCursor
         }
 
         const comments = rawComments.map(mapComment)
@@ -100,13 +129,25 @@ const findComments = {
         return {
             structuredContent: {
                 comments,
-                searchType: args.commentId ? 'single' : args.taskId ? 'task' : 'project',
-                searchId: args.commentId || args.taskId || args.projectId || '',
+                searchType: target.kind === 'comment' ? 'single' : target.kind,
+                searchId: target.id,
                 hasMore,
                 nextCursor: nextCursor ?? undefined,
             },
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
+
+type ListKind = 'task' | 'project'
+type Target = { kind: ListKind | 'comment'; id: string }
+
+/** A current Todoist ID, unique across object types: 16 letters and digits, not all digits. */
+const CURRENT_ID = /^(?=\d*[A-Za-z])[A-Za-z0-9]{16}$/
+
+/** What an ID argument names: a `task:`, `project:` or `comment:` prefix says the type. */
+function targetOf(kind: Target['kind'], id: string): Target {
+    const prefixed = /^(task|project|comment):([^:\s]+)$/.exec(id)
+    return prefixed ? { kind: prefixed[1] as Target['kind'], id: prefixed[2] ?? '' } : { kind, id }
+}
 
 export { findComments }
