@@ -454,6 +454,29 @@ describe(`${IMPORT_INTO_PROJECT} tool`, () => {
             expect(request.lookupFailures).toEqual([])
         })
 
+        it('should not ask when a rate limit stops the project lookup', async () => {
+            const limited = createApiError({ status: 429, error: 'Too many requests' })
+            mockTodoistApi.getProject.mockRejectedValue(
+                createApiError({ status: 404, error: 'Project not found' }),
+            )
+            mockTodoistApi.getWorkspaces.mockRejectedValue(limited)
+            mockTodoistApi.getTemplate.mockResolvedValue(
+                createMockTemplate({ name: 'Launch plan' }),
+            )
+            const request = createMockToolRequest('asking')
+
+            const error = await importIntoProject
+                .execute(
+                    { projectId: 'missing-id', templateId: 'UT_28Ex1' },
+                    mockTodoistApi,
+                    request,
+                )
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(limited)
+            expect(request.questions).toEqual([])
+        })
+
         it('should ask before importing CSV content', async () => {
             const request = createMockToolRequest('asking')
 

@@ -12,7 +12,7 @@ import {
 } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
-import { formatToolExecutionError } from '../tool-execution-error.js'
+import { formatToolExecutionError, ObjectNotFoundError } from '../tool-execution-error.js'
 import {
     createApiError,
     createMockProject,
@@ -693,7 +693,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(mockTodoistApi.getSection).toHaveBeenCalledTimes(1)
         })
 
-        it('should look past a project miss without scanning workspaces twice', async () => {
+        it('should look past a project miss before scanning workspaces', async () => {
             mockTodoistApi.getProject.mockRejectedValue(missing())
             mockTodoistApi.getTask.mockRejectedValue(missing())
             mockTodoistApi.getSection.mockRejectedValue(missing())
@@ -706,8 +706,51 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 type: 'comment',
                 notes: ['The ID names a comment, not a project.'],
             })
+            // The project is looked up first, and raw, so its miss is not explained.
             expect(mockTodoistApi.getProject).toHaveBeenCalledTimes(1)
-            expect(mockTodoistApi.getWorkspaceActiveProjects).toHaveBeenCalledTimes(1)
+            expect(mockTodoistApi.getProject.mock.invocationCallOrder[0]).toBeLessThan(
+                mockTodoistApi.getTask.mock.invocationCallOrder[0] ?? 0,
+            )
+            expect(mockTodoistApi.getWorkspaces).not.toHaveBeenCalled()
+        })
+
+        it('should list the children of the object the ID names', async () => {
+            mockTodoistApi.getTask.mockRejectedValue(missing())
+            mockTodoistApi.getTasks.mockResolvedValue({ results: [], nextCursor: null })
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: ID }))
+            mockTodoistApi.getProjects.mockResolvedValue({
+                results: [createMockProject({ id: 'child', name: 'Child', parentId: ID })],
+                nextCursor: null,
+            })
+
+            const result = await fetchObject.execute(
+                { type: 'task', id: ID, includeChildren: true },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toMatchObject({
+                type: 'project',
+                childCount: 1,
+                children: [{ id: 'child', name: 'Child' }],
+                notes: ['The ID names a project, not a task.'],
+            })
+        })
+
+        it('should keep a failed children lookup beside the correction', async () => {
+            mockTodoistApi.getSection.mockRejectedValue(missing())
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: ID }))
+            mockTodoistApi.getTasks.mockRejectedValue(new Error('Rate limited'))
+
+            const result = await fetchObject.execute(
+                { type: 'section', id: ID, includeChildren: true },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toMatchObject({
+                type: 'task',
+                childrenError: 'Rate limited',
+                notes: ['The ID names a task, not a section.'],
+            })
         })
 
         describe('when no type has the ID', () => {
@@ -736,13 +779,30 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 expect(mockTodoistApi.getWorkspaceActiveProjects).toHaveBeenCalledTimes(1)
             })
 
-            it('should scan workspaces only once after a project miss', async () => {
+            it.each([
+                ['a project', { type: 'project' as const }],
+                ['no type', {}],
+            ])(
+                'should keep the first miss as the cause with %s, scanning once',
+                async (_, typed) => {
+                    const error = await fetchObject
+                        .execute({ ...typed, id: ID }, mockTodoistApi)
+                        .catch((thrown: unknown) => thrown)
+
+                    expect(error).toBeInstanceOf(ObjectNotFoundError)
+                    expect((error as ObjectNotFoundError).httpStatusCode).toBe(404)
+                    expect((error as Error).cause).toMatchObject({ httpStatusCode: 404 })
+                    expect(mockTodoistApi.getWorkspaceActiveProjects).toHaveBeenCalledTimes(1)
+                },
+            )
+
+            it('should report a rate limit hit while scanning after a task miss', async () => {
+                const limited = createApiError({ status: 429, error: 'Too many requests' })
+                mockTodoistApi.getWorkspaces.mockRejectedValue(limited)
+
                 await expect(
-                    fetchObject.execute({ type: 'project', id: ID }, mockTodoistApi),
-                ).rejects.toThrow(
-                    `No task, project, section or comment the user can see has the ID ${ID}.`,
-                )
-                expect(mockTodoistApi.getWorkspaceActiveProjects).toHaveBeenCalledTimes(1)
+                    fetchObject.execute({ type: 'task', id: ID }, mockTodoistApi),
+                ).rejects.toBe(limited)
             })
 
             it('should say when the ID is a workspace project the user can join', async () => {

@@ -133,29 +133,29 @@ const fetchObject = {
             return read(found.type, found)
         }
         const { type } = named
-        try {
-            return await readObject(client, type, id, includeChildren)
-        } catch (error) {
-            // A bare ID with a type the model chose may name another kind of object.
-            const guessed =
-                args.type !== undefined &&
-                type !== 'template' &&
-                BARE_ID.test(args.id.trim()) &&
-                (error instanceof ProjectAccessError
-                    ? !error.unjoined
-                    : extractHttpStatusCode(error) === 404)
-            if (!guessed) throw failure(type, id, error)
-            const other = await lookUp(client, id, type)
-            // A missed project lookup has already looked for a workspace project to join.
-            if (!other) throw await notFound(client, id, type === 'project', error)
-            const { structuredContent } = await read(other.type, other)
-            const note = `The ID names a ${other.type}, not a ${type}.`
+        // A bare ID with a type the model chose may name another kind of object.
+        const guess = args.type !== undefined && type !== 'template' && BARE_ID.test(args.id.trim())
+        const corrected = async (found: Found) => {
+            const { structuredContent } = await read(found.type, found)
+            if (found.type === type) return { structuredContent }
+            const note = `The ID names a ${found.type}, not a ${type}.`
             return {
                 structuredContent: {
                     ...structuredContent,
                     notes: [...(structuredContent.notes ?? []), note],
                 },
             }
+        }
+        // Looked up raw, the typed type first, so a miss tries the other types
+        // before scanning for a workspace project to join.
+        if (guess && type !== 'task') {
+            return corrected(await findById(client, id, [type, ...otherTypes(type)]))
+        }
+        try {
+            return await readObject(client, type, id, includeChildren)
+        } catch (error) {
+            if (!guess || extractHttpStatusCode(error) !== 404) throw failure(type, id, error)
+            return corrected(await findById(client, id, otherTypes(type), error))
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
@@ -333,63 +333,52 @@ type Found =
     | { type: 'section'; object: Section }
     | { type: 'comment'; object: Comment }
 
+type LookupType = Found['type']
+
+const LOOKUPS: Record<LookupType, (client: TodoistApi, id: string) => Promise<Found>> = {
+    task: async (client, id) => ({ type: 'task', object: await client.getTask(id) }),
+    // The raw lookup: a miss here is expected, so it needs no explaining.
+    project: async (client, id) => ({ type: 'project', object: await client.getProject(id) }),
+    section: async (client, id) => ({ type: 'section', object: await client.getSection(id) }),
+    comment: async (client, id) => ({ type: 'comment', object: await client.getComment(id) }),
+}
+
+/** The order an untyped ID is looked up in: the most fetched type first. */
+const LOOKUP_ORDER: readonly LookupType[] = ['task', 'project', 'section', 'comment']
+
+function otherTypes(type: LookupType): LookupType[] {
+    return LOOKUP_ORDER.filter((other) => other !== type)
+}
+
 /**
  * The object a bare ID names. The backend draws every task, project, section
  * and comment ID from the same space of creation second plus a random number,
- * so at most one type has it. Types are tried one at a time, the most fetched
- * first, so a task costs one request. Anything but a 404 stops the search.
+ * so at most one type has it. The types in `order` are tried one at a time, so
+ * the first costs one request. Anything but a 404 stops the search. `miss` is a
+ * lookup that already missed, kept as the not-found error's cause.
  */
-async function findById(client: TodoistApi, id: string): Promise<Found> {
-    const found = await lookUp(client, id)
-    if (found) return found
-    throw await notFound(client, id, false)
-}
-
-/** The first type, other than `skip`, that has the ID; undefined when all miss. */
-async function lookUp(
+async function findById(
     client: TodoistApi,
     id: string,
-    skip?: ObjectType,
-): Promise<Found | undefined> {
-    const lookups: [Found['type'], () => Promise<Found>][] = [
-        ['task', async () => ({ type: 'task', object: await client.getTask(id) })],
-        // The raw lookup: a miss here is expected, so it needs no explaining.
-        ['project', async () => ({ type: 'project', object: await client.getProject(id) })],
-        ['section', async () => ({ type: 'section', object: await client.getSection(id) })],
-        ['comment', async () => ({ type: 'comment', object: await client.getComment(id) })],
-    ]
-    for (const [type, lookup] of lookups) {
-        if (type === skip) continue
+    order: readonly LookupType[] = LOOKUP_ORDER,
+    miss?: unknown,
+): Promise<Found> {
+    let firstMiss = miss
+    for (const type of order) {
         try {
-            return await lookup()
+            return await LOOKUPS[type](client, id)
         } catch (error) {
             if (extractHttpStatusCode(error) !== 404) throw error
+            firstMiss ??= error
         }
     }
-    return undefined
-}
-
-/**
- * The error for an ID no lookup found, with the miss that started the search as
- * its cause. The project lookup misses a workspace project the user hasn't
- * joined, which they can join, so unless that was `scanned` for already, it is
- * looked for: the scan costs requests only here.
- */
-async function notFound(
-    client: TodoistApi,
-    id: string,
-    scanned: boolean,
-    cause?: unknown,
-): Promise<Error> {
-    if (!scanned) {
-        const missing = await explainMissingProject(id, () =>
-            fetchUnjoinedWorkspaceProjects(client),
-        )
-        if (missing.unjoined) return missing
-    }
-    return new ObjectNotFoundError(
+    // The project lookup misses a workspace project the user hasn't joined, which
+    // they can join. Scanning for one costs requests only once nothing was found.
+    const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
+    if (missing.unjoined) throw missing
+    throw new ObjectNotFoundError(
         `No task, project, section or comment the user can see has the ID ${id}. For a template, pass type "template".`,
-        cause,
+        firstMiss,
     )
 }
 
