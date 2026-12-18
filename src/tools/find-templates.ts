@@ -2,6 +2,7 @@ import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ApiLimits } from '../utils/constants.js'
 import { TemplateOriginFields } from '../utils/output-schemas.js'
+import { pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const TEMPLATE_SOURCES = ['all', 'todoist', 'user', 'workspace'] as const
@@ -23,11 +24,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe('Language of gallery template content, e.g. "de". Defaults to "en".'),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.TEMPLATES_MAX)
+    limit: pageLimit(ApiLimits.TEMPLATES_MAX)
         .optional()
         .describe(`Defaults to ${ApiLimits.TEMPLATES_DEFAULT}.`),
     cursor: z.string().optional().describe("A previous result's `nextCursor`, for the next page."),

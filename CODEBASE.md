@@ -144,7 +144,7 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - `constants.ts` — `ApiLimits` (batch sizes, max string lengths), `BatchLimits`, `ConcurrencyLimits`, `LogLimits`
 - `tool-names.ts` — `ToolNames` enum of every registered tool name
 - `output-schemas.ts` — Reusable Zod schemas: TaskSchema, ProjectSchema, SectionSchema, CommentSchema, etc.
-- `schema-helpers.ts` — Zod builders used across tools
+- `schema-helpers.ts` — Zod builders used across tools, including `pageLimit(max)` for every read tool's `limit`: a larger number is cut to `max` instead of rejected
 - `children.ts` — `ChildrenOutputSchema` plus `getTaskChildren`/`getProjectChildren` for returning an object's direct subtasks or sub-projects
 - `priorities.ts` — `"p1"`–`"p4"` ↔ SDK integer conversion (**strings only in tool I/O**)
 - `duration-parser.ts` — `"2h30m"` / `"3d"` ↔ `{ amount, unit }` (minutes or days, no 24h cap), plus `formatDuration` and the shared `DURATION_INPUT_DESCRIPTION`
@@ -160,6 +160,7 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - `user-resolver.ts` / `workspace-resolver.ts` — resolve user/workspace refs
 - `personal-project-limit.ts` — `loadPersonalProjectCapacity`/`assertPersonalProjectCapacity`: check the plan's personal project limit before any write that adds an active personal project (create, unarchive, move to personal). The API accepts a couple of projects past the limit as an offline-sync buffer, so it won't refuse these itself
 - `batch-failures.ts` — `partitionSettled`, which splits a batch's settled results into the items that worked and a failure for each that didn't, and `logBatchFailures`, the one log line a batch tool writes for those failures
+- `logged-failure.ts` — `loggedFailure`, what a failed call logs: arguments the tool's schema shows aren't user text, and the error's structure without its message. Wrap a schema whose values the caller writes, beyond strings (such as template content), in `loggedAsUserText` so it's redacted whole
 - Batch failures may carry `code: 'RATE_LIMITED'` and `retryAfterSeconds` from a confirmed HTTP 429's body. Partial task moves keep `PARTIAL_MOVE_APPLIED` instead. These fields do not mean the whole operation is safe to replay. The SDK currently discards response headers, so header-only retry instructions are not exposed here.
 - `retry.ts` — `executeWithRetry()` used inside `registerTool`; exponential backoff with full jitter. `executeCreateWithRetry()` for creates: retries only a 503, and reports a failure that may have saved the item anyway as an `UnconfirmedCreateError`, which tells the model to check before adding it again
 - `template-ids.ts` — `extractTemplateId`: a template ID from a bare ID, a gallery slug or a Todoist template URL; rejects non-Todoist hosts

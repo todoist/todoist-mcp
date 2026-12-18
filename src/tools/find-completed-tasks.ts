@@ -21,6 +21,7 @@ import {
     NotesSchema,
     PageFields,
 } from '../utils/output-schemas.js'
+import { isoDate, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { FIND_ACTIVITY } = ToolNames
@@ -84,14 +85,12 @@ const ArgsSchema = {
         .describe(
             `"completion" finds tasks by when they were completed, "due" by when they were due. since to until spans at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} for "due", both included.`,
         ),
-    since: z.iso
-        .date()
+    since: isoDate()
         .optional()
         .describe(
             'Optional start date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days before until (or today if until is omitted), resulting in a 7-day window.',
         ),
-    until: z.iso
-        .date()
+    until: isoDate()
         .optional()
         .describe(
             'Optional end date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.',
@@ -112,11 +111,7 @@ const ArgsSchema = {
             "Filter completed tasks assigned to this user. User ID, name, or email. For personal queries (summaries, plans, reports), set to the current user's ID to exclude collaborators. Defaults to all collaborators.",
         ),
 
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.COMPLETED_TASKS_MAX)
+    limit: pageLimit(ApiLimits.COMPLETED_TASKS_MAX)
         .default(ApiLimits.COMPLETED_TASKS_DEFAULT)
         .describe('The maximum number of tasks to return.'),
     cursor: z

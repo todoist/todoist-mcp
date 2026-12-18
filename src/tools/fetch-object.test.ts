@@ -1,5 +1,10 @@
 import {
     type Comment,
+    getProjectCommentUrl,
+    getProjectUrl,
+    getSectionUrl,
+    getTaskCommentUrl,
+    getTaskUrl,
     type Section,
     type Task,
     type TodoistApi,
@@ -182,7 +187,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         it('should flag a deleted task', async () => {
             mockTodoistApi.getTask.mockResolvedValue(
-                createMockTask({ id: 'task123', content: 'Deleted task', isDeleted: true }),
+                createMockTask({
+                    id: 'task123',
+                    content: 'Deleted task',
+                    isDeleted: true,
+                }),
             )
 
             const result = await fetchObject.execute(
@@ -202,6 +211,252 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 fetchObject.execute({ type: 'task', id: 'invalid' }, mockTodoistApi),
             ).rejects.toThrow('Failed to fetch task with id invalid')
         })
+    })
+
+    describe('naming the object', () => {
+        const accepts = (type: string, id: string) =>
+            z.object(fetchObject.parameters).safeParse({ type, id }).success
+
+        it('should accept an ID behind any lowercase word and a colon', () => {
+            expect(accepts('task', 'label:abc123')).toBe(true)
+        })
+
+        it.each([
+            { name: 'the prefixed form', id: 'task:task123' },
+            { name: 'the prefixed form with spaces around it', id: '  task:task123  ' },
+            { name: 'a Todoist URL', id: getTaskUrl('task123', 'Buy milk') },
+        ])('should fetch a task named by $name', async ({ id }) => {
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
+
+            expect(accepts('task', id)).toBe(true)
+            const result = await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
+            expect(result.structuredContent).toMatchObject({ type: 'task', id: 'task123' })
+        })
+
+        it('should fetch a project named by its prefixed form', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project123' }))
+
+            const result = await fetchObject.execute(
+                { type: 'project', id: 'project:project123' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith('project123')
+            expect(result.structuredContent).toMatchObject({ type: 'project', id: 'project123' })
+        })
+
+        it.each([
+            { on: 'task', url: getTaskCommentUrl('task123', 'comment456', 'Buy milk') },
+            { on: 'project', url: getProjectCommentUrl('project123', 'comment456', 'Work') },
+        ])(
+            'should fetch the comment a $on comment link points at, not the $on',
+            async ({ url }) => {
+                mockTodoistApi.getComment.mockResolvedValue(
+                    createMockComment({ id: 'comment456', taskId: 'task123' }),
+                )
+
+                const result = await fetchObject.execute(
+                    { type: 'comment', id: url },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment456')
+                expect(result.structuredContent).toMatchObject({
+                    type: 'comment',
+                    id: 'comment456',
+                })
+            },
+        )
+
+        it('should follow the URL when a prefix in front of it disagrees', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project123' }))
+
+            await fetchObject.execute(
+                { type: 'project', id: `task:${getProjectUrl('project123', 'Work')}` },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith('project123')
+        })
+
+        it.each([
+            {
+                type: 'task',
+                id: 'project:project123',
+                message: 'not a task. Call fetch-object again with type "project".',
+            },
+            {
+                type: 'task',
+                id: getProjectUrl('project123', 'Work'),
+                message: 'not a task. Call fetch-object again with type "project".',
+            },
+            {
+                type: 'template',
+                id: getTaskUrl('task123', 'Buy milk'),
+                message: 'not a template. Call fetch-object again with type "task".',
+            },
+            {
+                type: 'task',
+                id: 'label:123',
+                message: 'The ID names a label, which fetch-object cannot fetch.',
+            },
+            { type: 'task', id: 'task:', message: "The ID is empty. Pass the task's ID." },
+            {
+                type: 'task',
+                id: `task:${getProjectUrl('project123', 'Work')}`,
+                message: 'not a task. Call fetch-object again with type "project".',
+            },
+            {
+                type: 'task',
+                id: getTaskCommentUrl('task123', 'comment456', 'Buy milk'),
+                message: 'not a task. Call fetch-object again with type "comment".',
+            },
+            {
+                type: 'project',
+                id: getProjectCommentUrl('project123', 'comment456', 'Work'),
+                message: 'not a project. Call fetch-object again with type "comment".',
+            },
+            {
+                type: 'template',
+                id: `comment:${getTaskCommentUrl('task123', 'comment456', 'Buy milk')}`,
+                message: 'not a template. Call fetch-object again with type "comment".',
+            },
+            {
+                type: 'task',
+                id: 'https:task123',
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
+            },
+            {
+                type: 'template',
+                id: 'https:task123',
+                message:
+                    "Could not read a template ID from that URL. Pass the template's ID or its https://app.todoist.com/app link.",
+            },
+            ...[
+                'https://attacker.example/app/task/buy-milk-task123',
+                'https://nottodoist.com/app/task/buy-milk-task123',
+                'https://todoist.com.attacker.example/app/task/buy-milk-task123',
+                'https://todoist.com@attacker.example/app/task/buy-milk-task123',
+                'https://app.todoist.com.attacker.example/app/task/buy-milk-task123',
+                'https://app.todoist.com@attacker.example/app/task/buy-milk-task123',
+                // Only links from the app are read.
+                'http://app.todoist.com/app/task/buy-milk-task123',
+                'https://todoist.com/app/task/buy-milk-task123',
+                'https://unlisted.todoist.com/app/task/buy-milk-task123',
+                // The SDK reads this one, so it fails only on the /app boundary.
+                'https://app.todoist.com/application#task/123',
+                // The SDK reads the path as sent, so dot segments don't leave /app.
+                'https://app.todoist.com/app/../showTask?id=123',
+                'https://app.todoist.com/app/%2e%2e/showTask?id=123',
+                // Template links are read off the app, so these rely on the SDK's host check.
+                'http://www.todoist.com/templates/product-launch',
+                'https://attacker.example/templates/product-launch',
+                'https://todoist.com@attacker.example/templates/product-launch',
+                'https://todoist.com.attacker.example/templates/product-launch',
+                'https://unlisted.todoist.com/templates/product-launch',
+            ].map((id) => ({
+                type: 'task',
+                id,
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
+            })),
+            {
+                type: 'task',
+                id: 'https://app.todoist.com/app/today',
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
+            },
+        ])('should explain why $id cannot be fetched as a $type', async ({ type, id, message }) => {
+            await expect(
+                fetchObject.execute({ type: type as 'task', id }, mockTodoistApi),
+            ).rejects.toThrow(message)
+            expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getTemplate).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getTemplateContent).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
+        })
+
+        it.each(['task:', 'task: task123', ''])(
+            'should tell a caller passing %j which forms the ID takes',
+            (id) => {
+                const parsed = z.object(fetchObject.parameters).safeParse({ type: 'task', id })
+
+                expect(parsed.error?.issues[0]?.message).toBe(
+                    'Pass the ID, a prefixed form ("task:<id>"), or its https://app.todoist.com/app link. Templates also take a gallery slug or an https link on todoist.com.',
+                )
+            },
+        )
+
+        it.each([
+            { name: 'its URL', id: getSectionUrl(MOCK_SECTION.id, MOCK_SECTION.name) },
+            { name: 'its prefixed form', id: `section:${MOCK_SECTION.id}` },
+        ])('should fetch a section named by $name', async ({ id }) => {
+            mockTodoistApi.getSection.mockResolvedValue(MOCK_SECTION)
+
+            const result = await fetchObject.execute({ type: 'section', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getSection).toHaveBeenCalledWith(MOCK_SECTION.id)
+            expect(result.structuredContent).toMatchObject({ type: 'section', id: MOCK_SECTION.id })
+        })
+
+        it('should fetch a comment named by its prefixed form', async () => {
+            mockTodoistApi.getComment.mockResolvedValue(createMockComment({ id: 'comment456' }))
+
+            const result = await fetchObject.execute(
+                { type: 'comment', id: 'comment:comment456' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment456')
+            expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
+        })
+
+        // Scheme and host are case-insensitive; the path is not.
+        it('should read an app link whose scheme and host are in upper case', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
+            const id = 'HTTPS://APP.TODOIST.COM/app/task/buy-milk-task123'
+
+            expect(accepts('task', id)).toBe(true)
+            await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
+        })
+
+        // Old links name an object by its numeric ID in the fragment.
+        it.each(['task', 'project'] as const)(
+            'should read a legacy #%s/<id> fragment on the app root',
+            async (type) => {
+                mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: '123' }))
+                mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: '123' }))
+                const id = `https://app.todoist.com/app#${type}/123`
+
+                expect(accepts(type, id)).toBe(true)
+                await fetchObject.execute({ type, id }, mockTodoistApi)
+
+                expect(
+                    type === 'task' ? mockTodoistApi.getTask : mockTodoistApi.getProject,
+                ).toHaveBeenCalledWith('123')
+            },
+        )
+
+        it.each(['task', 'project'] as const)(
+            'should read a legacy #%s/<id> fragment behind a non-ASCII path',
+            async (type) => {
+                mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: '123' }))
+                mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: '123' }))
+                const id = `https://app.todoist.com/app/search/café#${type}/123`
+
+                expect(accepts(type, id)).toBe(true)
+                await fetchObject.execute({ type, id }, mockTodoistApi)
+
+                expect(
+                    type === 'task' ? mockTodoistApi.getTask : mockTodoistApi.getProject,
+                ).toHaveBeenCalledWith('123')
+            },
+        )
     })
 
     describe('fetching projects', () => {
@@ -234,7 +489,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         it("should show the project's icon", async () => {
             mockTodoistApi.getProject.mockResolvedValue(
-                createMockProject({ id: 'project123', name: 'Trips', icon: 'airplane' }),
+                createMockProject({
+                    id: 'project123',
+                    name: 'Trips',
+                    icon: 'airplane',
+                }),
             )
 
             const result = await fetchObject.execute(
@@ -482,11 +741,17 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     parentId: 'task123',
                     limit: 25,
                 })
-                expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
+                expect(result.structuredContent).toMatchObject({
+                    childCount: 0,
+                    children: [],
+                })
             })
 
             it('should return compact subtasks and flag the ones that nest further', async () => {
-                const undatedSubtask = createMockTask({ id: 'sub1', content: 'Undated subtask' })
+                const undatedSubtask = createMockTask({
+                    id: 'sub1',
+                    content: 'Undated subtask',
+                })
                 const datedSubtask = createMockTask({
                     id: 'sub2',
                     content: 'Dated subtask',
@@ -501,7 +766,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 })
                 mockTodoistApi.getTasks.mockImplementation(async (args) => {
                     if (args?.parentId === 'task123') {
-                        return { results: [undatedSubtask, datedSubtask], nextCursor: null }
+                        return {
+                            results: [undatedSubtask, datedSubtask],
+                            nextCursor: null,
+                        }
                     }
                     if (args?.parentId === 'sub1') {
                         return {
@@ -570,7 +838,9 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(result.structuredContent?.object).toMatchObject({ id: 'task123' })
+                expect(result.structuredContent?.object).toMatchObject({
+                    id: 'task123',
+                })
                 expect(childrenOf(result).childrenError).toBe('Rate limited')
                 expect(result.structuredContent).not.toHaveProperty('childCount')
             })
@@ -646,7 +916,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
                             parentId: 'parent',
                             childOrder: 1,
                         }),
-                        createMockProject({ id: 'grandchild', name: 'A1', parentId: 'childA' }),
+                        createMockProject({
+                            id: 'grandchild',
+                            name: 'A1',
+                            parentId: 'childA',
+                        }),
                         createMockProject({ id: 'unrelated', name: 'Elsewhere' }),
                     ],
                     nextCursor: null,
@@ -678,7 +952,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
+                expect(result.structuredContent).toMatchObject({
+                    childCount: 0,
+                    children: [],
+                })
             })
 
             it('should flag a truncated sub-project list', async () => {
@@ -717,7 +994,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 )
 
                 expect(mockTodoistApi.getProjects).not.toHaveBeenCalled()
-                expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
+                expect(result.structuredContent).toMatchObject({
+                    childCount: 0,
+                    children: [],
+                })
             })
 
             it('should report a failed children lookup without failing the fetch', async () => {
@@ -729,7 +1009,9 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(result.structuredContent?.object).toMatchObject({ id: 'parent' })
+                expect(result.structuredContent?.object).toMatchObject({
+                    id: 'parent',
+                })
                 expect(childrenOf(result).childrenError).toBe('Rate limited')
             })
         })
@@ -814,12 +1096,27 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         // id can be a template URL, so the schema narrows it to Todoist hosts, as
         // import-into-project's templateId does. Clients read the advertised pattern.
+        it('should fetch a template whose link has a non-ASCII path, as the redirect says', async () => {
+            const id = 'https://app.todoist.com/app/templates/category/café/UT_28Ex1/view'
+
+            await expect(fetchObject.execute({ type: 'task', id }, mockTodoistApi)).rejects.toThrow(
+                'Call fetch-object again with type "template".',
+            )
+            await fetchObject.execute({ type: 'template', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
         describe('id validation', () => {
             const schema = z.object(fetchObject.parameters)
             const pattern = getAdvertisedPattern(fetchObject.parameters, 'id')
 
             it.each([
                 ['task', '6X7rM8997g3RQmvh'],
+                ['task', 'task:6X7rM8997g3RQmvh'],
+                ['task', 'https://app.todoist.com/app/task/buy-milk-6X7rM8997g3RQmvh'],
+                ['comment', getTaskCommentUrl('6X7rM8997g3RQmvh', '6X7rfFVPjhvv84XG', 'Buy milk')],
+                ['comment', getProjectCommentUrl('6X7rfEVP8hvv25ZQ', '6X7rfFVPjhvv84XG', 'Work')],
                 ['template', 'product-launch'],
                 [
                     'template',
@@ -838,6 +1135,58 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 expect(schema.safeParse({ type: 'template', id }).success).toBe(false)
                 expect(pattern.test(id)).toBe(false)
             })
+
+            it.each([
+                'task:https://attacker.example/app/task/123',
+                'task:https://todoist.com.attacker.example/app/task/123',
+                'task:http://todoist.com/app/task/123',
+            ])('rejects the prefixed %s', (id) => {
+                expect(schema.safeParse({ type: 'task', id }).success).toBe(false)
+                expect(pattern.test(id)).toBe(false)
+            })
+        })
+
+        it('should tell a caller to ask for a template when passing a gallery link as a task', async () => {
+            await expect(
+                fetchObject.execute(
+                    { type: 'task', id: 'https://www.todoist.com/templates/product-launch' },
+                    mockTodoistApi,
+                ),
+            ).rejects.toThrow('Call fetch-object again with type "template".')
+        })
+
+        it('should read a gallery link with a non-ASCII path', async () => {
+            await fetchObject.execute(
+                {
+                    type: 'template',
+                    id: 'https://www.todoist.com/templates/category/café/UT_28Ex1/view',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
+        // The SDK doesn't list this host, so the link reaches the template reader as sent.
+        it('should read an in-app template link on local.todoist.com', async () => {
+            await fetchObject.execute(
+                {
+                    type: 'template',
+                    id: 'https://local.todoist.com/app/templates/category/my-templates/UT_28Ex1/view',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
+        it('should still read a gallery link on www.todoist.com', async () => {
+            await fetchObject.execute(
+                { type: 'template', id: 'https://www.todoist.com/templates/product-launch' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('product-launch')
         })
 
         it('returns the details and the content in the shape update-template takes', async () => {

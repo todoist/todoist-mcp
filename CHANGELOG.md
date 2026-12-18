@@ -1,3 +1,39 @@
+## [24.2.11](https://github.com/todoist/todoist-mcp/compare/v24.2.10...v24.2.11) (2026-12-18)
+
+### Bug Fixes
+
+* Return the activity a plan keeps instead of failing on older dates ([#878](https://github.com/todoist/todoist-mcp/issues/878)) ([b42a726](https://github.com/todoist/todoist-mcp/commit/b42a72699a40e82ff18d097f734cd5c61abc876e)), closes [#853](https://github.com/todoist/todoist-mcp/issues/853)
+
+## [24.2.10](https://github.com/todoist/todoist-mcp/compare/v24.2.9...v24.2.10) (2026-12-18)
+
+### Bug Fixes
+
+* Take a date padded into a timestamp as that date ([#877](https://github.com/todoist/todoist-mcp/issues/877)) ([e62dddc](https://github.com/todoist/todoist-mcp/commit/e62dddc7dcf7b5b7acb617d0711b8dc840fbd021)), closes [todoist/todoist-ai-integrations#504](https://github.com/todoist/todoist-ai-integrations/issues/504)
+
+## [24.2.9](https://github.com/todoist/todoist-mcp/compare/v24.2.8...v24.2.9) (2026-12-18)
+
+### Bug Fixes
+
+* Keep users' text out of failed-call logs ([#876](https://github.com/todoist/todoist-mcp/issues/876)) ([8ad2fd4](https://github.com/todoist/todoist-mcp/commit/8ad2fd4a5a10d9f97f0a6c044ad3537398627206)), closes [#Clients](https://github.com/todoist/todoist-mcp/issues/Clients) [#Clients](https://github.com/todoist/todoist-mcp/issues/Clients) [#871](https://github.com/todoist/todoist-mcp/issues/871) [#873](https://github.com/todoist/todoist-mcp/issues/873)
+
+## [24.2.8](https://github.com/todoist/todoist-mcp/compare/v24.2.7...v24.2.8) (2026-12-18)
+
+### Bug Fixes
+
+* Cut a read tool's limit to its maximum instead of rejecting the call ([#874](https://github.com/todoist/todoist-mcp/issues/874)) ([0605e6f](https://github.com/todoist/todoist-mcp/commit/0605e6f3f4614c0b53878b6b29947f15754172d6)), closes [#871](https://github.com/todoist/todoist-mcp/issues/871)
+
+## [24.2.7](https://github.com/todoist/todoist-mcp/compare/v24.2.6...v24.2.7) (2026-12-18)
+
+### Bug Fixes
+
+* Read fetch-object links only from https://app.todoist.com/app ([#873](https://github.com/todoist/todoist-mcp/issues/873)) ([4cba419](https://github.com/todoist/todoist-mcp/commit/4cba4190dd264cf8bde4d2fc4212c948d8f59ab8)), closes [#871](https://github.com/todoist/todoist-mcp/issues/871) [#871](https://github.com/todoist/todoist-mcp/issues/871)
+
+## [24.2.6](https://github.com/todoist/todoist-mcp/compare/v24.2.5...v24.2.6) (2026-12-18)
+
+### Bug Fixes
+
+* Accept prefixed IDs and Todoist URLs in fetch-object ([#871](https://github.com/todoist/todoist-mcp/issues/871)) ([fe265f8](https://github.com/todoist/todoist-mcp/commit/fe265f88c2a74e473744a758c64eab604e11cd56))
+
 ## [24.2.5](https://github.com/todoist/todoist-mcp/compare/v24.2.4...v24.2.5) (2026-12-16)
 
 ### Bug Fixes

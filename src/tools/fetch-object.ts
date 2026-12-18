@@ -19,18 +19,29 @@ import {
     toSectionSummary,
 } from '../utils/output-schemas.js'
 import { toToolTemplateContent } from '../utils/template-content.js'
-import { extractTemplateId, TEMPLATE_ID_PATTERN } from '../utils/template-ids.js'
+import { extractTemplateId, parseTodoistLink, TEMPLATE_ID_FORMS } from '../utils/template-ids.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ObjectTypes = ['task', 'project', 'comment', 'section', 'template'] as const
+type ObjectType = (typeof ObjectTypes)[number]
+
+/**
+ * An object's ID, also in the forms models pass on from earlier results: a
+ * `<type>:<id>` form, as other tools return, and a Todoist URL.
+ */
+const TYPED_ID = /^([a-z]+):([\s\S]*)$/
+const URL_SCHEME = /^https?:/i
+const OBJECT_ID_PATTERN = new RegExp(String.raw`^\s*(?:[a-z]+:)?${TEMPLATE_ID_FORMS}\s*$`)
+const OBJECT_ID_ERROR =
+    'Pass the ID, a prefixed form ("task:<id>"), or its https://app.todoist.com/app link. Templates also take a gallery slug or an https link on todoist.com.'
 
 const ArgsSchema = {
     type: z.enum(ObjectTypes).describe('The type of object to fetch.'),
     id: z
         .string()
-        .regex(TEMPLATE_ID_PATTERN)
+        .regex(OBJECT_ID_PATTERN, OBJECT_ID_ERROR)
         .describe(
-            'The unique ID of the object to fetch. For a template, also a gallery slug ("product-launch") or a Todoist template URL.',
+            'The ID, a prefixed form ("task:<id>"), or a Todoist URL. Templates also take a gallery slug ("product-launch").',
         ),
     includeChildren: z
         .boolean()
@@ -74,12 +85,17 @@ const SETUP_TEMPLATE_NOTE =
 const fetchObject = {
     name: ToolNames.FETCH_OBJECT,
     description:
-        "Fetch a single task, project, comment, section, or template by its ID. Use this when you have a specific object ID and want to retrieve its full details. Set includeChildren to also get its direct subtasks or sub-projects. A template comes with its full content (layout, sections, tasks, comments), in the shape used to replace a saved template's content.",
+        "Fetch a single task, project, comment, section, or template by its ID, with its full details. Set includeChildren to also get its direct subtasks or sub-projects. A template comes with its full content (layout, sections, tasks, comments), in the shape used to replace a saved template's content.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
-    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+    annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+    },
     async execute(args, client) {
-        const { type, id, includeChildren } = args
+        const { type, includeChildren } = args
+        const id = objectIdOf(type, args.id)
 
         try {
             switch (type) {
@@ -96,7 +112,10 @@ const fetchObject = {
                         structuredContent: {
                             type,
                             id,
-                            object: { ...mapTask(task), addedAt: task.addedAt?.toISOString() },
+                            object: {
+                                ...mapTask(task),
+                                addedAt: task.addedAt?.toISOString(),
+                            },
                             ...children,
                         },
                     }
@@ -187,6 +206,51 @@ const fetchObject = {
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
+
+/**
+ * The ID `reference` names for an object of `type`. A URL says what it names,
+ * so a prefix in front of one is ignored. A template URL is read later, by
+ * `extractTemplateId`.
+ */
+function objectIdOf(type: ObjectType, reference: string): string {
+    let id = reference.trim()
+    const typed = URL_SCHEME.test(id) ? null : TYPED_ID.exec(id)
+    if (typed) {
+        const [, named = '', rest = ''] = typed
+        id = rest.trim()
+        if (!URL_SCHEME.test(id)) ensureNames(type, named)
+    }
+    if (id === '') throw new Error(`The ID is empty. Pass the ${type}'s ID.`)
+    if (!URL_SCHEME.test(id)) return id
+    const unreadable = new Error(
+        `Could not read a ${type} ID from that URL. Pass the ${type}'s ID or its https://app.todoist.com/app link.`,
+    )
+    if (!/^https?:\/\//i.test(id)) throw unreadable
+
+    const link = parseTodoistLink(id)
+    // A comment link is its task's or project's URL with the comment in the fragment.
+    if (link?.commentId) {
+        ensureNames(type, 'comment')
+        return link.commentId
+    }
+    if (type === 'template') {
+        if (!link) return id
+        ensureNames(type, link.type)
+        return link.id
+    }
+    if (!link) throw unreadable
+    ensureNames(type, link.type)
+    return link.id
+}
+
+function ensureNames(type: ObjectType, named: string): void {
+    if (named === type) return
+    throw new Error(
+        (ObjectTypes as readonly string[]).includes(named)
+            ? `The ID names a ${named}, not a ${type}. Call ${ToolNames.FETCH_OBJECT} again with type "${named}".`
+            : `The ID names a ${named}, which ${ToolNames.FETCH_OBJECT} cannot fetch.`,
+    )
+}
 
 async function settle<T>(run: () => Promise<T>): Promise<PromiseSettledResult<T>> {
     try {

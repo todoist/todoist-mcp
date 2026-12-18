@@ -19,6 +19,7 @@ import {
     PageFields,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
+import { dateOfDayBoundary, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { SELF_USER_KEYWORD } from '../utils/user-resolver.js'
 
@@ -58,6 +59,7 @@ async function getUserGmtOffset(
 export const ArgsSchema = {
     startDate: z
         .string()
+        .overwrite(dateOfDayBoundary)
         .regex(/^(\d{4}-\d{2}-\d{2}|today)$/)
         .optional()
         .describe(
@@ -78,11 +80,7 @@ export const ArgsSchema = {
         .describe(
             'The number of days to get the tasks for, starting from the start date. Default is 1 which means only tasks for the start date.',
         ),
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.TASKS_MAX)
+    limit: pageLimit(ApiLimits.TASKS_MAX)
         .default(ApiLimits.TASKS_DEFAULT)
         .describe('The maximum number of tasks to return. Default is 10.'),
     cursor: z

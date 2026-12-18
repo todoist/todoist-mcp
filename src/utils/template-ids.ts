@@ -18,9 +18,8 @@ function anyCase(text: string): string {
  * other host. Every `-` in a character class is escaped so the pattern also
  * compiles with the `v` flag that HTML's `pattern` attribute uses.
  */
-const TEMPLATE_ID_PATTERN = new RegExp(
-    String.raw`^\s*(?:[A-Za-z0-9_\-]+|${anyCase('https')}:\/\/(?:[A-Za-z0-9\-]+\.)*${anyCase('todoist.com')}(?:\/\S*)?)\s*$`,
-)
+const TEMPLATE_ID_FORMS = String.raw`(?:[A-Za-z0-9_\-]+|${anyCase('https')}:\/\/(?:[A-Za-z0-9\-]+\.)*${anyCase('todoist.com')}(?:\/\S*)?)`
+const TEMPLATE_ID_PATTERN = new RegExp(String.raw`^\s*${TEMPLATE_ID_FORMS}\s*$`)
 
 /** What a rejected template ID is told, instead of the pattern. */
 const TEMPLATE_ID_ERROR =
@@ -67,9 +66,29 @@ function extractTemplateId(input: string): string {
     return parsed.id
 }
 
+const APP_LINK = /^https:\/\/app\.todoist\.com\/app(?:[/?#]|$)/i
+
+/**
+ * What a Todoist link names, or null. Tasks, projects, sections and comments
+ * are read only from the app's links; templates also from the gallery, which
+ * lives on todoist.com. The link is read as sent, never re-serialised.
+ */
+function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
+    const trimmed = input.trim()
+    if (!/^https:\/\//i.test(trimmed)) return null
+    const link = parseTodoistUrl(trimmed)
+    return link && (link.type === 'template' || APP_LINK.test(trimmed)) ? link : null
+}
+
 function isTodoistHost(hostname: string): boolean {
     const host = hostname.toLowerCase()
     return host === 'todoist.com' || host.endsWith('.todoist.com')
 }
 
-export { extractTemplateId, TEMPLATE_ID_ERROR, TEMPLATE_ID_PATTERN }
+export {
+    extractTemplateId,
+    parseTodoistLink,
+    TEMPLATE_ID_ERROR,
+    TEMPLATE_ID_FORMS,
+    TEMPLATE_ID_PATTERN,
+}

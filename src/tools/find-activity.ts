@@ -16,7 +16,7 @@ import {
     PageFields,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
-import { optionalString } from '../utils/schema-helpers.js'
+import { optionalString, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const IsoDateOrDateTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
@@ -54,11 +54,7 @@ const ArgsSchema = {
         'Exclusive end of the activity range, as an ISO 8601 date or date-time. For all events on 2026-08-02, use "2026-08-03T00:00:00-04:00". Natural-language dates such as "tomorrow" are not supported.',
     ),
 
-    limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(ApiLimits.ACTIVITY_MAX)
+    limit: pageLimit(ApiLimits.ACTIVITY_MAX)
         .default(ApiLimits.ACTIVITY_DEFAULT)
         .describe('Maximum number of activity events to return.'),
 
@@ -117,24 +113,32 @@ const findActivity = {
         if (projectId) apiArgs.parentProjectId = projectId
         if (taskId) apiArgs.parentItemId = taskId
         if (initiatorId) apiArgs.initiatorId = initiatorId
-        if (dateFrom) apiArgs.dateFrom = dateFrom
         if (dateTo) apiArgs.dateTo = dateTo
 
-        const { results, nextCursor } = await client.getActivityLogs(apiArgs).catch((error) => {
+        const tooOld = (error: unknown) => {
             if (!isActivityHistoryLimitError(error)) throw error
-            // Without dateFrom the API starts at the oldest activity the plan keeps.
-            throw dateFrom
-                ? new ActivityHistoryLimitError(
-                      `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan). Retry without dateFrom, keeping everything else, and tell the user that older activity needs a plan upgrade.`,
-                      'date_from_too_old',
-                      error,
-                  )
-                : new ActivityHistoryLimitError(
-                      `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
-                      'date_to_too_old',
-                      error,
-                  )
-        })
+            throw new ActivityHistoryLimitError(
+                `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
+                error,
+            )
+        }
+        let startsLater = false
+        const getLogs = dateFrom
+            ? client.getActivityLogs({ ...apiArgs, dateFrom }).catch((error: unknown) => {
+                  if (!isActivityHistoryLimitError(error)) throw error
+                  // Without dateFrom the API starts at the oldest activity the plan
+                  // keeps. A cursor from that shorter page belongs to it too.
+                  startsLater = true
+                  return client.getActivityLogs(apiArgs).catch(tooOld)
+              })
+            : client.getActivityLogs(apiArgs).catch(tooOld)
+        const { results, nextCursor } = await getLogs
+        if (startsLater) {
+            // stderr, which the host logs as JSON; stdout carries the stdio protocol.
+            console.warn(`${ToolNames.FIND_ACTIVITY}: searched only the activity the plan keeps`, {
+                fallback: 'date_from_dropped',
+            })
+        }
         const events = results.map(mapActivityEvent)
 
         return {
@@ -142,9 +146,16 @@ const findActivity = {
                 events,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
-                notes: events.length
-                    ? [`Display event times in ${await getActivityTimeZone(client)}.`]
-                    : ['Activity logs only show recent events.'],
+                notes: [
+                    ...(startsLater
+                        ? [
+                              `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so only the part of the range it keeps was searched.${nextCursor ? ' Leave out dateFrom when fetching the next page.' : ''} Tell the user that older activity needs a plan upgrade.`,
+                          ]
+                        : []),
+                    events.length
+                        ? `Display event times in ${await getActivityTimeZone(client)}.`
+                        : 'Activity logs only show recent events.',
+                ],
             },
         }
     },
