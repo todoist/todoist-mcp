@@ -224,6 +224,7 @@ const ERROR_NAMES = new Set([
     'DurationParseError',
     'ErrorWithContext',
     'ProjectAccessError',
+    'ProjectInsightsUnavailableError',
     'UnconfirmedCreateError',
 ])
 // The SDK gives these the stack of a bare `new Error()`, made where the request was.
@@ -299,8 +300,10 @@ function loggedError(error: unknown, depth: number): LoggedError {
  * The Todoist API's tag, code and retry delay. The API's fields are snake_case, and
  * the SDK camel-cases a Sync command's. A `TodoistSyncError` keeps them only on its
  * failed command in `syncStatus`, its `responseData` being that command's free-form
- * extras, and `ActivityHistoryLimitError` copies the tag onto itself.
+ * extras, and an explained refusal copies the tag onto itself.
  */
+const EXPLAINED_REFUSALS = new Set(['ActivityHistoryLimitError', 'ProjectInsightsUnavailableError'])
+
 function apiFailure(
     name: string,
     fields: Record<string, unknown>,
@@ -318,7 +321,7 @@ function apiFailure(
         tag:
             source.error_tag ??
             source.errorTag ??
-            (name === 'ActivityHistoryLimitError' ? fields.tag : undefined),
+            (EXPLAINED_REFUSALS.has(name) ? fields.tag : undefined),
         code: source.error_code ?? source.errorCode,
         retryAfter:
             extra.retry_after ??

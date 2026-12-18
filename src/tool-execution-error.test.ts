@@ -101,6 +101,26 @@ describe('formatToolExecutionError', () => {
         expect(output).toContain('Try next: Fix the field hints above and retry.')
     })
 
+    it.each([
+        [403, false],
+        [400, false],
+        [429, true],
+        [503, true],
+    ])('shows the retry delay of an HTTP %i only when waiting can help', (status, shown) => {
+        const output = formatToolExecutionError({
+            responseData: {
+                error: 'Refused',
+                error_code: 1,
+                error_tag: 'FORBIDDEN',
+                http_code: status,
+                error_extra: { event_id: 'abc123', retry_after: 7 },
+            },
+        })
+
+        expect(output).toContain('event_id: abc123')
+        expect(output.includes('retry_after: 7')).toBe(shown)
+    })
+
     it('supports canonical Todoist snake_case error payloads', () => {
         const output = formatToolExecutionError({
             responseData: {

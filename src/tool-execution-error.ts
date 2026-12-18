@@ -1,5 +1,5 @@
 import { ZodError } from 'zod'
-import type { ToolName } from './utils/tool-names.js'
+import { type ToolName, ToolNames } from './utils/tool-names.js'
 
 type ApiErrorInfo = {
     statusCode?: number
@@ -124,7 +124,7 @@ function extractStatusCodeFromText(message: string | undefined): number | undefi
     return toNumber(match[1])
 }
 
-function summarizeDetails(value: unknown): string | undefined {
+function summarizeDetails(value: unknown, skip?: ReadonlySet<string>): string | undefined {
     const primitive = toStringValue(value)
     if (primitive) {
         return sanitizeErrorText(primitive)
@@ -165,7 +165,7 @@ function summarizeDetails(value: unknown): string | undefined {
     const parts: string[] = []
     for (const [key, entry] of Object.entries(value)) {
         const asText = toStringValue(entry)
-        if (!asText) {
+        if (!asText || skip?.has(key)) {
             continue
         }
 
@@ -461,6 +461,8 @@ function resolveApiErrorFields(error: unknown) {
     return { errorRecord, errorCauseRecord, responseData, statusCode }
 }
 
+const RETRY_DELAY_KEYS: ReadonlySet<string> = new Set(['retry_after', 'retryAfter'])
+
 function extractApiErrorInfo(error: unknown): ApiErrorInfo | null {
     const {
         errorRecord,
@@ -506,13 +508,17 @@ function extractApiErrorInfo(error: unknown): ApiErrorInfo | null {
         rawMessageCandidates.find((candidate) => !isGenericHttpMessage(candidate)) ||
         rawMessageCandidates[0]
 
+    // The API sends a retry delay with every error. Shown on a refusal, it reads as
+    // an invitation to wait and send the same request again.
+    const waitHelps = statusCode === 429 || (statusCode !== undefined && statusCode >= 500)
+    const skip = waitHelps ? undefined : RETRY_DELAY_KEYS
     const details = firstDefined(
-        summarizeDetails(responseData?.errorExtra),
-        summarizeDetails(responseData?.error_extra),
-        summarizeDetails(responseData?.details),
-        summarizeDetails(responseData?.errorDetails),
-        summarizeDetails(responseData?.errors),
-        summarizeDetails(errorRecord?.details),
+        summarizeDetails(responseData?.errorExtra, skip),
+        summarizeDetails(responseData?.error_extra, skip),
+        summarizeDetails(responseData?.details, skip),
+        summarizeDetails(responseData?.errorDetails, skip),
+        summarizeDetails(responseData?.errors, skip),
+        summarizeDetails(errorRecord?.details, skip),
     )
 
     const fieldHints = extractFieldHints(responseData)
@@ -616,22 +622,76 @@ export class ProjectAccessError extends Error {
 }
 
 /**
- * The activity log refused a date older than the user's plan keeps. The message is the
- * recovery advice, shown as written. The API's
- * refusal is kept as the cause, and its tag and code are copied up, since a logged
- * cause's response sits deeper than the log line prints.
+ * An API refusal no retry gets past. The message is the recovery advice, shown as
+ * written. The refusal is kept as the cause, and its status, tag and code are copied
+ * up, since a logged cause's response sits deeper than the log line prints.
  */
-export class ActivityHistoryLimitError extends Error {
+abstract class ExplainedRefusalError extends Error {
+    readonly httpStatusCode?: number
     readonly tag?: string
     readonly code?: string | number
 
     constructor(message: string, cause: unknown) {
         super(message, { cause })
-        this.name = 'ActivityHistoryLimitError'
         const info = extractApiErrorInfo(cause)
+        this.httpStatusCode = info?.statusCode
         this.tag = info?.tag
         this.code = info?.code
     }
+}
+
+/** The activity log refused a date older than the user's plan keeps. */
+export class ActivityHistoryLimitError extends ExplainedRefusalError {
+    constructor(message: string, cause: unknown) {
+        super(message, cause)
+        this.name = 'ActivityHistoryLimitError'
+    }
+}
+
+/** Project insights refused the kind of project, or the plan it is on. */
+export class ProjectInsightsUnavailableError extends ExplainedRefusalError {
+    constructor(message: string, cause: unknown) {
+        super(message, cause)
+        this.name = 'ProjectInsightsUnavailableError'
+    }
+}
+
+const NO_RETRY = 'It is not a permission problem, and retrying will not help.'
+const INSIGHTS_PLAN_REFUSALS = {
+    project: `The user's plan does not include project insights: a personal project needs Pro, and a workspace project needs a Business workspace. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+    health: `The workspace's plan does not include project health, which needs Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+    workspace: `The workspace's plan does not include project insights, which need Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+}
+
+/**
+ * Explains project insights' refusals of a project's kind or plan, so the model stops
+ * and tells the user rather than retrying. Project health covers only workspace
+ * projects; the rest needs Pro for a personal project and Business for a workspace.
+ * Matched on status and tag, since only these endpoints give them for these reasons.
+ * Any other error is returned as it is.
+ */
+export function explainProjectInsightsRefusal(
+    error: unknown,
+    scope: keyof typeof INSIGHTS_PLAN_REFUSALS,
+): unknown {
+    const info = extractApiErrorInfo(error)
+    const tag = info?.tag?.toUpperCase()
+    if (scope === 'health' && info?.statusCode === 400 && tag === 'BAD_REQUEST') {
+        return new ProjectInsightsUnavailableError(
+            `Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, ${ToolNames.GET_PROJECT_ACTIVITY_STATS} gives completion counts on a Pro plan.`,
+            error,
+        )
+    }
+    if (info?.statusCode === 403 && tag === 'FORBIDDEN') {
+        return new ProjectInsightsUnavailableError(INSIGHTS_PLAN_REFUSALS[scope], error)
+    }
+    if (info?.statusCode === 403 && tag === 'PROJECT_INSIGHTS_NOT_ENABLED') {
+        return new ProjectInsightsUnavailableError(
+            `Project insights are turned off for this project. ${NO_RETRY} Tell the user they need turning on for the project in Todoist.`,
+            error,
+        )
+    }
+    return error
 }
 
 /**
@@ -832,7 +892,7 @@ export function formatToolExecutionError(error: unknown): string {
         error instanceof DueStringParseError ||
         error instanceof ProjectAccessError ||
         error instanceof AmbiguousUserError ||
-        error instanceof ActivityHistoryLimitError
+        error instanceof ExplainedRefusalError
     ) {
         return error.message
     }

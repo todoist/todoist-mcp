@@ -2,7 +2,8 @@ import { removeNullFields } from '@todoist/mcp-core'
 import type { TodoistApi, WorkspaceInsights } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
-import { TEST_ERRORS } from '../utils/test-helpers.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
+import { createApiError, TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { workspaceResolver } from '../utils/workspace-resolver.js'
 import { getWorkspaceInsights } from './get-workspace-insights.js'
@@ -170,5 +171,28 @@ describe('get-workspace-insights tool', () => {
         await expect(
             getWorkspaceInsights.execute({ workspaceIdOrName: 'Engineering' }, mockTodoistApi),
         ).rejects.toThrow(TEST_ERRORS.API_RATE_LIMIT)
+    })
+
+    it('should say the workspace needs Business when its plan leaves out insights', async () => {
+        mockResolveWorkspace.mockResolvedValue({
+            workspaceId: 'ws-1',
+            workspaceName: 'Engineering',
+        })
+        mockTodoistApi.getWorkspaceInsights.mockRejectedValue(
+            createApiError({
+                status: 403,
+                error: 'Project insights are not available on your current plan',
+                tag: 'FORBIDDEN',
+                code: 1,
+            }),
+        )
+
+        const error = await getWorkspaceInsights
+            .execute({ workspaceIdOrName: 'Engineering' }, mockTodoistApi)
+            .catch((caught: unknown) => caught)
+
+        expect(formatToolExecutionError(error)).toBe(
+            "The workspace's plan does not include project insights, which need Business. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+        )
     })
 })

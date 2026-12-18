@@ -8,7 +8,8 @@ import {
 } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { registerTools } from '../mcp-helpers.js'
-import { TEST_ERRORS } from '../utils/test-helpers.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
+import { createApiError, TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getProjectHealth } from './get-project-health.js'
 
@@ -163,5 +164,120 @@ describe('get-project-health tool', () => {
         await expect(
             getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi),
         ).rejects.toThrow(TEST_ERRORS.API_RATE_LIMIT)
+    })
+
+    describe('when project insights refuse the project', () => {
+        // What the model reads: the error as the server formats it for the reply.
+        async function errorText(): Promise<string> {
+            const error = await getProjectHealth
+                .execute({ projectId: 'proj-123' }, mockTodoistApi)
+                .then(() => {
+                    throw new Error('expected get-project-health to fail')
+                })
+                .catch((caught: unknown) => caught)
+            return formatToolExecutionError(error)
+        }
+        const planRefusal = createApiError({
+            status: 403,
+            error: 'Project insights are not available on your current plan',
+            tag: 'FORBIDDEN',
+            code: 1,
+        })
+
+        it('should say health covers only workspace projects, whatever progress says', async () => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(
+                createApiError({
+                    status: 400,
+                    error: 'Project Health is only available for workspace projects',
+                    tag: 'BAD_REQUEST',
+                    code: 42,
+                }),
+            )
+            mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
+
+            await expect(errorText()).resolves.toBe(
+                'Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, get-project-activity-stats gives completion counts on a Pro plan.',
+            )
+        })
+
+        it("should say the workspace's plan leaves out health", async () => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(planRefusal)
+            mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
+
+            await expect(errorText()).resolves.toBe(
+                "The workspace's plan does not include project health, which needs Business. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+            )
+        })
+
+        it('should say which plans have progress when only progress is refused', async () => {
+            mockTodoistApi.getProjectHealth.mockResolvedValue(createMockHealth())
+            mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
+
+            await expect(errorText()).resolves.toBe(
+                "The user's plan does not include project insights: a personal project needs Pro, and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+            )
+        })
+
+        it('should say when insights are turned off for the project', async () => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(
+                createApiError({
+                    status: 403,
+                    error: 'Project insights are not enabled for this project',
+                    tag: 'PROJECT_INSIGHTS_NOT_ENABLED',
+                    code: 597,
+                }),
+            )
+            mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
+
+            await expect(errorText()).resolves.toBe(
+                'Project insights are turned off for this project. It is not a permission problem, and retrying will not help. Tell the user they need turning on for the project in Todoist.',
+            )
+        })
+
+        it.each([
+            createApiError({
+                status: 400,
+                error: 'Invalid argument value',
+                tag: 'INVALID_ARGUMENT_VALUE',
+                code: 20,
+            }),
+            createApiError({
+                status: 404,
+                error: 'Project not found',
+                tag: 'NOT_FOUND',
+                code: 478,
+            }),
+            createApiError({
+                status: 403,
+                error: 'Insufficient scope',
+                tag: 'AUTH_INSUFFICIENT_TOKEN_SCOPE',
+                code: 403,
+            }),
+        ])('should pass other failures through as they are', async (failure) => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(failure)
+            mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
+
+            await expect(
+                getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi),
+            ).rejects.toBe(failure)
+        })
+
+        it('should still ask for health and progress at once', async () => {
+            let answerHealth: (health: ProjectHealth) => void = () => {}
+            mockTodoistApi.getProjectHealth.mockReturnValue(
+                new Promise((resolve) => {
+                    answerHealth = resolve
+                }),
+            )
+            mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
+
+            const result = getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi)
+            expect(mockTodoistApi.getProjectProgress).toHaveBeenCalledWith('proj-123')
+            answerHealth(createMockHealth())
+
+            expect((await result).structuredContent).toMatchObject({
+                health: { status: 'ON_TRACK' },
+            })
+        })
     })
 })
