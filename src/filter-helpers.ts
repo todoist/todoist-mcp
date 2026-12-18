@@ -30,6 +30,29 @@ export async function resolveResponsibleUser(
 }
 
 /**
+ * A filter as one query. An unescaped comma separates lists, and the API splits a
+ * query at every one, parentheses or not, so a filter wrapped to combine with others
+ * would break apart. Joined with `|`, the lists are searched at once.
+ */
+export function asSingleQuery(filter: string): string {
+    const lists: string[] = []
+    let list = ''
+    let escaped = false
+    for (const char of filter) {
+        if (char === ',' && !escaped) {
+            lists.push(list)
+            list = ''
+        } else {
+            list += char
+            escaped = !escaped && char === '\\'
+        }
+    }
+    lists.push(list)
+    const kept = lists.map((part) => part.trim()).filter(Boolean)
+    return kept.length > 1 ? kept.map((part) => `(${part})`).join(' | ') : (kept[0] ?? '')
+}
+
+/**
  * Appends a filter component to a query string with proper ' & ' separator.
  * @param query - The existing query string
  * @param filterComponent - The filter component to append

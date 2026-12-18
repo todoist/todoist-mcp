@@ -577,6 +577,30 @@ describe('formatToolExecutionError', () => {
         })
     })
 
+    describe('unparseable filter queries (INVALID_SEARCH_QUERY)', () => {
+        // The shape the SDK throws for a filter query Todoist cannot parse.
+        const invalidQuery = Object.assign(new Error('HTTP 400: Bad Request'), {
+            httpStatusCode: 400,
+            responseData: {
+                error: 'The search query is incorrect',
+                error_code: 55,
+                error_tag: 'INVALID_SEARCH_QUERY',
+                http_code: 400,
+            },
+        })
+
+        it('says how to write the query instead of the generic 400 hint', () => {
+            const output = formatToolExecutionError(invalidQuery)
+
+            expect(output).toContain(
+                'Try next: Todoist could not parse the filter query. Join conditions with & (and), | (or) and ! (not), never the words AND, OR or NOT',
+            )
+            expect(output).toContain('use find-completed-tasks for finished tasks')
+            expect(output).toContain('pass a corrected copy as `filter`')
+            expect(output).not.toContain('Check parameter values and formats')
+        })
+    })
+
     describe('unparseable dates (INVALID_DATE)', () => {
         const invalidDate = Object.assign(new Error('Date is invalid'), {
             httpStatusCode: 400,

@@ -21,7 +21,6 @@ import {
     type WorkspaceProject,
     type WorkspaceProjectSummary,
 } from '@todoist/sdk'
-import z from 'zod'
 import { getRateLimitDetails, ProjectAccessError } from './tool-execution-error.js'
 import { ApiLimits, OutputLimits } from './utils/constants.js'
 import { countGraphemes, previewDescription } from './utils/description-preview.js'
@@ -690,15 +689,6 @@ function mapActivityExtraData(extraData: ActivityEvent['extraData']) {
     return mapped
 }
 
-const ErrorSchema = z.object({
-    httpStatusCode: z.number(),
-    responseData: z.object({
-        error: z.string(),
-        errorCode: z.number(),
-        errorTag: z.string(),
-    }),
-})
-
 /**
  * Normalize first-page cursor values commonly emitted by schema-driven clients.
  */
@@ -718,23 +708,8 @@ async function getTasksByFilter({
     limit: number | undefined
     cursor: string | undefined
 }) {
-    try {
-        const { results, nextCursor } = await client.getTasksByFilter({ query, cursor, limit })
-        const tasks = results.map(mapTask)
-        return { tasks, nextCursor }
-    } catch (error) {
-        const parsedError = ErrorSchema.safeParse(error)
-        if (!parsedError.success) {
-            throw error
-        }
-        const { responseData } = parsedError.data
-        if (responseData.errorTag === 'INVALID_SEARCH_QUERY') {
-            throw new Error(`Invalid filter query: ${query}`)
-        }
-        throw new Error(
-            `${responseData.error} (tag: ${responseData.errorTag}, code: ${responseData.errorCode})`,
-        )
-    }
+    const { results, nextCursor } = await client.getTasksByFilter({ query, cursor, limit })
+    return { tasks: results.map(mapTask), nextCursor }
 }
 
 /**

@@ -274,6 +274,18 @@ const SCENARIOS: Scenario[] = [
         guards: 'view-attachment: takes the comment ID, not a file URL',
     },
     {
+        // The words AND, OR and NOT are the commonest reason Todoist refuses a filter.
+        id: 'filter-operators',
+        prompt: 'Find my tasks that are priority 1 or priority 2 but not in my Inbox.',
+        expect: [ToolNames.FIND_TASKS],
+        check: (input) => {
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            if (!filter) return `no filter: ${JSON.stringify(input)}`
+            return /\b(AND|OR|NOT)\b/i.test(filter) ? `word operator in filter: ${filter}` : null
+        },
+        guards: 'input field description: join filter conditions with &, | and !',
+    },
+    {
         id: 'label-by-name',
         prompt: 'Show me my tasks labelled urgent.',
         expect: [ToolNames.FIND_TASKS, ToolNames.FIND_LABELS],

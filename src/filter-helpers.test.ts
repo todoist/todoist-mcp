@@ -1,6 +1,7 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { describe, expect, it, vi } from 'vitest'
 import {
+    asSingleQuery,
     buildResponsibleUserQueryFilter,
     filterTasksByResponsibleUser,
     resolveResponsibleUser,
@@ -10,6 +11,24 @@ import { createMockUser } from './utils/test-helpers.js'
 import { userResolver } from './utils/user-resolver.js'
 
 describe('filter helpers', () => {
+    describe('asSingleQuery', () => {
+        it.each([
+            ['one list', 'today | overdue', 'today | overdue'],
+            ['two lists', 'today, overdue', '(today) | (overdue)'],
+            [
+                'three lists, spaced',
+                ' p1 ,  #Work & today, @home ',
+                '(p1) | (#Work & today) | (@home)',
+            ],
+            ['an escaped comma', '#One\\, Two', '#One\\, Two'],
+            ['an escaped backslash before a comma', '#A\\\\, today', '(#A\\\\) | (today)'],
+            ['empty lists', 'today,, ,overdue,', '(today) | (overdue)'],
+            ['spaces alone', '   ', ''],
+        ])('should read %s', (_, filter, expected) => {
+            expect(asSingleQuery(filter)).toBe(expected)
+        })
+    })
+
     describe('resolveResponsibleUser', () => {
         it('passes an ambiguous partial name on rather than saying nobody was found', async () => {
             userResolver.clearCache()

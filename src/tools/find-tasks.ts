@@ -2,10 +2,11 @@ import { escapeFilterToken, GetTasksArgs, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import {
     appendToQuery,
+    asSingleQuery,
     buildResponsibleUserQueryFilter,
     filterTasksByResponsibleUser,
-    RESPONSIBLE_USER_FILTERING,
     resolveResponsibleUser,
+    RESPONSIBLE_USER_FILTERING,
 } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
 import {
@@ -76,7 +77,7 @@ const ArgsSchema = {
         .optional()
         .describe(
             'A raw Todoist filter query string (e.g. "today", "p1", "##Work", "(today | overdue) & p1"). ' +
-                'Combined with other filters using AND. Cannot be used with projectId, sectionId, parentId, or filterIdOrName.',
+                'Join conditions with &, | and !. Cannot be used with projectId, sectionId, parentId, or filterIdOrName.',
         ),
     filterIdOrName: z
         .string()
@@ -149,6 +150,7 @@ const findTasks = {
             const resolved = await filterResolver.resolveFilter(client, filterIdOrName)
             resolvedFilter = resolved.filterQuery
         }
+        resolvedFilter = resolvedFilter && asSingleQuery(resolvedFilter)
 
         // A search that filters on assignment in its query needs the user's ID only to tell
         // whether a named assignee is the user. Look the user up before the assignee: the

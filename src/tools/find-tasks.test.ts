@@ -1547,6 +1547,30 @@ ${'Background notes. '.repeat(100)}`
             })
         })
 
+        // The API splits a query into lists at every unescaped comma, so the lists of
+        // a wrapped filter would break apart.
+        it('should search the lists of a comma-separated filter at once', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filter: 'today, overdue', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    query: '((today) | (overdue)) & !assigned to: others',
+                }),
+            )
+        })
+
+        it('should treat a filter of spaces as none', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filter: '   ', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '!assigned to: others' }),
+            )
+        })
+
         it('should combine filter with searchText using AND', async () => {
             const mockResponse = { tasks: [], nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
@@ -1707,6 +1731,21 @@ ${'Background notes. '.repeat(100)}`
                 cursor: undefined,
                 limit: 10,
             })
+        })
+
+        it('should search the lists of a comma-separated saved filter at once', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today, overdue',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '((today) | (overdue))' }),
+            )
         })
 
         it('should throw an error when both filter and filterIdOrName are provided', async () => {
