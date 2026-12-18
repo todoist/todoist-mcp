@@ -1,6 +1,7 @@
-import type { Comment, TodoistApi } from '@todoist/sdk'
+import { type Comment, getTaskCommentUrl, type TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { createMockUser } from '../utils/test-helpers.js'
+import { ObjectNotFoundError } from '../tool-execution-error.js'
+import { createApiError, createMockUser } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { findComments } from './find-comments.js'
 
@@ -31,7 +32,7 @@ function createMockComment(overrides: Partial<Comment> = {}): Comment {
 
 describe(`${FIND_COMMENTS} tool`, () => {
     beforeEach(() => {
-        vi.clearAllMocks()
+        vi.resetAllMocks()
         mockTodoistApi.getUser.mockResolvedValue(createMockUser())
     })
 
@@ -274,6 +275,151 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     mockTodoistApi,
                 ),
             ).rejects.toThrow('Cannot provide multiple search parameters.')
+        })
+    })
+
+    describe('IDs of another type or form', () => {
+        const ID = '6cfCcrrCFg2xP94Q'
+        const page = { results: [createMockComment({ id: 'c1' })], nextCursor: null }
+        const taskMiss = createApiError({ status: 404, error: 'Task not found' })
+        const projectMiss = createApiError({ status: 404, error: 'Project not found' })
+
+        it.each([
+            ['a task: prefix', { taskId: `task:${ID}` }, { taskId: ID }, 'task'],
+            ['spaces around the ID', { taskId: `  ${ID} ` }, { taskId: ID }, 'task'],
+            [
+                'a project: prefix on a task ID',
+                { taskId: `project:${ID}` },
+                { projectId: ID },
+                'project',
+            ],
+            [
+                'a task link',
+                { taskId: `https://app.todoist.com/app/task/buy-milk-${ID}` },
+                { taskId: ID },
+                'task',
+            ],
+        ])('should read %s', async (_, args, sent, searchType) => {
+            mockTodoistApi.getComments.mockResolvedValue(page)
+
+            const result = await findComments.execute(args, mockTodoistApi)
+
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledWith(expect.objectContaining(sent))
+            expect(result.structuredContent).toMatchObject({ searchType, searchId: ID })
+        })
+
+        it('should get the comment a comment link names', async () => {
+            mockTodoistApi.getComment.mockResolvedValue(createMockComment({ id: 'c1' }))
+
+            const result = await findComments.execute(
+                { taskId: getTaskCommentUrl(ID, '6cfCcrrCFg2xP94R') },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getComment).toHaveBeenCalledWith('6cfCcrrCFg2xP94R')
+            expect(result.structuredContent.searchType).toBe('single')
+        })
+
+        it('should refuse a link it cannot read', async () => {
+            await expect(
+                findComments.execute(
+                    { taskId: 'https://app.todoist.com/app/today' },
+                    mockTodoistApi,
+                ),
+            ).rejects.toThrow('Could not read a task, project or comment ID from that link.')
+            expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
+        })
+
+        it('should list the project a task ID names when no task has it', async () => {
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(page)
+
+            const result = await findComments.execute({ taskId: ID }, mockTodoistApi)
+
+            expect(mockTodoistApi.getComments).toHaveBeenNthCalledWith(
+                1,
+                expect.objectContaining({ taskId: ID }),
+            )
+            expect(mockTodoistApi.getComments).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({ projectId: ID }),
+            )
+            expect(result.structuredContent).toMatchObject({
+                searchType: 'project',
+                searchId: ID,
+                comments: [expect.objectContaining({ id: 'c1' })],
+            })
+        })
+
+        it('should list the task a project ID names when no project has it', async () => {
+            mockTodoistApi.getComments
+                .mockRejectedValueOnce(projectMiss)
+                .mockResolvedValueOnce(page)
+
+            const result = await findComments.execute({ projectId: ID }, mockTodoistApi)
+
+            expect(mockTodoistApi.getComments).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({ taskId: ID }),
+            )
+            expect(result.structuredContent).toMatchObject({ searchType: 'task', searchId: ID })
+        })
+
+        it('should say nothing has the ID when neither a task nor a project does', async () => {
+            mockTodoistApi.getComments
+                .mockRejectedValueOnce(taskMiss)
+                .mockRejectedValueOnce(projectMiss)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(ObjectNotFoundError)
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}. It may have been deleted.`,
+            )
+            expect((error as Error).cause).toBe(taskMiss)
+        })
+
+        it.each([
+            ['a later page', { taskId: ID, cursor: 'next-page' }],
+            ['a legacy numeric ID', { taskId: '8485093748' }],
+        ])('should not try the other type for %s', async (_, args) => {
+            mockTodoistApi.getComments.mockRejectedValue(taskMiss)
+
+            const error = await findComments
+                .execute(args, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(taskMiss)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        it.each([
+            ['a server error', createApiError({ status: 503, error: 'Service Unavailable' })],
+            ['a rate limit', createApiError({ status: 429, error: 'Too many requests' })],
+        ])('should not try the other type after %s', async (_, failure) => {
+            mockTodoistApi.getComments.mockRejectedValue(failure)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(failure)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        it('should keep a failure of the second lookup as it is', async () => {
+            const failure = createApiError({ status: 503, error: 'Service Unavailable' })
+            mockTodoistApi.getComments
+                .mockRejectedValueOnce(taskMiss)
+                .mockRejectedValueOnce(failure)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(failure)
         })
     })
 
