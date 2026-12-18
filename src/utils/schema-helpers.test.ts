@@ -13,11 +13,11 @@ describe('pageLimit', () => {
         expect(limit.parse(100)).toBe(100)
     })
 
-    it.each([0, -1, 2.5])('should still reject %s', (value) => {
+    it.each([0, -1, 2.5, 500.5])('should still reject %s', (value) => {
         expect(limit.safeParse(value).success).toBe(false)
     })
 
     it('should still advertise the maximum', () => {
-        expect(z.toJSONSchema(limit)).toMatchObject({ type: 'integer', minimum: 1, maximum: 100 })
+        expect(z.toJSONSchema(limit)).toEqual(z.toJSONSchema(z.number().int().min(1).max(100)))
     })
 })
