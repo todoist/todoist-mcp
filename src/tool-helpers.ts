@@ -278,6 +278,8 @@ export async function explainMissingProject(
         if (getRateLimitDetails(error)) throw error
         return new ProjectAccessError(
             `Project ${id} was not found or the user can't access it. If it's a workspace project they haven't joined, ${ToolNames.FIND_PROJECTS} with includeUnjoined lists the ones they can join.`,
+            false,
+            true,
         )
     }
 

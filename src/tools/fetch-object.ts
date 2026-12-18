@@ -8,7 +8,12 @@ import type {
 } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ObjectNotFoundError, ProjectAccessError } from '../tool-execution-error.js'
+import {
+    ErrorWithContext,
+    getRateLimitDetails,
+    ObjectNotFoundError,
+    ProjectAccessError,
+} from '../tool-execution-error.js'
 import {
     explainMissingProject,
     fetchUnjoinedWorkspaceProjects,
@@ -134,7 +139,8 @@ const fetchObject = {
         }
         const { type } = named
         // A bare ID with a type the model chose may name another kind of object.
-        const guess = args.type !== undefined && type !== 'template' && BARE_ID.test(args.id.trim())
+        const bareTyped = args.type !== undefined && BARE_ID.test(args.id.trim())
+        const guess = bareTyped && type !== 'template'
         const corrected = async (found: Found) => {
             const { structuredContent } = await read(found.type, found)
             if (found.type === type) return { structuredContent }
@@ -149,19 +155,36 @@ const fetchObject = {
         // Looked up raw, the typed type first, so a miss tries the other types
         // before scanning for a workspace project to join.
         if (guess && type !== 'task') {
-            return corrected(await findById(client, id, [type, ...otherTypes(type)]))
+            let found: Found
+            try {
+                found = await LOOKUPS[type](client, id)
+            } catch (error) {
+                if (extractHttpStatusCode(error) !== 404) throw failure(type, id, error)
+                found = await findById(client, id, otherTypes(type), error)
+            }
+            return corrected(found)
         }
         try {
             return await readObject(client, type, id, includeChildren)
         } catch (error) {
-            if (!guess || extractHttpStatusCode(error) !== 404) throw failure(type, id, error)
-            return corrected(await findById(client, id, otherTypes(type), error))
+            const missed = extractHttpStatusCode(error) === 404
+            if (guess && missed)
+                return corrected(await findById(client, id, otherTypes(type), error))
+            // Other types aren't tried for a template, so a guessed one is left to the caller.
+            if (bareTyped && missed) {
+                throw new ErrorWithContext(
+                    error,
+                    `If the type was a guess, call ${ToolNames.FETCH_OBJECT} again without type.`,
+                )
+            }
+            throw failure(type, id, error)
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
 function failure(type: ObjectType, id: string, error: unknown): Error {
-    if (error instanceof ProjectAccessError) return error
+    // A rate limit is shown as the API gave it, so its status and delay stay readable.
+    if (error instanceof ProjectAccessError || getRateLimitDetails(error)) return error as Error
     return new Error(
         `Failed to fetch ${type} with id ${id}: ${error instanceof Error ? error.message : String(error)}`,
         { cause: error },
@@ -376,8 +399,11 @@ async function findById(
     // they can join. Scanning for one costs requests only once nothing was found.
     const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
     if (missing.unjoined) throw missing
+    const unjoined = missing.scanFailed
+        ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
+        : ''
     throw new ObjectNotFoundError(
-        `No task, project, section or comment the user can see has the ID ${id}. For a template, pass type "template".`,
+        `No task, project, section or comment the user can see has the ID ${id}.${unjoined} For a template, pass type "template".`,
         firstMiss,
     )
 }
