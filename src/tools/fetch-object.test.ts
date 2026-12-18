@@ -333,11 +333,16 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 id: 'https:task123',
                 message: "Could not read a template ID from that URL. Pass the template's ID.",
             },
-            {
+            ...[
+                'https://attacker.example/app/task/buy-milk-task123',
+                'https://nottodoist.com/app/task/buy-milk-task123',
+                'https://todoist.com.attacker.example/app/task/buy-milk-task123',
+                'https://todoist.com@attacker.example/app/task/buy-milk-task123',
+            ].map((id) => ({
                 type: 'task',
-                id: 'https://attacker.example/app/task/buy-milk-task123',
+                id,
                 message: "Could not read a task ID from that URL. Pass the task's ID.",
-            },
+            })),
             {
                 type: 'task',
                 id: 'https://app.todoist.com/app/today',
@@ -407,7 +412,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         it('should read a URL on a Todoist subdomain the SDK does not list', async () => {
             mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
-            const id = 'https://beta.todoist.com/app/task/buy-milk-task123'
+            const id = 'https://unlisted.todoist.com/app/task/buy-milk-task123'
 
             expect(accepts('task', id)).toBe(true)
             await fetchObject.execute({ type: 'task', id }, mockTodoistApi)

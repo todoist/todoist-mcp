@@ -81,7 +81,7 @@ function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
     } catch {
         return null
     }
-    if (!isTodoistHost(url.hostname)) return null
+    if (!/^https?:$/.test(url.protocol) || !isTodoistHost(url.hostname)) return null
     const link = parseTodoistUrl(trimmed)
     if (link) return link
     url.hostname = 'todoist.com'
