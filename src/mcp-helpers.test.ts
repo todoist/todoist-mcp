@@ -641,9 +641,14 @@ describe('registerTools error path', () => {
         )
 
         const { logged, printed } = await loggedFailureOf({}, {}, forged)
+        const frame = '\n    at SecretProject (mcp-server-D7cSrZaR.js:1:12345)'
+        const noMessage = Object.assign(new Error(''), { name: '', stack: frame })
+        const colon = Object.assign(new Error('ok'), { name: '', stack: `: ok${frame}` })
 
-        expect(logged.error.name).toBe('Error')
+        expect(logged.error).toEqual({ name: 'Error' })
         expect(printed).not.toMatch(/Private|Secret/)
+        expect(loggedFailure({}, {}, noMessage).error).toEqual({ name: 'Error' })
+        expect(loggedFailure({}, {}, colon).error).toEqual({ name: 'Error' })
     })
 
     it('reads each field once and logs the value it read', async () => {
@@ -659,9 +664,10 @@ describe('registerTools error path', () => {
     it('keeps the name and code of a timeout, which Node keeps behind getters', async () => {
         const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
 
-        expect(loggedFailure({}, {}, timeout).error).toMatchObject({
+        expect(loggedFailure({}, {}, timeout).error).toEqual({
             name: 'TimeoutError',
             code: 23,
+            at: expect.any(Array),
         })
     })
 
@@ -682,11 +688,14 @@ describe('registerTools error path', () => {
     })
 
     it('keeps a tag only from the API or an activity refusal, and only known reasons', async () => {
-        const error = new Error('failed', {
-            cause: { tag: 'PRIVATE_PROJECT', reason: 'Private' },
-        })
+        const error = Object.assign(
+            new Error('failed', { cause: { tag: 'PRIVATE_PROJECT', reason: 'Private' } }),
+            { tag: 'PRIVATE_PROJECT' },
+        )
+        const logged = loggedFailure({}, {}, error).error
 
-        expect(loggedFailure({}, {}, error).error.cause).toEqual({ name: 'object' })
+        expect(logged.tag).toBeUndefined()
+        expect(logged.cause).toEqual({ name: 'object' })
     })
 
     it('keeps why the API refused an activity query', async () => {
@@ -714,7 +723,7 @@ describe('registerTools error path', () => {
             errorCode: 35,
             errorTag: 'LIMITS_REACHED',
             httpCode: 429,
-            errorExtra: { retryAfter: 10 },
+            errorExtra: { retryAfter: 10, error_tag: 'PRIVATE_PROJECT', error_code: 7 },
         }
         const raw = new TodoistSyncError(failure, {
             syncStatus: { 'command-1': 'ok', 'command-2': failure },
@@ -784,6 +793,19 @@ describe('registerTools error path', () => {
         const sdk = Object.assign(new TodoistRequestError('Private', 400), {
             stack: 'Error\n    at TaskClient.getTasks (task-client.js:59:58)',
         })
+        const sync = Object.assign(
+            new TodoistSyncError(
+                {
+                    error: 'Private',
+                    errorCode: 35,
+                    errorTag: 'LIMITS_REACHED',
+                    httpCode: 429,
+                    errorExtra: {},
+                },
+                { syncStatus: {}, tempIdMapping: {} },
+            ),
+            { stack: 'Error\n    at SyncClient.sync (sync-client.js:10:5)' },
+        )
 
         expect(loggedFailure({}, {}, borrowed).error).toEqual({ name: 'Error' })
         expect(loggedFailure({}, {}, shortened).error).toEqual({ name: 'Error' })
@@ -793,6 +815,9 @@ describe('registerTools error path', () => {
             httpStatusCode: 400,
             at: ['TaskClient.getTasks (task-client.js:59:58)'],
         })
+        expect(loggedFailure({}, {}, sync).error.at).toEqual([
+            'SyncClient.sync (sync-client.js:10:5)',
+        ])
     })
 
     // The SDK gives its errors the stack of the call that made the request.

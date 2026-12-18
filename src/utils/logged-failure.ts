@@ -302,31 +302,30 @@ function loggedError(error: unknown, depth: number): LoggedError {
 
 /**
  * The Todoist API's tag, code and retry delay. The API's fields are snake_case, and
- * the SDK camel-cases a Sync command's: a `TodoistSyncError` keeps them per command
- * in `syncStatus`, and `ActivityHistoryLimitError` copies the tag onto itself.
+ * the SDK camel-cases a Sync command's. A `TodoistSyncError` keeps them only on its
+ * failed command in `syncStatus`, its `responseData` being that command's free-form
+ * extras, and `ActivityHistoryLimitError` copies the tag onto itself.
  */
 function apiFailure(
     name: string,
     fields: Record<string, unknown>,
 ): { tag?: unknown; code?: unknown; retryAfter?: unknown } {
-    const data = asRecord(fields.responseData)
-    const command =
+    const source =
         name === 'TodoistSyncError'
             ? asRecord(
                   Object.values(asRecord(fields.syncStatus)).find(
                       (status) => typeof status === 'object' && status !== null,
                   ),
               )
-            : {}
-    const extra = asRecord(data.error_extra ?? data.errorExtra ?? command.errorExtra)
+            : asRecord(fields.responseData)
+    const extra = asRecord(source.error_extra ?? source.errorExtra)
     return {
         tag:
-            data.error_tag ??
-            data.errorTag ??
-            command.errorTag ??
+            source.error_tag ??
+            source.errorTag ??
             (name === 'ActivityHistoryLimitError' ? fields.tag : undefined),
-        code: data.error_code ?? data.errorCode ?? command.errorCode,
-        retryAfter: extra.retry_after ?? extra.retryAfter ?? data.retry_after ?? data.retryAfter,
+        code: source.error_code ?? source.errorCode,
+        retryAfter: extra.retry_after ?? extra.retryAfter,
     }
 }
 
