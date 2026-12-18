@@ -1,3 +1,9 @@
+## [24.3.4](https://github.com/todoist/todoist-mcp/compare/v24.3.3...v24.3.4) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-completed-tasks take date-times and search long ranges in part ([#883](https://github.com/todoist/todoist-mcp/issues/883)) ([2072c95](https://github.com/todoist/todoist-mcp/commit/2072c95ab838c9256a018549b785c40b5ea96a53))
+
 ## [24.3.3](https://github.com/todoist/todoist-mcp/compare/v24.3.2...v24.3.3) (2026-12-18)
 
 ### Bug Fixes
