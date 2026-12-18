@@ -17,6 +17,7 @@ import { formatToolExecutionError, ObjectNotFoundError } from '../tool-execution
 import {
     createApiError,
     createMockProject,
+    createMockSection,
     createMockTask,
     createMockTemplate,
     createMockWorkspace,
@@ -891,6 +892,62 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect((error as Error).message).toMatch(/^Failed to fetch task with id /)
             expect((error as Error).cause).toBe(failure)
         })
+
+        it.each([
+            ['task', 'getTask'],
+            ['project', 'getProject'],
+            ['section', 'getSection'],
+        ] as const)(
+            'should name the %s asked for when another type fails with something other than a miss',
+            async (type, typedLookup) => {
+                const failure = createApiError({ status: 503, error: 'Service Unavailable' })
+                for (const lookup of [
+                    'getTask',
+                    'getProject',
+                    'getSection',
+                    'getComment',
+                ] as const) {
+                    mockTodoistApi[lookup].mockRejectedValue(
+                        lookup === typedLookup
+                            ? createApiError({ status: 404, error: 'Not found' })
+                            : failure,
+                    )
+                }
+
+                const error = await fetchObject
+                    .execute({ type, id: ID }, mockTodoistApi)
+                    .catch((thrown: unknown) => thrown)
+
+                expect((error as Error).message).toMatch(
+                    new RegExp(`^Failed to fetch ${type} with id ${ID}: `),
+                )
+                expect((error as Error).cause).toBe(failure)
+            },
+        )
+
+        it.each([
+            ['project', 'getProject', createMockProject({ id: ID })],
+            ['section', 'getSection', createMockSection({ id: ID })],
+            ['comment', 'getComment', createMockComment({ id: ID })],
+        ] as const)(
+            'should return a %s found as typed without a note or other lookups',
+            async (type, lookup, object) => {
+                mockTodoistApi[lookup].mockResolvedValue(object as never)
+
+                const result = await fetchObject.execute({ type, id: ID }, mockTodoistApi)
+
+                expect(result.structuredContent).toMatchObject({ type, id: ID })
+                expect(result.structuredContent.notes ?? []).toEqual([])
+                for (const other of [
+                    'getTask',
+                    'getProject',
+                    'getSection',
+                    'getComment',
+                ] as const) {
+                    if (other !== lookup) expect(mockTodoistApi[other]).not.toHaveBeenCalled()
+                }
+            },
+        )
 
         it.each(['project', 'section', 'comment'] as const)(
             'should name the %s lookup that failed with something other than a miss',
