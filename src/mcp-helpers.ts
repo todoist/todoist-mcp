@@ -45,9 +45,24 @@ type Feature = {
  */
 type Features = Feature[]
 
-// Argument names whose values carry user content rather than identifiers, and so
-// must not reach server logs when a tool throws.
-const REDACTED_ARG_KEYS = new Set(['file', 'csvFileContent', 'content', 'description'])
+/**
+ * A failed call's arguments are logged with every string that could be the
+ * user's own text, such as a search, a filter, a name or an assignee, replaced
+ * by `[redacted]`. A string is kept only when it is an identifier under an
+ * identifier's key (`id`, `ids`, `…Id`, `…Ids`, `type`, `…Type`), a cursor, or a
+ * date.
+ * Links count as text: a Todoist link carries its item's title.
+ */
+const IDENTIFIER_KEY = /^(?:ids?|[a-z]+Ids?|type|[a-z]+Type)$/
+const IDENTIFIER = /^[\w:-]{0,64}$/
+const CURSOR = /^[\w+/=.-]{0,512}$/
+const DATE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/
+
+function isLoggable(key: string, value: string): boolean {
+    if (DATE.test(value)) return true
+    if (key === 'cursor') return CURSOR.test(value)
+    return IDENTIFIER_KEY.test(key) && IDENTIFIER.test(value)
+}
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -61,7 +76,11 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 // walk always ends, whatever it is given.
 const MAX_LOGGED_ARG_DEPTH = 10
 
-function redactArgs(args: unknown, depth = 0): unknown {
+function redactArgs(args: unknown, key = '', depth = 0): unknown {
+    if (typeof args === 'string') {
+        return isLoggable(key, args) ? args : '[redacted]'
+    }
+
     if (args === null || typeof args !== 'object') {
         return args
     }
@@ -70,20 +89,17 @@ function redactArgs(args: unknown, depth = 0): unknown {
         return '[truncated]'
     }
 
+    // Items take their argument's key: `ids` holds identifiers, `labels` holds names.
     if (Array.isArray(args)) {
-        return args.map((item) => redactArgs(item, depth + 1))
+        return args.map((item) => redactArgs(item, key, depth + 1))
     }
 
     if (!isPlainObject(args)) {
-        return args
+        return '[redacted]'
     }
 
     return Object.fromEntries(
-        Object.entries(args).map(([key, value]) =>
-            REDACTED_ARG_KEYS.has(key) && value !== undefined
-                ? [key, '[redacted]']
-                : [key, redactArgs(value, depth + 1)],
-        ),
+        Object.entries(args).map(([name, value]) => [name, redactArgs(value, name, depth + 1)]),
     )
 }
 

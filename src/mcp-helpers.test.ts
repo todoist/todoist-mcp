@@ -351,7 +351,7 @@ describe('registerTools error path', () => {
         const loggedArgs = consoleError.mock.calls[0]?.[1] as { args: Record<string, unknown> }
         expect(loggedArgs.args.file).toBe('[redacted]')
         expect(loggedArgs.args.csvFileContent).toBe('[redacted]')
-        expect(loggedArgs.args.content).toBe('[redacted]')
+        expect(loggedArgs.args.content).toEqual({ tasks: [{ id: 't1', content: '[redacted]' }] })
         expect(loggedArgs.args.projectId).toBe('123')
         expect(JSON.stringify(loggedArgs)).not.toMatch(/Private (plans|CSV|task)/)
 
@@ -422,6 +422,70 @@ describe('registerTools error path', () => {
             content: '[redacted]',
         })
         expect(JSON.stringify(loggedArgs)).not.toMatch(/Private (task|notes|comment)/)
+
+        consoleError.mockRestore()
+    })
+
+    it("logs only strings that cannot be the user's own text", async () => {
+        const { mock, server, client } = captureRegisterToolMock()
+        const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+        registerTools({
+            tools: [
+                buildToolFixture({
+                    outputSchema: {},
+                    execute: async () => {
+                        throw new Error('boom')
+                    },
+                }),
+            ],
+            server,
+            client,
+        })
+
+        const callback = mock.mock.calls[0]?.[2] as (
+            args: Record<string, unknown>,
+            context: unknown,
+        ) => Promise<unknown>
+
+        await callback(
+            {
+                searchText: 'Private search',
+                filter: '#Private & today',
+                responsibleUser: 'private@example.com',
+                labels: ['Private'],
+                name: 'Private',
+                id: 'https://app.todoist.com/app/task/private-plans-6X7rM8997g3RQmvh',
+                projectIds: ['6X7rfEVP8hvv25ZQ', 'inbox'],
+                type: 'task',
+                objectType: 'task',
+                cursor: '',
+                since: '2026-12-01',
+                until: '2026-12-18T09:00:00Z',
+                limit: 50,
+                includeChildren: true,
+            },
+            {},
+        )
+
+        const loggedArgs = consoleError.mock.calls[0]?.[1] as { args: Record<string, unknown> }
+        expect(loggedArgs.args).toEqual({
+            searchText: '[redacted]',
+            filter: '[redacted]',
+            responsibleUser: '[redacted]',
+            labels: ['[redacted]'],
+            name: '[redacted]',
+            id: '[redacted]',
+            projectIds: ['6X7rfEVP8hvv25ZQ', 'inbox'],
+            type: 'task',
+            objectType: 'task',
+            cursor: '',
+            since: '2026-12-01',
+            until: '2026-12-18T09:00:00Z',
+            limit: 50,
+            includeChildren: true,
+        })
+        expect(JSON.stringify(loggedArgs)).not.toMatch(/[Pp]rivate/)
 
         consoleError.mockRestore()
     })
