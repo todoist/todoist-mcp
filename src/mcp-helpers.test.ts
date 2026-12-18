@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { registerTools, stripEmailsFromObject, stripEmailsFromText } from './mcp-helpers.js'
 import {
     ActivityHistoryLimitError,
+    ObjectNotFoundError,
     ProjectInsightsUnavailableError,
 } from './tool-execution-error.js'
 import { addTasks } from './tools/add-tasks.js'
@@ -703,12 +704,13 @@ describe('registerTools error path', () => {
     })
 
     it.each([
-        ['an activity query', ActivityHistoryLimitError, 'PREMIUM_ONLY', 32],
-        ['project insights', ProjectInsightsUnavailableError, 'FORBIDDEN', 1],
-    ])('keeps why the API refused %s', async (_, Refusal, tag, code) => {
-        const apiError = Object.assign(new Error('Not on this plan'), {
+        ['an activity query', ActivityHistoryLimitError, 403, 'PREMIUM_ONLY', 32],
+        ['project insights', ProjectInsightsUnavailableError, 403, 'FORBIDDEN', 1],
+        ['an ID no type has', ObjectNotFoundError, 404, 'NOT_FOUND', 478],
+    ])('keeps why the API refused %s', async (_, Refusal, status, tag, code) => {
+        const apiError = Object.assign(new Error('Refused'), {
             name: 'TodoistRequestError',
-            httpStatusCode: 403,
+            httpStatusCode: status,
             responseData: { error_tag: tag, error_code: code },
         })
         const refusal = new Refusal('Explained', apiError)
@@ -717,10 +719,10 @@ describe('registerTools error path', () => {
 
         expect(logged.error).toMatchObject({
             name: Refusal.name,
-            httpStatusCode: 403,
+            httpStatusCode: status,
             tag,
             code,
-            cause: { name: 'TodoistRequestError', httpStatusCode: 403, errorCode: code },
+            cause: { name: 'TodoistRequestError', httpStatusCode: status, errorCode: code },
         })
     })
 

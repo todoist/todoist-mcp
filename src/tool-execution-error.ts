@@ -657,6 +657,14 @@ export class ProjectInsightsUnavailableError extends ExplainedRefusalError {
     }
 }
 
+/** No task, project, section or comment the user can see has the ID. */
+export class ObjectNotFoundError extends ExplainedRefusalError {
+    constructor(message: string, cause?: unknown) {
+        super(message, cause)
+        this.name = 'ObjectNotFoundError'
+    }
+}
+
 const NO_RETRY = 'It is not a permission problem, and retrying will not help.'
 const INSIGHTS_PLAN_REFUSALS = {
     project: `The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. ${NO_RETRY} Tell the user it needs a plan upgrade.`,

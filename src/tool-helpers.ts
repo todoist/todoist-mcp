@@ -22,7 +22,7 @@ import {
     type WorkspaceProjectSummary,
 } from '@todoist/sdk'
 import z from 'zod'
-import { ProjectAccessError } from './tool-execution-error.js'
+import { getRateLimitDetails, ProjectAccessError } from './tool-execution-error.js'
 import { ApiLimits, OutputLimits } from './utils/constants.js'
 import { countGraphemes, previewDescription } from './utils/description-preview.js'
 import { formatDuration } from './utils/duration-parser.js'
@@ -273,7 +273,9 @@ export async function explainMissingProject(
     let unjoined: WorkspaceProjectSummary | undefined
     try {
         unjoined = (await listUnjoined()).find((project) => project.id === id)
-    } catch {
+    } catch (error) {
+        // A rate limit says to stop, which a hedged miss would hide.
+        if (getRateLimitDetails(error)) throw error
         return new ProjectAccessError(
             `Project ${id} was not found or the user can't access it. If it's a workspace project they haven't joined, ${ToolNames.FIND_PROJECTS} with includeUnjoined lists the ones they can join.`,
         )

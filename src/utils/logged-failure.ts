@@ -223,6 +223,7 @@ const ERROR_NAMES = new Set([
     'DueStringParseError',
     'DurationParseError',
     'ErrorWithContext',
+    'ObjectNotFoundError',
     'ProjectAccessError',
     'ProjectInsightsUnavailableError',
     'UnconfirmedCreateError',
@@ -302,7 +303,11 @@ function loggedError(error: unknown, depth: number): LoggedError {
  * failed command in `syncStatus`, its `responseData` being that command's free-form
  * extras, and an explained refusal copies the tag onto itself.
  */
-const EXPLAINED_REFUSALS = new Set(['ActivityHistoryLimitError', 'ProjectInsightsUnavailableError'])
+const EXPLAINED_REFUSALS = new Set([
+    'ActivityHistoryLimitError',
+    'ObjectNotFoundError',
+    'ProjectInsightsUnavailableError',
+])
 
 function apiFailure(
     name: string,

@@ -8,7 +8,7 @@ import type {
 } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ErrorWithContext, ProjectAccessError } from '../tool-execution-error.js'
+import { ObjectNotFoundError, ProjectAccessError } from '../tool-execution-error.js'
 import {
     explainMissingProject,
     fetchUnjoinedWorkspaceProjects,
@@ -120,137 +120,164 @@ const fetchObject = {
         const { includeChildren } = args
         const named = objectOf(args.type, args.id)
         const { id } = named
-        let type = named.type
-
-        try {
-            const found = type ? undefined : await findById(client, id)
-            type = type ?? (found as Found).type
-            switch (type) {
-                case 'task': {
-                    // Subtasks are looked up by parent id alone, so both requests
-                    // can go out at once rather than one after the other.
-                    const [task, children] = await Promise.all([
-                        found?.type === 'task' ? found.object : client.getTask(id),
-                        includeChildren
-                            ? resolveChildren(() => getTaskChildren(client, id))
-                            : Promise.resolve({}),
-                    ])
-                    return {
-                        structuredContent: {
-                            type,
-                            id,
-                            object: {
-                                ...mapTask(task),
-                                addedAt: task.addedAt?.toISOString(),
-                            },
-                            ...children,
-                        },
-                    }
-                }
-                case 'project': {
-                    const project =
-                        found?.type === 'project'
-                            ? found.object
-                            : await getProjectOrExplain(client, id)
-                    const children = includeChildren
-                        ? await resolveChildren(() => getProjectChildren(client, project))
-                        : {}
-                    return {
-                        structuredContent: {
-                            type,
-                            id,
-                            object: mapProject(project),
-                            ...children,
-                        },
-                    }
-                }
-                case 'comment': {
-                    const comment =
-                        found?.type === 'comment' ? found.object : await client.getComment(id)
-                    return {
-                        structuredContent: {
-                            type,
-                            id,
-                            object: mapComment(comment),
-                        },
-                    }
-                }
-                case 'section': {
-                    const section =
-                        found?.type === 'section' ? found.object : await client.getSection(id)
-
-                    if (!section) {
-                        throw new Error(`Section ${id} not found.`)
-                    }
-
-                    return {
-                        structuredContent: {
-                            type,
-                            id,
-                            object: toSectionSummary(section),
-                        },
-                    }
-                }
-                case 'template': {
-                    const templateId = extractTemplateId(id)
-                    const [template, contentRead] = await Promise.all([
-                        client.getTemplate(templateId),
-                        settle(() => client.getTemplateContent(templateId)),
-                    ])
-                    // A setup template creates several projects and labels, which template
-                    // content can't describe, so the SDK refuses to read it. Its details
-                    // are still worth returning.
-                    const isSetup = template.templateType === 'setup'
-                    if (!isSetup && contentRead.status === 'rejected') {
-                        throw contentRead.reason
-                    }
-                    const toolContent =
-                        !isSetup && contentRead.status === 'fulfilled'
-                            ? toToolTemplateContent(contentRead.value.content)
-                            : undefined
-                    return {
-                        structuredContent: {
-                            type,
-                            id: template.id,
-                            object: {
-                                id: template.id,
-                                name: template.name,
-                                description: template.longDescription,
-                                color: ColorOutputSchema.parse(template.templateColor),
-                                source: template.templateSource,
-                                workspaceId: template.workspaceId ?? undefined,
-                                sharedWithWorkspaceMembers: template.sharedWithWorkspaceMembers,
-                                canEdit: template.canEdit,
-                                content: toolContent,
-                            },
-                            notes: isSetup ? [SETUP_TEMPLATE_NOTE] : undefined,
-                        },
-                    }
-                }
+        const read = async (type: ObjectType, found?: Found) => {
+            try {
+                return await readObject(client, type, id, includeChildren, found)
+            } catch (error) {
+                throw failure(type, id, error)
             }
+        }
+
+        if (!named.type) {
+            const found = await findById(client, id)
+            return read(found.type, found)
+        }
+        const { type } = named
+        try {
+            return await readObject(client, type, id, includeChildren)
         } catch (error) {
-            if (!type) throw error
             // A bare ID with a type the model chose may name another kind of object.
             const guessed =
                 args.type !== undefined &&
+                type !== 'template' &&
                 BARE_ID.test(args.id.trim()) &&
                 (error instanceof ProjectAccessError
                     ? !error.unjoined
                     : extractHttpStatusCode(error) === 404)
-            if (guessed) {
-                throw new ErrorWithContext(
-                    error,
-                    `If the type was a guess, call ${ToolNames.FETCH_OBJECT} again without type.`,
-                )
+            if (!guessed) throw failure(type, id, error)
+            const other = await lookUp(client, id, type)
+            // A missed project lookup has already looked for a workspace project to join.
+            if (!other) throw await notFound(client, id, type === 'project', error)
+            const { structuredContent } = await read(other.type, other)
+            const note = `The ID names a ${other.type}, not a ${type}.`
+            return {
+                structuredContent: {
+                    ...structuredContent,
+                    notes: [...(structuredContent.notes ?? []), note],
+                },
             }
-            if (error instanceof ProjectAccessError) throw error
-            throw new Error(
-                `Failed to fetch ${type} with id ${id}: ${error instanceof Error ? error.message : String(error)}`,
-                { cause: error },
-            )
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
+
+function failure(type: ObjectType, id: string, error: unknown): Error {
+    if (error instanceof ProjectAccessError) return error
+    return new Error(
+        `Failed to fetch ${type} with id ${id}: ${error instanceof Error ? error.message : String(error)}`,
+        { cause: error },
+    )
+}
+
+/**
+ * Reads the object of a known type, reusing `found` when a lookup already has it.
+ */
+async function readObject(
+    client: TodoistApi,
+    type: ObjectType,
+    id: string,
+    includeChildren: boolean | undefined,
+    found?: Found,
+) {
+    switch (type) {
+        case 'task': {
+            // Subtasks are looked up by parent id alone, so both requests
+            // can go out at once rather than one after the other.
+            const [task, children] = await Promise.all([
+                found?.type === 'task' ? found.object : client.getTask(id),
+                includeChildren
+                    ? resolveChildren(() => getTaskChildren(client, id))
+                    : Promise.resolve({}),
+            ])
+            return {
+                structuredContent: {
+                    type,
+                    id,
+                    object: {
+                        ...mapTask(task),
+                        addedAt: task.addedAt?.toISOString(),
+                    },
+                    ...children,
+                },
+            }
+        }
+        case 'project': {
+            const project =
+                found?.type === 'project' ? found.object : await getProjectOrExplain(client, id)
+            const children = includeChildren
+                ? await resolveChildren(() => getProjectChildren(client, project))
+                : {}
+            return {
+                structuredContent: {
+                    type,
+                    id,
+                    object: mapProject(project),
+                    ...children,
+                },
+            }
+        }
+        case 'comment': {
+            const comment = found?.type === 'comment' ? found.object : await client.getComment(id)
+            return {
+                structuredContent: {
+                    type,
+                    id,
+                    object: mapComment(comment),
+                },
+            }
+        }
+        case 'section': {
+            const section = found?.type === 'section' ? found.object : await client.getSection(id)
+
+            if (!section) {
+                throw new Error(`Section ${id} not found.`)
+            }
+
+            return {
+                structuredContent: {
+                    type,
+                    id,
+                    object: toSectionSummary(section),
+                },
+            }
+        }
+        case 'template': {
+            const templateId = extractTemplateId(id)
+            const [template, contentRead] = await Promise.all([
+                client.getTemplate(templateId),
+                settle(() => client.getTemplateContent(templateId)),
+            ])
+            // A setup template creates several projects and labels, which template
+            // content can't describe, so the SDK refuses to read it. Its details
+            // are still worth returning.
+            const isSetup = template.templateType === 'setup'
+            if (!isSetup && contentRead.status === 'rejected') {
+                throw contentRead.reason
+            }
+            const toolContent =
+                !isSetup && contentRead.status === 'fulfilled'
+                    ? toToolTemplateContent(contentRead.value.content)
+                    : undefined
+            return {
+                structuredContent: {
+                    type,
+                    id: template.id,
+                    object: {
+                        id: template.id,
+                        name: template.name,
+                        description: template.longDescription,
+                        color: ColorOutputSchema.parse(template.templateColor),
+                        source: template.templateSource,
+                        workspaceId: template.workspaceId ?? undefined,
+                        sharedWithWorkspaceMembers: template.sharedWithWorkspaceMembers,
+                        canEdit: template.canEdit,
+                        content: toolContent,
+                    },
+                    notes: isSetup ? [SETUP_TEMPLATE_NOTE] : undefined,
+                },
+            }
+        }
+    }
+}
 
 /**
  * The object `reference` names: its ID, and its type when `type` is given or the
@@ -313,26 +340,56 @@ type Found =
  * first, so a task costs one request. Anything but a 404 stops the search.
  */
 async function findById(client: TodoistApi, id: string): Promise<Found> {
-    const lookups: (() => Promise<Found>)[] = [
-        async () => ({ type: 'task', object: await client.getTask(id) }),
+    const found = await lookUp(client, id)
+    if (found) return found
+    throw await notFound(client, id, false)
+}
+
+/** The first type, other than `skip`, that has the ID; undefined when all miss. */
+async function lookUp(
+    client: TodoistApi,
+    id: string,
+    skip?: ObjectType,
+): Promise<Found | undefined> {
+    const lookups: [Found['type'], () => Promise<Found>][] = [
+        ['task', async () => ({ type: 'task', object: await client.getTask(id) })],
         // The raw lookup: a miss here is expected, so it needs no explaining.
-        async () => ({ type: 'project', object: await client.getProject(id) }),
-        async () => ({ type: 'section', object: await client.getSection(id) }),
-        async () => ({ type: 'comment', object: await client.getComment(id) }),
+        ['project', async () => ({ type: 'project', object: await client.getProject(id) })],
+        ['section', async () => ({ type: 'section', object: await client.getSection(id) })],
+        ['comment', async () => ({ type: 'comment', object: await client.getComment(id) })],
     ]
-    for (const lookup of lookups) {
+    for (const [type, lookup] of lookups) {
+        if (type === skip) continue
         try {
             return await lookup()
         } catch (error) {
             if (extractHttpStatusCode(error) !== 404) throw error
         }
     }
-    // The project lookup misses a workspace project the user hasn't joined, which
-    // they can join. Scanning for one costs requests only once nothing was found.
-    const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
-    if (missing.unjoined) throw missing
-    throw new Error(
+    return undefined
+}
+
+/**
+ * The error for an ID no lookup found, with the miss that started the search as
+ * its cause. The project lookup misses a workspace project the user hasn't
+ * joined, which they can join, so unless that was `scanned` for already, it is
+ * looked for: the scan costs requests only here.
+ */
+async function notFound(
+    client: TodoistApi,
+    id: string,
+    scanned: boolean,
+    cause?: unknown,
+): Promise<Error> {
+    if (!scanned) {
+        const missing = await explainMissingProject(id, () =>
+            fetchUnjoinedWorkspaceProjects(client),
+        )
+        if (missing.unjoined) return missing
+    }
+    return new ObjectNotFoundError(
         `No task, project, section or comment the user can see has the ID ${id}. For a template, pass type "template".`,
+        cause,
     )
 }
 
