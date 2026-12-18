@@ -1,3 +1,9 @@
+## [24.3.6](https://github.com/todoist/todoist-mcp/compare/v24.3.5...v24.3.6) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-tasks run comma-separated filters and explain refused queries ([#886](https://github.com/todoist/todoist-mcp/issues/886)) ([6af3e6a](https://github.com/todoist/todoist-mcp/commit/6af3e6a4808df14085eddfc7261534a5808b3465))
+
 ## [24.3.5](https://github.com/todoist/todoist-mcp/compare/v24.3.4...v24.3.5) (2026-12-18)
 
 ### Bug Fixes
