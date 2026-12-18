@@ -1,6 +1,7 @@
 import type { ProjectHealth, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { TEST_ERRORS } from '../utils/test-helpers.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
+import { createApiError, TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { analyzeProjectHealth } from './analyze-project-health.js'
 
@@ -73,5 +74,24 @@ describe('analyze-project-health tool', () => {
         await expect(
             analyzeProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi),
         ).rejects.toThrow(TEST_ERRORS.API_RATE_LIMIT)
+    })
+
+    it('should say health covers only workspace projects', async () => {
+        mockTodoistApi.analyzeProjectHealth.mockRejectedValue(
+            createApiError({
+                status: 400,
+                error: 'Project Health is only available for workspace projects',
+                tag: 'BAD_REQUEST',
+                code: 42,
+            }),
+        )
+
+        const error = await analyzeProjectHealth
+            .execute({ projectId: 'proj-123' }, mockTodoistApi)
+            .catch((caught: unknown) => caught)
+
+        expect(formatToolExecutionError(error)).toBe(
+            'Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, get-project-activity-stats gives completion counts on Pro (not Pro Legacy).',
+        )
     })
 })

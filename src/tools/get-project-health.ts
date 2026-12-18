@@ -1,6 +1,7 @@
 import { HEALTH_STATUSES } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { explainProjectInsightsRefusal } from '../tool-execution-error.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -45,7 +46,7 @@ const OutputSchema = {
 const getProjectHealth = {
     name: ToolNames.GET_PROJECT_HEALTH,
     description:
-        'Get a comprehensive health assessment for a project including completion progress, health status (EXCELLENT, ON_TRACK, AT_RISK, CRITICAL), and a written assessment. It does not list the tasks themselves.',
+        'Get a comprehensive health assessment for a project including completion progress, health status (EXCELLENT, ON_TRACK, AT_RISK, CRITICAL), and a written assessment. It does not list the tasks themselves. Only for workspace projects (ones with a workspaceId) on a Business plan.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
@@ -56,10 +57,18 @@ const getProjectHealth = {
     async execute(args, client) {
         const { projectId } = args
 
-        const [progress, health] = await Promise.all([
-            client.getProjectProgress(projectId),
-            client.getProjectHealth(projectId),
-        ])
+        const healthRequest = client.getProjectHealth(projectId)
+        const progressRequest = client.getProjectProgress(projectId)
+        // Health has the narrower gate, workspace projects only, so its refusal is
+        // the one that explains both, and it doesn't wait for progress. A refusal
+        // from progress then goes unread, which must not count as unhandled.
+        progressRequest.catch(() => {})
+        const health = await healthRequest.catch((error: unknown) => {
+            throw explainProjectInsightsRefusal(error, 'health')
+        })
+        const progress = await progressRequest.catch((error: unknown) => {
+            throw explainProjectInsightsRefusal(error, 'project')
+        })
         const projectName = `Project ${projectId}`
 
         return {
