@@ -1,6 +1,14 @@
+import type {
+    Comment,
+    PersonalProject,
+    Section,
+    Task,
+    TodoistApi,
+    WorkspaceProject,
+} from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ProjectAccessError } from '../tool-execution-error.js'
+import { ErrorWithContext, ProjectAccessError } from '../tool-execution-error.js'
 import { getProjectOrExplain, mapComment, mapProject, mapTask } from '../tool-helpers.js'
 import {
     ChildrenOutputSchema,
@@ -18,6 +26,7 @@ import {
     TemplateOriginFields,
     toSectionSummary,
 } from '../utils/output-schemas.js'
+import { extractHttpStatusCode } from '../utils/retry.js'
 import { toToolTemplateContent } from '../utils/template-content.js'
 import { extractTemplateId, parseTodoistLink, TEMPLATE_ID_FORMS } from '../utils/template-ids.js'
 import { ToolNames } from '../utils/tool-names.js'
@@ -31,12 +40,19 @@ type ObjectType = (typeof ObjectTypes)[number]
  */
 const TYPED_ID = /^([a-z]+):([\s\S]*)$/
 const URL_SCHEME = /^https?:/i
+/** A current object ID, which the server can look up without a type. */
+const BARE_ID = /^[A-Za-z0-9]{16}$/
 const OBJECT_ID_PATTERN = new RegExp(String.raw`^\s*(?:[a-z]+:)?${TEMPLATE_ID_FORMS}\s*$`)
 const OBJECT_ID_ERROR =
     'Pass the ID, a prefixed form ("task:<id>"), or its https://app.todoist.com/app link. Templates also take a gallery slug or an https link on todoist.com.'
 
 const ArgsSchema = {
-    type: z.enum(ObjectTypes).describe('The type of object to fetch.'),
+    type: z
+        .enum(ObjectTypes)
+        .optional()
+        .describe(
+            'The type of object to fetch. Leave it out when you do not know it, and the server finds what the ID names. Templates need it.',
+        ),
     id: z
         .string()
         .regex(OBJECT_ID_PATTERN, OBJECT_ID_ERROR)
@@ -94,16 +110,20 @@ const fetchObject = {
         idempotentHint: true,
     },
     async execute(args, client) {
-        const { type, includeChildren } = args
-        const id = objectIdOf(type, args.id)
+        const { includeChildren } = args
+        const named = objectOf(args.type, args.id)
+        const { id } = named
+        let type = named.type
 
         try {
+            const found = type ? undefined : await findById(client, id)
+            type = type ?? (found as Found).type
             switch (type) {
                 case 'task': {
                     // Subtasks are looked up by parent id alone, so both requests
                     // can go out at once rather than one after the other.
                     const [task, children] = await Promise.all([
-                        client.getTask(id),
+                        found?.type === 'task' ? found.object : client.getTask(id),
                         includeChildren
                             ? resolveChildren(() => getTaskChildren(client, id))
                             : Promise.resolve({}),
@@ -121,7 +141,10 @@ const fetchObject = {
                     }
                 }
                 case 'project': {
-                    const project = await getProjectOrExplain(client, id)
+                    const project =
+                        found?.type === 'project'
+                            ? found.object
+                            : await getProjectOrExplain(client, id)
                     const children = includeChildren
                         ? await resolveChildren(() => getProjectChildren(client, project))
                         : {}
@@ -135,7 +158,8 @@ const fetchObject = {
                     }
                 }
                 case 'comment': {
-                    const comment = await client.getComment(id)
+                    const comment =
+                        found?.type === 'comment' ? found.object : await client.getComment(id)
                     return {
                         structuredContent: {
                             type,
@@ -145,7 +169,8 @@ const fetchObject = {
                     }
                 }
                 case 'section': {
-                    const section = await client.getSection(id)
+                    const section =
+                        found?.type === 'section' ? found.object : await client.getSection(id)
 
                     if (!section) {
                         throw new Error(`Section ${id} not found.`)
@@ -197,58 +222,106 @@ const fetchObject = {
                 }
             }
         } catch (error) {
-            if (error instanceof ProjectAccessError) {
+            if (error instanceof ProjectAccessError || !type) {
                 throw error
             }
-            throw new Error(
+            const failed = new Error(
                 `Failed to fetch ${type} with id ${id}: ${error instanceof Error ? error.message : String(error)}`,
+                { cause: error },
             )
+            // A bare ID with a type the model chose may name another kind of object.
+            const guessed =
+                args.type !== undefined &&
+                BARE_ID.test(args.id.trim()) &&
+                extractHttpStatusCode(error) === 404
+            throw guessed
+                ? new ErrorWithContext(
+                      failed,
+                      `If the type was a guess, call ${ToolNames.FETCH_OBJECT} again without type.`,
+                  )
+                : failed
         }
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
 /**
- * The ID `reference` names for an object of `type`. A URL says what it names,
- * so a prefix in front of one is ignored. A template URL is read later, by
- * `extractTemplateId`.
+ * The object `reference` names: its ID, and its type when `type` is given or the
+ * reference says it. A URL says what it names, so a prefix in front of one is
+ * ignored. A template URL is read later, by `extractTemplateId`.
  */
-function objectIdOf(type: ObjectType, reference: string): string {
+function objectOf(
+    type: ObjectType | undefined,
+    reference: string,
+): { type: ObjectType | undefined; id: string } {
     let id = reference.trim()
     const typed = URL_SCHEME.test(id) ? null : TYPED_ID.exec(id)
     if (typed) {
         const [, named = '', rest = ''] = typed
         id = rest.trim()
-        if (!URL_SCHEME.test(id)) ensureNames(type, named)
+        if (!URL_SCHEME.test(id)) type = typeNamed(type, named)
     }
-    if (id === '') throw new Error(`The ID is empty. Pass the ${type}'s ID.`)
-    if (!URL_SCHEME.test(id)) return id
+    const noun = type ?? 'object'
+    if (id === '') throw new Error(`The ID is empty. Pass the ${noun}'s ID.`)
+    if (!URL_SCHEME.test(id)) {
+        if (type || BARE_ID.test(id)) return { type, id }
+        throw new Error(
+            `Pass type to say what "${id}" names: task, project, comment or section for an ID, or template for a template.`,
+        )
+    }
     const unreadable = new Error(
-        `Could not read a ${type} ID from that URL. Pass the ${type}'s ID or its https://app.todoist.com/app link.`,
+        `Could not read ${type ? `a ${type}` : 'an object'} ID from that URL. Pass the ${noun}'s ID or its https://app.todoist.com/app link.`,
     )
     if (!/^https?:\/\//i.test(id)) throw unreadable
 
     const link = parseTodoistLink(id)
     // A comment link is its task's or project's URL with the comment in the fragment.
-    if (link?.commentId) {
-        ensureNames(type, 'comment')
-        return link.commentId
-    }
-    if (type === 'template') {
-        if (!link) return id
-        ensureNames(type, link.type)
-        return link.id
-    }
+    if (link?.commentId) return { type: typeNamed(type, 'comment'), id: link.commentId }
+    if (type === 'template' && !link) return { type, id }
     if (!link) throw unreadable
-    ensureNames(type, link.type)
-    return link.id
+    return { type: typeNamed(type, link.type), id: link.id }
 }
 
-function ensureNames(type: ObjectType, named: string): void {
-    if (named === type) return
+/** The type a reference names, which must be the one asked for, if any. */
+function typeNamed(type: ObjectType | undefined, named: string): ObjectType {
+    const known = (ObjectTypes as readonly string[]).includes(named)
+    if (known && (type === undefined || named === type)) return named as ObjectType
     throw new Error(
-        (ObjectTypes as readonly string[]).includes(named)
+        known
             ? `The ID names a ${named}, not a ${type}. Call ${ToolNames.FETCH_OBJECT} again with type "${named}".`
             : `The ID names a ${named}, which ${ToolNames.FETCH_OBJECT} cannot fetch.`,
+    )
+}
+
+type Found =
+    | { type: 'task'; object: Task }
+    | { type: 'project'; object: PersonalProject | WorkspaceProject }
+    | { type: 'section'; object: Section }
+    | { type: 'comment'; object: Comment }
+
+/**
+ * The object a bare ID names. The backend draws every task, project, section
+ * and comment ID from the same space of creation second plus a random number,
+ * so at most one type has it. Types are tried one at a time, the most fetched
+ * first, so a task costs one request. Anything but a miss stops the search.
+ */
+async function findById(client: TodoistApi, id: string): Promise<Found> {
+    const lookups: (() => Promise<Found>)[] = [
+        async () => ({ type: 'task', object: await client.getTask(id) }),
+        // The raw lookup: a miss here is expected, so it needs no explaining.
+        async () => ({ type: 'project', object: await client.getProject(id) }),
+        async () => ({ type: 'section', object: await client.getSection(id) }),
+        async () => ({ type: 'comment', object: await client.getComment(id) }),
+    ]
+    for (const lookup of lookups) {
+        try {
+            const found = await lookup()
+            if (found.object) return found
+        } catch (error) {
+            if (extractHttpStatusCode(error) !== 404) throw error
+        }
+    }
+    throw new Error(
+        `No task, project, section or comment the user can see has the ID ${id}. For a template, pass type "template".`,
     )
 }
 
