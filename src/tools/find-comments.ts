@@ -2,7 +2,13 @@ import type { Comment } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ObjectNotFoundError } from '../tool-execution-error.js'
-import { mapComment, normalizePaginationCursor, resolveInboxProjectId } from '../tool-helpers.js'
+import {
+    explainMissingProject,
+    fetchUnjoinedWorkspaceProjects,
+    mapComment,
+    normalizePaginationCursor,
+    resolveInboxProjectId,
+} from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { CommentSchema as CommentOutputSchema, PageFields } from '../utils/output-schemas.js'
 import { extractHttpStatusCode } from '../utils/retry.js'
@@ -84,34 +90,43 @@ const findComments = {
                 return client.getComments({ projectId, ...page })
             }
             const first = target.kind
+            const id = target.id
+            // Current IDs are unique across tasks and projects, and models pass one for
+            // the other, so a miss tries the other type. A cursor belongs to the first
+            // one, so a later page doesn't.
+            const canFallBack = !normalizedCursor && CURRENT_ID.test(id)
+            const listChecked = async (kind: ListKind) => {
+                const response = await list(kind, id)
+                // Listing a project's comments answers 200 with none for any ID, so
+                // an empty page is checked against the project itself.
+                if (kind === 'project' && canFallBack && response.results.length === 0) {
+                    await client.getProject(id)
+                }
+                return response
+            }
             let response: Awaited<ReturnType<typeof list>>
             try {
-                response = await list(first, target.id)
+                response = await listChecked(first)
             } catch (miss) {
-                // Current IDs are unique across tasks and projects, and models pass one
-                // for the other, so a miss tries the other type. A cursor belongs to
-                // the first one, so a later page doesn't.
-                if (
-                    extractHttpStatusCode(miss) !== 404 ||
-                    normalizedCursor ||
-                    !CURRENT_ID.test(target.id)
-                ) {
-                    throw miss
-                }
+                if (extractHttpStatusCode(miss) !== 404 || !canFallBack) throw miss
                 const other: ListKind = first === 'task' ? 'project' : 'task'
                 try {
-                    // Listing a project's comments answers 200 for any ID, so the
-                    // project is looked up first: a section's ID isn't one.
-                    if (other === 'project') await client.getProject(target.id)
-                    response = await list(other, target.id)
+                    response = await listChecked(other)
                 } catch (error) {
                     if (extractHttpStatusCode(error) !== 404) throw error
+                    const missing = await explainMissingProject(id, () =>
+                        fetchUnjoinedWorkspaceProjects(client),
+                    )
+                    if (missing.unjoined) throw missing
+                    const hedge = missing.scanFailed
+                        ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
+                        : ''
                     throw new ObjectNotFoundError(
-                        `No task or project the user can see has the ID ${target.id}.`,
+                        `No task or project the user can see has the ID ${id}.${hedge}`,
                         miss,
                     )
                 }
-                target = { kind: other, id: target.id }
+                target = { kind: other, id }
             }
             rawComments = response.results
             hasMore = response.nextCursor !== null

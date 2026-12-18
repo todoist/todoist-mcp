@@ -1,7 +1,12 @@
 import type { Comment, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { ObjectNotFoundError } from '../tool-execution-error.js'
-import { createApiError, createMockUser } from '../utils/test-helpers.js'
+import { formatToolExecutionError, ObjectNotFoundError } from '../tool-execution-error.js'
+import {
+    createApiError,
+    createMockUser,
+    createMockWorkspaceProjectSummary,
+    mockUnjoinedWorkspaceProject,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { findComments } from './find-comments.js'
 
@@ -11,6 +16,8 @@ const mockTodoistApi = {
     getComments: vi.fn(),
     getProject: vi.fn(),
     getUser: vi.fn(),
+    getWorkspaces: vi.fn(),
+    getWorkspaceActiveProjects: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
 const { FIND_COMMENTS } = ToolNames
@@ -282,6 +289,7 @@ describe(`${FIND_COMMENTS} tool`, () => {
     describe('IDs of another type or form', () => {
         const ID = '6cfCcrrCFg2xP94Q'
         const page = { results: [createMockComment({ id: 'c1' })], nextCursor: null }
+        const empty = { results: [], nextCursor: null }
         const taskMiss = createApiError({ status: 404, error: 'Task not found' })
         const projectMiss = createApiError({ status: 404, error: 'Project not found' })
 
@@ -356,12 +364,13 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 searchId: ID,
                 comments: [expect.objectContaining({ id: 'c1' })],
             })
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
         })
 
+        // The API lists no comments, with a 200, for a project ID that names no project.
         it('should list the task a project ID names when no project has it', async () => {
-            mockTodoistApi.getComments
-                .mockRejectedValueOnce(projectMiss)
-                .mockResolvedValueOnce(page)
+            mockTodoistApi.getComments.mockResolvedValueOnce(empty).mockResolvedValueOnce(page)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
 
             const result = await findComments.execute({ projectId: ID }, mockTodoistApi)
 
@@ -373,8 +382,9 @@ describe(`${FIND_COMMENTS} tool`, () => {
         })
 
         it('should say nothing has the ID when neither a task nor a project does', async () => {
-            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss)
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(empty)
             mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockResolvedValue([])
 
             const error = await findComments
                 .execute({ taskId: ID }, mockTodoistApi)
@@ -385,27 +395,12 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 `No task or project the user can see has the ID ${ID}.`,
             )
             expect((error as Error).cause).toBe(taskMiss)
-            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
-        })
-
-        // The API lists no comments, with a 200, for a project ID that names no project.
-        it('should not report an empty project for an ID that names neither', async () => {
-            mockTodoistApi.getComments
-                .mockRejectedValueOnce(taskMiss)
-                .mockResolvedValueOnce({ results: [], nextCursor: null })
-            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
-
-            const error = await findComments
-                .execute({ taskId: ID }, mockTodoistApi)
-                .catch((caught: unknown) => caught)
-
-            expect(error).toBeInstanceOf(ObjectNotFoundError)
         })
 
         it('should name both types the same way when the project was asked for first', async () => {
-            mockTodoistApi.getComments
-                .mockRejectedValueOnce(projectMiss)
-                .mockRejectedValueOnce(taskMiss)
+            mockTodoistApi.getComments.mockResolvedValueOnce(empty).mockRejectedValueOnce(taskMiss)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockResolvedValue([])
 
             const error = await findComments
                 .execute({ projectId: ID }, mockTodoistApi)
@@ -415,6 +410,65 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 `No task or project the user can see has the ID ${ID}.`,
             )
             expect((error as Error).cause).toBe(projectMiss)
+        })
+
+        it('should list an empty project that exists', async () => {
+            mockTodoistApi.getComments.mockResolvedValue(empty)
+            mockTodoistApi.getProject.mockResolvedValue({ id: ID } as never)
+
+            const result = await findComments.execute({ projectId: ID }, mockTodoistApi)
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith(ID)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+            expect(result.structuredContent).toMatchObject({
+                searchType: 'project',
+                comments: [],
+            })
+        })
+
+        it('should keep a failure to check an empty project as it is', async () => {
+            const failure = createApiError({ status: 503, error: 'Service Unavailable' })
+            mockTodoistApi.getComments.mockResolvedValue(empty)
+            mockTodoistApi.getProject.mockRejectedValue(failure)
+
+            const error = await findComments
+                .execute({ projectId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(failure)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        it('should explain a workspace project the user has not joined', async () => {
+            mockUnjoinedWorkspaceProject(mockTodoistApi)
+            mockTodoistApi.getWorkspaceActiveProjects.mockResolvedValue({
+                results: [createMockWorkspaceProjectSummary({ id: ID })],
+                nextCursor: null,
+                hasMore: false,
+            })
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(empty)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(formatToolExecutionError(error)).toContain(
+                `Project ${ID} ("Sales Pipeline") is a workspace project the user hasn't joined`,
+            )
+        })
+
+        it('should say a missing ID may be an unjoined project when the projects cannot be listed', async () => {
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(empty)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockRejectedValue(new Error('Service Unavailable'))
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}. It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`,
+            )
         })
 
         it.each([
@@ -452,9 +506,9 @@ describe(`${FIND_COMMENTS} tool`, () => {
             const failure = createApiError({ status: 503, error: 'Service Unavailable' })
             mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss)
             if (failing === 'getProject') {
+                mockTodoistApi.getComments.mockResolvedValueOnce(empty)
                 mockTodoistApi.getProject.mockRejectedValue(failure)
             } else {
-                mockTodoistApi.getProject.mockResolvedValue({ id: ID } as never)
                 mockTodoistApi.getComments.mockRejectedValueOnce(failure)
             }
 
