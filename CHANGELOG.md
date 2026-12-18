@@ -1,3 +1,9 @@
+## [24.2.9](https://github.com/todoist/todoist-mcp/compare/v24.2.8...v24.2.9) (2026-12-18)
+
+### Bug Fixes
+
+* Keep users' text out of failed-call logs ([#876](https://github.com/todoist/todoist-mcp/issues/876)) ([8ad2fd4](https://github.com/todoist/todoist-mcp/commit/8ad2fd4a5a10d9f97f0a6c044ad3537398627206)), closes [#Clients](https://github.com/todoist/todoist-mcp/issues/Clients) [#Clients](https://github.com/todoist/todoist-mcp/issues/Clients) [#871](https://github.com/todoist/todoist-mcp/issues/871) [#873](https://github.com/todoist/todoist-mcp/issues/873)
+
 ## [24.2.8](https://github.com/todoist/todoist-mcp/compare/v24.2.7...v24.2.8) (2026-12-18)
 
 ### Bug Fixes
