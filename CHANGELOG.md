@@ -1,3 +1,9 @@
+## [24.3.5](https://github.com/todoist/todoist-mcp/compare/v24.3.4...v24.3.5) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-comments read prefixed IDs and recover from the wrong type ([#885](https://github.com/todoist/todoist-mcp/issues/885)) ([1a02dfb](https://github.com/todoist/todoist-mcp/commit/1a02dfbf62f0ae397b57230ee57ef5428bb4d25f)), closes [#882](https://github.com/todoist/todoist-mcp/issues/882) [#881](https://github.com/todoist/todoist-mcp/issues/881) [#884](https://github.com/todoist/todoist-mcp/issues/884) [#881](https://github.com/todoist/todoist-mcp/issues/881) [#882](https://github.com/todoist/todoist-mcp/issues/882) [#884](https://github.com/todoist/todoist-mcp/issues/884)
+
 ## [24.3.4](https://github.com/todoist/todoist-mcp/compare/v24.3.3...v24.3.4) (2026-12-18)
 
 ### Bug Fixes
