@@ -2,12 +2,14 @@ import { escapeFilterToken, GetTasksArgs, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import {
     appendToQuery,
+    asSingleQuery,
     buildResponsibleUserQueryFilter,
     filterTasksByResponsibleUser,
-    RESPONSIBLE_USER_FILTERING,
     resolveResponsibleUser,
+    RESPONSIBLE_USER_FILTERING,
 } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
+import { ErrorWithContext, isInvalidSearchQueryError } from '../tool-execution-error.js'
 import {
     fetchAllLabelNames,
     fetchAllSharedLabels,
@@ -76,7 +78,7 @@ const ArgsSchema = {
         .optional()
         .describe(
             'A raw Todoist filter query string (e.g. "today", "p1", "##Work", "(today | overdue) & p1"). ' +
-                'Combined with other filters using AND. Cannot be used with projectId, sectionId, parentId, or filterIdOrName.',
+                'Join conditions with &, | and !. Cannot be used with projectId, sectionId, parentId, or filterIdOrName.',
         ),
     filterIdOrName: z
         .string()
@@ -114,9 +116,10 @@ const findTasks = {
             cursor,
             labels,
             labelsOperator,
-            filter,
             filterIdOrName,
         } = args
+        // A filter of spaces is none, so it neither conflicts nor narrows.
+        const filter = args.filter?.trim() ? args.filter : undefined
         const normalizedCursor = normalizePaginationCursor(cursor)
 
         if (filter && filterIdOrName) {
@@ -145,9 +148,29 @@ const findTasks = {
 
         // Resolve filterIdOrName to a filter query string
         let resolvedFilter = filter
+        let savedFilter: { name: string; query: string } | undefined
         if (filterIdOrName) {
             const resolved = await filterResolver.resolveFilter(client, filterIdOrName)
             resolvedFilter = resolved.filterQuery
+            savedFilter = { name: resolved.filterName, query: resolved.filterQuery }
+        }
+        // Only this call has seen a saved filter's query, which the model needs to fix it.
+        const withSavedFilter = (error: unknown) => {
+            if (!savedFilter) return error
+            // A saved filter skips the default assignee clause, which a raw filter gets.
+            const scope =
+                responsibleUser || responsibleUserFiltering
+                    ? ''
+                    : ' with responsibleUserFiltering "all"'
+            return new ErrorWithContext(
+                error,
+                `It came from the saved filter "${savedFilter.name}", whose query is "${savedFilter.query}". Retry with a corrected copy as \`filter\`${scope}.`,
+            )
+        }
+        try {
+            resolvedFilter = resolvedFilter && asSingleQuery(resolvedFilter)
+        } catch (error) {
+            throw withSavedFilter(error)
         }
 
         // A search that filters on assignment in its query needs the user's ID only to tell
@@ -258,7 +281,7 @@ const findTasks = {
         // unless the caller explicitly provided responsibleUser or responsibleUserFiltering,
         // since the saved filter may already include its own assignment logic.
         const skipDefaultAssigneeFilter =
-            filterIdOrName && !responsibleUser && !responsibleUserFiltering
+            filterIdOrName && resolvedFilter && !responsibleUser && !responsibleUserFiltering
         if (!skipDefaultAssigneeFilter) {
             const responsibleUserFilter = buildResponsibleUserQueryFilter({
                 resolvedAssigneeId,
@@ -275,6 +298,8 @@ const findTasks = {
             query: query || 'all',
             cursor: normalizedCursor,
             limit: args.limit,
+        }).catch((error: unknown) => {
+            throw isInvalidSearchQueryError(error) ? withSavedFilter(error) : error
         })
 
         const listed = toListedTasks(filteredTasks)
