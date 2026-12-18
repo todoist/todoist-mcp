@@ -9,6 +9,7 @@ import { findComments } from './find-comments.js'
 const mockTodoistApi = {
     getComment: vi.fn(),
     getComments: vi.fn(),
+    getProject: vi.fn(),
     getUser: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
@@ -338,6 +339,7 @@ describe(`${FIND_COMMENTS} tool`, () => {
 
         it('should list the project a task ID names when no task has it', async () => {
             mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(page)
+            mockTodoistApi.getProject.mockResolvedValue({ id: ID } as never)
 
             const result = await findComments.execute({ taskId: ID }, mockTodoistApi)
 
@@ -371,9 +373,8 @@ describe(`${FIND_COMMENTS} tool`, () => {
         })
 
         it('should say nothing has the ID when neither a task nor a project does', async () => {
-            mockTodoistApi.getComments
-                .mockRejectedValueOnce(taskMiss)
-                .mockRejectedValueOnce(projectMiss)
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
 
             const error = await findComments
                 .execute({ taskId: ID }, mockTodoistApi)
@@ -381,9 +382,24 @@ describe(`${FIND_COMMENTS} tool`, () => {
 
             expect(error).toBeInstanceOf(ObjectNotFoundError)
             expect((error as Error).message).toBe(
-                `No task or project the user can see has the ID ${ID}. It may have been deleted.`,
+                `No task or project the user can see has the ID ${ID}.`,
             )
             expect((error as Error).cause).toBe(taskMiss)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        // The API lists no comments, with a 200, for a project ID that names no project.
+        it('should not report an empty project for an ID that names neither', async () => {
+            mockTodoistApi.getComments
+                .mockRejectedValueOnce(taskMiss)
+                .mockResolvedValueOnce({ results: [], nextCursor: null })
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(ObjectNotFoundError)
         })
 
         it('should name both types the same way when the project was asked for first', async () => {
@@ -396,7 +412,7 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 .catch((caught: unknown) => caught)
 
             expect((error as Error).message).toBe(
-                `No task or project the user can see has the ID ${ID}. It may have been deleted.`,
+                `No task or project the user can see has the ID ${ID}.`,
             )
             expect((error as Error).cause).toBe(projectMiss)
         })
@@ -429,11 +445,18 @@ describe(`${FIND_COMMENTS} tool`, () => {
             expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
         })
 
-        it('should keep a failure of the second lookup as it is', async () => {
+        it.each([
+            ['the project lookup', 'getProject'],
+            ['the project comments', 'getComments'],
+        ] as const)('should keep a failure of %s as it is', async (_, failing) => {
             const failure = createApiError({ status: 503, error: 'Service Unavailable' })
-            mockTodoistApi.getComments
-                .mockRejectedValueOnce(taskMiss)
-                .mockRejectedValueOnce(failure)
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss)
+            if (failing === 'getProject') {
+                mockTodoistApi.getProject.mockRejectedValue(failure)
+            } else {
+                mockTodoistApi.getProject.mockResolvedValue({ id: ID } as never)
+                mockTodoistApi.getComments.mockRejectedValueOnce(failure)
+            }
 
             const error = await findComments
                 .execute({ taskId: ID }, mockTodoistApi)

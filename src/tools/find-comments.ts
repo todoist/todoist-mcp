@@ -100,11 +100,14 @@ const findComments = {
                 }
                 const other: ListKind = first === 'task' ? 'project' : 'task'
                 try {
+                    // Listing a project's comments answers 200 for any ID, so the
+                    // project is looked up first: a section's ID isn't one.
+                    if (other === 'project') await client.getProject(target.id)
                     response = await list(other, target.id)
                 } catch (error) {
                     if (extractHttpStatusCode(error) !== 404) throw error
                     throw new ObjectNotFoundError(
-                        `No task or project the user can see has the ID ${target.id}. It may have been deleted.`,
+                        `No task or project the user can see has the ID ${target.id}.`,
                         miss,
                     )
                 }
