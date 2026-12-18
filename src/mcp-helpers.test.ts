@@ -15,11 +15,6 @@ import { answerTaskCreates } from './utils/test-helpers.js'
 type RegisterToolsArgs = Parameters<typeof registerTools>[0]
 type ToolFixture = RegisterToolsArgs['tools'][number]
 
-/**
- * Build a minimal `TodoistTool` fixture for `registerTools` tests. Returns a
- * shared scaffold (parameters, annotations, server/client casts) so individual
- * tests only have to specify the bits they actually exercise.
- */
 /** String parameters with these names. */
 function strings(...names: string[]): Record<string, z.ZodString> {
     return Object.fromEntries(names.map((name) => [name, z.string()]))
@@ -30,6 +25,11 @@ const TreeSchema: z.ZodType<Tree> = z.lazy(() =>
     z.object({ child: TreeSchema.optional(), description: z.string().optional() }),
 )
 
+/**
+ * Build a minimal `TodoistTool` fixture for `registerTools` tests. Returns a
+ * shared scaffold (parameters, annotations, server/client casts) so individual
+ * tests only have to specify the bits they actually exercise.
+ */
 function buildToolFixture(overrides: {
     name?: string
     description?: string
@@ -628,6 +628,7 @@ describe('registerTools error path', () => {
 
         expect(first.logged.error).toEqual({ name: 'Error', at: expect.any(Array) })
         expect(first.logged.error.at?.[0]).toMatch(/mcp-helpers\.test\.ts:\d+:\d+/)
+        expect(first.logged.error.at).toHaveLength(3)
         // V8 writes the stack when it's first read, so its header carries the new name.
         expect(second.logged.error).toEqual({ name: 'Error', at: expect.any(Array) })
         expect(first.printed + second.printed).not.toMatch(/Private|Secret/)
@@ -751,7 +752,7 @@ describe('registerTools error path', () => {
         expect(loggedFailure({}, {}, topLevel).error.retryAfter).toBe(60)
     })
 
-    it('keeps the codes of a network failure and its addresses', async () => {
+    it('keeps the codes of a network failure without its addresses', async () => {
         const refused = (address: string) =>
             Object.assign(new Error(`connect ECONNREFUSED ${address}`), { code: 'ECONNREFUSED' })
         const aggregate = new AggregateError(
@@ -859,13 +860,31 @@ describe('registerTools error path', () => {
         return { consoleError, text: JSON.stringify(result.content) }
     }
 
+    it('follows causes only three deep, even round a loop', async () => {
+        const chain = (depth: number): Error =>
+            depth === 0
+                ? new RangeError('Private')
+                : new Error('Private', { cause: chain(depth - 1) })
+        const loop = new Error('Private')
+        loop.cause = loop
+        const depthOf = (logged: LoggedError | undefined): number =>
+            logged?.cause ? 1 + depthOf(logged.cause) : 0
+
+        expect(depthOf(loggedFailure({}, {}, chain(6)).error)).toBe(3)
+        expect(depthOf(loggedFailure({}, {}, loop).error)).toBe(3)
+    })
+
     it("returns the tool's own error when its failure can't be described", async () => {
         // Only the log reads `errors`; the client's error is formatted without it.
-        const unreadable = Object.defineProperty(new Error('The original failure'), 'errors', {
-            get: () => {
-                throw new Error('Private getter')
+        const unreadable = Object.defineProperty(
+            new AggregateError([], 'The original failure'),
+            'errors',
+            {
+                get: () => {
+                    throw new Error('Private getter')
+                },
             },
-        })
+        )
 
         const { consoleError, text } = await callFailingTool(unreadable, () => {})
 

@@ -239,6 +239,7 @@ const FRAME =
     /^ {4}at (?:(?:async |new )?([\w$.<>[\]]+(?: \[as [\w$]+\])?) \()?(?:\S*[/\\])?([\w.-]+:\d+:\d+)\)?$/
 const MAX_FRAMES = 3
 const MAX_CAUSES = 3
+const MAX_AGGREGATE_ERRORS = 3
 
 /** What a failed call's error says without its text. */
 export type LoggedError = {
@@ -290,10 +291,10 @@ function loggedError(error: unknown, depth: number): LoggedError {
     if (depth < MAX_CAUSES) {
         const cause = fields.cause
         if (cause !== undefined) logged.cause = loggedError(cause, depth + 1)
-        const errors = fields.errors
-        if (error instanceof AggregateError && Array.isArray(errors)) {
+        const errors = error instanceof AggregateError ? fields.errors : undefined
+        if (Array.isArray(errors)) {
             logged.errors = errors
-                .slice(0, MAX_FRAMES)
+                .slice(0, MAX_AGGREGATE_ERRORS)
                 .map((inner: unknown) => loggedError(inner, depth + 1))
         }
     }
