@@ -110,6 +110,9 @@ describe(`${LIST_WORKSPACES} tool`, () => {
                 id: 'ws-guest',
                 name: 'External Project',
                 role: 'GUEST',
+                // A guest isn't sent the invite code or the link sharing setting.
+                inviteCode: null,
+                isLinkSharingEnabled: null,
             }),
         ]
 
@@ -119,6 +122,7 @@ describe(`${LIST_WORKSPACES} tool`, () => {
 
         const structuredContent = result.structuredContent
         expect(structuredContent.workspaces[0]?.role).toBe('GUEST')
+        expect(structuredContent.workspaces[0]?.isLinkSharingEnabled).toBeUndefined()
     })
 
     it('should propagate API errors', async () => {
