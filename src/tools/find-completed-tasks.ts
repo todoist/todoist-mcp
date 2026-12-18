@@ -10,7 +10,7 @@ import {
 import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS, ONE_HOUR_MS } from '../utils/constants.js'
 import {
     getDateInOffset,
-    getStartOfDay,
+    getZonedDateTime,
     parseGmtOffsetToMinutes,
     shiftDateStringByDays,
 } from '../utils/date.js'
@@ -21,7 +21,7 @@ import {
     NotesSchema,
     PageFields,
 } from '../utils/output-schemas.js'
-import { isoDate, pageLimit } from '../utils/schema-helpers.js'
+import { isDateOnly, isoDateOrDateTime, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { FIND_ACTIVITY } = ToolNames
@@ -35,18 +35,23 @@ const DEFAULT_DATE_WINDOW_DAYS = 7
  */
 const MAX_RANGE_DAYS = { completion: 92, due: 42 } as const
 
-function assertRangeWithinLimit(getBy: keyof typeof MAX_RANGE_DAYS, since: string, until: string) {
-    const maxDays = MAX_RANGE_DAYS[getBy]
-    const days = (Date.parse(until) - Date.parse(since)) / 86_400_000 + 1
-    if (days <= maxDays) return
-    const recentSince = shiftDateStringByDays(until, 1 - maxDays)
-    throw new Error(
-        `since "${since}" to until "${until}" is ${days} days; getBy "${getBy}" allows ${maxDays}. Split it, such as since "${recentSince}" and until "${until}" for the most recent ${maxDays} days.`,
-    )
+const DAY_MS = 24 * ONE_HOUR_MS
+
+/**
+ * The local date a `since` or `until` value falls on: a date as it is, a wall-clock
+ * date-time by its date part, and a date-time with an offset by the user's offset.
+ */
+function localDateOf(value: string, offsetMinutes: number): string {
+    if (isDateOnly(value)) return value
+    return hasOffset(value) ? getDateInOffset(new Date(value), offsetMinutes) : value.slice(0, 10)
+}
+
+function hasOffset(dateTime: string): boolean {
+    return /(?:Z|[+-]\d{2}:\d{2})$/.test(dateTime)
 }
 
 /**
- * Resolve the effective local-date window for completed-task queries.
+ * Resolve the effective window for completed-task queries.
  *
  * Why this exists:
  * - The API call still needs concrete `since`/`until` values when the user omits them.
@@ -69,8 +74,11 @@ function resolveEffectiveDateRange({
     const today = getDateInOffset(now, offsetMinutes)
     const daysOffset = DEFAULT_DATE_WINDOW_DAYS - 1
 
-    const effectiveUntil = until ?? (since ? shiftDateStringByDays(since, daysOffset) : today)
-    const effectiveSince = since ?? shiftDateStringByDays(effectiveUntil, -daysOffset)
+    const effectiveUntil =
+        until ??
+        (since ? shiftDateStringByDays(localDateOf(since, offsetMinutes), daysOffset) : today)
+    const effectiveSince =
+        since ?? shiftDateStringByDays(localDateOf(effectiveUntil, offsetMinutes), -daysOffset)
 
     return {
         since: effectiveSince,
@@ -85,15 +93,15 @@ const ArgsSchema = {
         .describe(
             `"completion" finds tasks by when they were completed, "due" by when they were due. since to until spans at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} for "due", both included.`,
         ),
-    since: isoDate()
+    since: isoDateOrDateTime()
         .optional()
         .describe(
-            'Optional start date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days before until (or today if until is omitted), resulting in a 7-day window.',
+            'Optional start: a YYYY-MM-DD date, or an ISO 8601 date-time for an exact moment. Defaults to 6 days before until (or today if until is omitted), resulting in a 7-day window.',
         ),
-    until: isoDate()
+    until: isoDateOrDateTime()
         .optional()
         .describe(
-            'Optional end date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.',
+            'Optional end, included: a YYYY-MM-DD date, or an ISO 8601 date-time for an exact moment. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.',
         ),
     workspaceId: z.string().optional().describe('The ID of the workspace to get the tasks for.'),
     projectId: z
@@ -162,8 +170,6 @@ const findCompletedTasks = {
 
         // A direct call to execute skips the schema, and with it the default.
         const mode = getBy === 'due' ? 'due' : 'completion'
-        // Without both dates the window defaults to 7 days, which always fits.
-        if (since && until) assertRangeWithinLimit(mode, since, until)
 
         // Resolve assignee name to user ID if provided
         const resolved = await resolveResponsibleUser(client, responsibleUser)
@@ -196,22 +202,47 @@ const findCompletedTasks = {
         })
 
         // Each end takes the offset in force on its own date: the current offset is wrong
-        // for a date on the other side of a daylight-saving change. The range runs from
-        // the start of `since` to the last microsecond before the day after `until` starts:
-        // the API includes `until` itself and compares completion times to the microsecond,
-        // which toISOString cannot express.
+        // for a date on the other side of a daylight-saving change. A date runs from its
+        // start to the last microsecond before the next day starts: the API includes
+        // `until` itself and compares completion times to the microsecond, which
+        // toISOString cannot express. A date-time is the moment it names, read in the
+        // user's time zone when it has no offset.
         const userTimezone = user.tzInfo?.timezone
-        const startOfDay = (date: string) =>
-            new Date(getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset }))
-        const sinceDateTime = startOfDay(effectiveDateRange.since).toISOString()
-        const untilDateTime = new Date(
-            startOfDay(shiftDateStringByDays(effectiveDateRange.until, 1)).getTime() - 1,
-        )
-            .toISOString()
-            .replace(/Z$/, '999Z')
+        const zoned = (dateTime: string) =>
+            getZonedDateTime({ dateTime, timeZone: userTimezone, fallbackOffset: userGmtOffset })
+        const startOfDay = (date: string) => zoned(`${date}T00:00:00`)
+        const momentOf = (value: string) =>
+            new Date(hasOffset(value) ? value : zoned(value)).toISOString()
+        const sinceAt = (value: string) =>
+            isDateOnly(value) ? new Date(startOfDay(value)).toISOString() : momentOf(value)
+        const untilAt = (value: string) =>
+            isDateOnly(value)
+                ? new Date(Date.parse(startOfDay(shiftDateStringByDays(value, 1))) - 1)
+                      .toISOString()
+                      .replace(/Z$/, '999Z')
+                : momentOf(value)
+
+        // A range longer than the API takes is searched in its most recent part, and the
+        // note says how to get the rest.
+        const maxDays = MAX_RANGE_DAYS[mode]
+        const untilDateTime = untilAt(effectiveDateRange.until)
+        let effectiveSince = effectiveDateRange.since
+        let rangeNote: string | undefined
+        const byDate = isDateOnly(effectiveSince) && isDateOnly(effectiveDateRange.until)
+        const days = byDate
+            ? (Date.parse(effectiveDateRange.until) - Date.parse(effectiveSince)) / DAY_MS + 1
+            : (Date.parse(untilDateTime) - Date.parse(sinceAt(effectiveSince))) / DAY_MS
+        if (days > maxDays) {
+            effectiveSince = byDate
+                ? shiftDateStringByDays(effectiveDateRange.until, 1 - maxDays)
+                : new Date(Date.parse(untilDateTime) - maxDays * DAY_MS).toISOString()
+            const earlierUntil = byDate ? shiftDateStringByDays(effectiveSince, -1) : effectiveSince
+            rangeNote = `getBy "${mode}" covers at most ${maxDays} days, so only the most recent ${maxDays} were searched, from since "${effectiveSince}". For earlier tasks, call again with until "${earlierUntil}".`
+        }
+        const sinceDateTime = sinceAt(effectiveSince)
         const effectiveArgs = {
             ...args,
-            since: effectiveDateRange.since,
+            since: effectiveSince,
             until: effectiveDateRange.until,
         }
 
@@ -241,10 +272,18 @@ const findCompletedTasks = {
         // on every result rather than only when the list is empty.
         const listed = toListedTasks(mappedTasks)
         const notes = [
+            ...(rangeNote ? [rangeNote] : []),
             recurringCompletionsNote(
                 { ...effectiveArgs, projectId: resolvedProjectId },
-                userGmtOffset,
-                userTimezone,
+                {
+                    dateFrom: isDateOnly(effectiveSince)
+                        ? startOfDay(effectiveSince)
+                        : sinceDateTime,
+                    // find-activity's dateTo is exclusive.
+                    dateTo: isDateOnly(effectiveArgs.until)
+                        ? startOfDay(shiftDateStringByDays(effectiveArgs.until, 1))
+                        : new Date(Date.parse(untilDateTime) + 1).toISOString(),
+                },
                 // Every other status, or none, leaves the API to judge what can be read.
                 user.premiumStatus === 'not_premium' ? FREE_PLAN_ACTIVITY_DAYS : undefined,
             ),
@@ -276,8 +315,7 @@ type ResolvedFindCompletedTasksArgs = FindCompletedTasksArgs & { since: string; 
  */
 function recurringCompletionsNote(
     args: ResolvedFindCompletedTasksArgs,
-    userGmtOffset: string,
-    userTimezone: string | null | undefined,
+    { dateFrom, dateTo }: { dateFrom: string; dateTo: string },
     activityDays: number | undefined,
 ): string {
     const leftOut = 'Completions of recurring tasks that are still active are not in this list.'
@@ -305,10 +343,6 @@ function recurringCompletionsNote(
         const keptOnly = planLimit ? ` ${planLimit}, so it reports only those.` : ''
         return `${leftOut} ${FIND_ACTIVITY} with objectType "task" and eventType "completed"${scope} reports them, but only by completion time: it cannot match a due-date range.${limitations}${actor}${keptOnly}`
     }
-    const startOfDay = (date: string) =>
-        getStartOfDay({ date, timeZone: userTimezone, fallbackOffset: userGmtOffset })
-    const dateFrom = startOfDay(args.since)
-    const dateTo = startOfDay(shiftDateStringByDays(args.until, 1))
     if (planLimit) {
         const oldestKept = Date.now() - activityDays * 24 * ONE_HOUR_MS
         if (Date.parse(dateTo) <= oldestKept) {

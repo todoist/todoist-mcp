@@ -52,6 +52,54 @@ export function dateOfDayBoundary(value: string): string {
     return ISO_DATE.safeParse(date).success ? date : value
 }
 
+// An ISO 8601 date-time, extended, with its seconds, their fraction and an offset optional.
+const DATE_TIME =
+    /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:[.,](\d{1,9}))?)?(Z|[+-](?:[01]\d|2[0-3])(?::?[0-5]\d)?)?$/i
+
+/**
+ * An ISO 8601 date-time as `YYYY-MM-DDTHH:MM:SS.sss`, ending in `Z` or `±HH:MM`
+ * when it has an offset, or undefined for anything else. Without an offset it is
+ * a wall-clock time, for the caller to place in a time zone.
+ */
+export function normalizeDateTime(value: string): string | undefined {
+    const match = DATE_TIME.exec(value)
+    if (!match) return undefined
+    const [, date = '', hours = '', minutes = '', seconds = '00', fraction = '', zone] = match
+    if (!ISO_DATE.safeParse(date).success || +hours > 23 || +minutes > 59 || +seconds > 59) {
+        return undefined
+    }
+    const offset =
+        zone === undefined
+            ? ''
+            : zone.toUpperCase() === 'Z'
+              ? 'Z'
+              : `${zone.slice(0, 3)}:${zone.length > 3 ? zone.slice(-2) : '00'}`
+    return `${date}T${hours}:${minutes}:${seconds}.${fraction.padEnd(3, '0').slice(0, 3)}${offset}`
+}
+
+/** Whether a value `isoDateOrDateTime` accepted names a date, not a date-time. */
+export function isDateOnly(value: string): boolean {
+    return ISO_DATE.safeParse(value).success
+}
+
+/**
+ * A YYYY-MM-DD date, or an ISO 8601 date-time for an exact moment, which comes
+ * out normalized by `normalizeDateTime`. A timestamp at a day's start or end is
+ * still read as that date, as `isoDate` reads it.
+ */
+export function isoDateOrDateTime() {
+    return z
+        .string()
+        .overwrite((value) => {
+            const date = dateOfDayBoundary(value)
+            return date === value ? (normalizeDateTime(value) ?? value) : date
+        })
+        .refine((value) => isDateOnly(value) || normalizeDateTime(value) !== undefined, {
+            message:
+                'Use a YYYY-MM-DD date, or an ISO 8601 date-time such as 2026-12-18T09:30:00Z.',
+        })
+}
+
 /**
  * A YYYY-MM-DD date that also takes a timestamp at a day's start or end, as
  * the date it names. The advertised schema is still a plain date's.
