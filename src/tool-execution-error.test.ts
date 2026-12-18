@@ -4,6 +4,7 @@ import z from 'zod'
 import {
     AmbiguousUserError,
     DueStringParseError,
+    ErrorWithContext,
     formatBatchItemError,
     formatDueStringParseError,
     formatToolExecutionError,
@@ -176,31 +177,83 @@ describe('formatToolExecutionError', () => {
             )
         })
 
-        it.each([
-            ['one wrapper', 1],
-            ['two wrappers', 2],
-        ])('reads the limit through %s, even without the status in a message', (_, depth) => {
+        const wrappedLimit = (depth: number) => {
             let error: unknown = new TodoistRequestError('Too many requests', 429, {
                 error_extra: { retry_after: 1280 },
             })
             for (let level = 0; level < depth; level++) {
-                error = new Error('Failed to fetch task with id 1', { cause: error })
+                error = new Error(`Failed to fetch task with id ${level}`, { cause: error })
             }
+            return error
+        }
 
-            const output = formatToolExecutionError(error)
+        it('reads the limit through a wrapper without the status in its message', () => {
+            const output = formatToolExecutionError(wrappedLimit(1))
 
+            expect(output).toContain('Todoist API request failed (HTTP 429)')
             expect(output).toContain('until 15:47 UTC')
+        })
+
+        it('reads the limit through wrappers it cannot parse, keeping their message', () => {
+            const output = formatToolExecutionError(wrappedLimit(2))
+
+            expect(output).toContain('Failed to fetch task with id 1')
+            expect(output).toContain(
+                'Try next: Todoist is rate limiting this user for about 22 minutes',
+            )
+        })
+
+        it.each([
+            [4, { code: 'RATE_LIMITED', retryAfterSeconds: 1280 }],
+            [5, undefined],
+        ])('follows %i wrappers deep at most', (depth, expected) => {
+            expect(getRateLimitDetails(wrappedLimit(depth))).toEqual(expected)
+        })
+
+        it('keeps the delay under an ErrorWithContext that copied the status', () => {
+            const error = new ErrorWithContext(wrappedLimit(1), 'Task ID: 1.')
+
             expect(getRateLimitDetails(error)).toEqual({
                 code: 'RATE_LIMITED',
                 retryAfterSeconds: 1280,
             })
         })
 
-        it('does not read a rate limit from message text alone', () => {
-            const output = formatToolExecutionError(new Error('Filter "HTTP 429" was not found'))
+        it("reads each error's own fields, not its cause's", () => {
+            const inner = Object.assign(new Error('Unavailable'), {
+                httpStatusCode: 503,
+                responseData: { http_code: 429, retry_after: 60 },
+            })
+            const mixed = Object.assign(new Error('wrapper'), {
+                responseData: { retry_after: 1 },
+                cause: { response: { status: 429, data: { retry_after: 1280 } } },
+            })
 
-            expect(output).not.toContain('Stop calling Todoist tools')
+            expect(getRateLimitDetails(new Error('Failed', { cause: inner }))).toBeUndefined()
+            expect(getRateLimitDetails(new Error('Failed', { cause: mixed }))).toEqual({
+                code: 'RATE_LIMITED',
+                retryAfterSeconds: 1280,
+            })
         })
+
+        it.each([
+            [86_400, 'about 1440 minutes'],
+            [86_401, 'for a few minutes'],
+        ])('takes a delay of %i seconds as given only up to a day', (retryAfter, shown) => {
+            expect(formatToolExecutionError(limited({ retry_after: retryAfter }))).toContain(shown)
+        })
+
+        it.each(['Filter "HTTP 429" was not found', 'HTTP 429: Too Many Requests'])(
+            'does not tell the model to stop over a 429 in message text alone: %j',
+            (message) => {
+                const output = formatToolExecutionError(new Error(message))
+
+                expect(output).not.toContain('Stop calling Todoist tools')
+                expect(output).toContain(
+                    'Try next: The request may have been rate limited. Do not retry it right away.',
+                )
+            },
+        )
 
         it('does not take a status of its own from the limit it wraps', () => {
             const error = Object.assign(

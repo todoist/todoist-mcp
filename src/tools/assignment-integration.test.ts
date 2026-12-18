@@ -1,7 +1,8 @@
-import type { Task, TodoistApi } from '@todoist/sdk'
+import { type Task, type TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { z } from 'zod'
 import { AmbiguousUserError } from '../tool-execution-error.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
 import { AssignmentErrorType, assignmentValidator } from '../utils/assignment-validator.js'
 import {
     answerTaskCreates,
@@ -537,6 +538,30 @@ describe('Assignment Integration Tests', () => {
                 failed: 1,
                 dryRun: false,
             })
+        })
+        it('should say to stop when a rate limit fails every assignment', async () => {
+            mockTodoistApi.updateTask.mockRejectedValue(
+                new TodoistRequestError('Too many requests', 429, {
+                    error_extra: { retry_after: 1280 },
+                }),
+            )
+
+            const error = await manageAssignments
+                .execute(
+                    {
+                        operation: 'assign',
+                        taskIds: ['task-1', 'task-2'],
+                        responsibleUser: 'john@example.com',
+                        dryRun: false,
+                    },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect((error as Error).message).toMatch(/^All 2 assign operation\(s\) failed: /)
+            expect(formatToolExecutionError(error)).toContain(
+                'Try next: Todoist is rate limiting this user for about 22 minutes',
+            )
         })
     })
 

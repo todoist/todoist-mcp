@@ -94,6 +94,7 @@ const findProjectCollaborators = {
             }
             throw new Error(
                 `Failed to access project "${projectId}": ${error instanceof Error ? error.message : 'Unknown error'}`,
+                { cause: error },
             )
         }
 

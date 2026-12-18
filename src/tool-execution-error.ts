@@ -21,9 +21,12 @@ export function getRateLimitDetails(
     let current = error
     while (current !== undefined && !seen.has(current) && seen.size < MAX_CAUSE_DEPTH) {
         seen.add(current)
-        const { statusCode, responseData: data } = resolveApiErrorFields(current)
+        // Each error is read for its own fields only: the loop reaches the causes.
+        const { statusCode, responseData: data } = resolveApiErrorFields(current, true)
+        // ErrorWithContext copies its cause's status, but not the delay.
         const wrapper =
             current instanceof UnconfirmedCreateError ||
+            current instanceof ErrorWithContext ||
             (statusCode === undefined && current instanceof Error)
         if (wrapper) {
             current = (current as Error).cause
@@ -405,6 +408,10 @@ function getNextStepHint(error: ApiErrorInfo, rateLimit?: RateLimitDetails): str
     if (rateLimit) {
         return rateLimitHint(rateLimit.retryAfterSeconds)
     }
+    // A 429 read from message text alone may not be one, so it gets no stop.
+    if (error.statusCode === 429) {
+        return 'The request may have been rate limited. Do not retry it right away.'
+    }
 
     const knownErrorHint = getKnownErrorHint(error)
     if (knownErrorHint) {
@@ -474,10 +481,11 @@ function rateLimitHint(retryAfterSeconds: number | undefined): string {
     return `Todoist is rate limiting this user for ${wait}, until ${clock} UTC. Stop calling Todoist tools until then: ${STOP_CALLING}`
 }
 
-function resolveApiErrorFields(error: unknown) {
+/** The API failure's fields on `error`, or on its direct cause unless `ownOnly`. */
+function resolveApiErrorFields(error: unknown, ownOnly = false) {
     const errorRecord = isRecord(error) ? error : undefined
     const errorCauseRecord =
-        error instanceof Error && isRecord(error.cause)
+        !ownOnly && error instanceof Error && isRecord(error.cause)
             ? (error.cause as Record<string, unknown>)
             : undefined
 

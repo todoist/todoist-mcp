@@ -1,6 +1,7 @@
 import type { Task } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { getRateLimitDetails } from '../tool-execution-error.js'
 import {
     type Assignment,
     assignmentValidator,
@@ -96,6 +97,11 @@ const manageAssignments = {
     },
     async execute(args, client) {
         const { operation, taskIds, responsibleUser, fromAssigneeUser, dryRun } = args
+        // Kept as the cause when every operation fails, so a rate limit still reads as one.
+        let rateLimited: unknown
+        const noteRateLimit = (error: unknown) => {
+            if (rateLimited === undefined && getRateLimitDetails(error)) rateLimited = error
+        }
 
         // Validate required parameters based on operation
         if ((operation === 'assign' || operation === 'reassign') && !responsibleUser) {
@@ -198,6 +204,7 @@ const manageAssignments = {
                         newAssigneeId: undefined,
                     }
                 } catch (error) {
+                    noteRateLimit(error)
                     return {
                         taskId: task.id,
                         success: false,
@@ -214,7 +221,12 @@ const manageAssignments = {
             // Guard against empty allResults (e.g. reassign filtered out all tasks via fromAssigneeUser)
             if (allResults.length > 0 && allResults.every((r) => !r.success)) {
                 const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-                throw new Error(`All ${allResults.length} unassign operation(s) failed: ${details}`)
+                throw new Error(
+                    `All ${allResults.length} unassign operation(s) failed: ${details}`,
+                    {
+                        cause: rateLimited,
+                    },
+                )
             }
 
             return {
@@ -308,6 +320,7 @@ const manageAssignments = {
                             newAssigneeId: validation.resolvedUser.userId,
                         }
                     } catch (error) {
+                        noteRateLimit(error)
                         return {
                             taskId: assignment.taskId,
                             success: false,
@@ -329,7 +342,12 @@ const manageAssignments = {
         // Guard against empty allResults (e.g. reassign filtered out all tasks via fromAssigneeUser)
         if (allResults.length > 0 && allResults.every((r) => !r.success)) {
             const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-            throw new Error(`All ${allResults.length} ${operation} operation(s) failed: ${details}`)
+            throw new Error(
+                `All ${allResults.length} ${operation} operation(s) failed: ${details}`,
+                {
+                    cause: rateLimited,
+                },
+            )
         }
 
         return {
