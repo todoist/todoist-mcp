@@ -1,3 +1,9 @@
+## [24.2.8](https://github.com/todoist/todoist-mcp/compare/v24.2.7...v24.2.8) (2026-12-18)
+
+### Bug Fixes
+
+* Cut a read tool's limit to its maximum instead of rejecting the call ([#874](https://github.com/todoist/todoist-mcp/issues/874)) ([0605e6f](https://github.com/todoist/todoist-mcp/commit/0605e6f3f4614c0b53878b6b29947f15754172d6)), closes [#871](https://github.com/todoist/todoist-mcp/issues/871)
+
 ## [24.2.7](https://github.com/todoist/todoist-mcp/compare/v24.2.6...v24.2.7) (2026-12-18)
 
 ### Bug Fixes

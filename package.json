@@ -1,6 +1,6 @@
 {
     "name": "@todoist/mcp",
-    "version": "24.2.7",
+    "version": "24.2.8",
     "type": "module",
     "main": "./dist/index.js",
     "types": "./dist/index.d.ts",
