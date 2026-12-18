@@ -36,6 +36,7 @@ describe('isoDate', () => {
         ['2026-12-01T00:00+09', '2026-12-01'],
         ['20261201T000000Z', '2026-12-01'],
         ['20261201T235959', '2026-12-01'],
+        ['20261201T235959.000Z', '2026-12-01'],
     ])('should take %s as %s', (value, expected) => {
         expect(date.parse(value)).toBe(expected)
     })
