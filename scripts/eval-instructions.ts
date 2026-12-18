@@ -763,6 +763,7 @@ const CONTEXT_TOOLS: Record<string, unknown> = {
         userId: EVAL_USER_ID,
         fullName: 'Eval User',
         timezone: 'Europe/London',
+        lang: 'en',
         currentLocalTime: '2026-08-11T09:30:00+01:00',
         startDay: 1,
         startDayName: 'Monday',
