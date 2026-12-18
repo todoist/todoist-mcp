@@ -66,26 +66,18 @@ function extractTemplateId(input: string): string {
     return parsed.id
 }
 
+const APP_LINK = /^https:\/\/app\.todoist\.com\/app(?:[/?#]|$)/i
+
 /**
- * What a Todoist URL names, or null for another host or a URL naming nothing.
- * The SDK recognises a fixed set of Todoist hosts, narrower than the
- * subdomains the ID patterns accept, so a URL it cannot read is pointed at the
- * canonical host. Only then: rewriting the host percent-encodes the path, and
- * the SDK refuses an encoded path before it reads a `#task/<id>` fragment.
+ * What a Todoist link names, or null. Tasks, projects, sections and comments
+ * are read only from the app's links; templates also from the gallery, which
+ * lives on todoist.com. The link is read as sent, never re-serialised.
  */
 function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
     const trimmed = input.trim()
-    let url: URL
-    try {
-        url = new URL(trimmed)
-    } catch {
-        return null
-    }
-    if (!/^https?:$/.test(url.protocol) || !isTodoistHost(url.hostname)) return null
+    if (!/^https:\/\//i.test(trimmed)) return null
     const link = parseTodoistUrl(trimmed)
-    if (link) return link
-    url.hostname = 'todoist.com'
-    return parseTodoistUrl(url.toString())
+    return link && (link.type === 'template' || APP_LINK.test(trimmed)) ? link : null
 }
 
 function isTodoistHost(hostname: string): boolean {

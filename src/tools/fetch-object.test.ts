@@ -326,27 +326,48 @@ describe(`${FETCH_OBJECT} tool`, () => {
             {
                 type: 'task',
                 id: 'https:task123',
-                message: "Could not read a task ID from that URL. Pass the task's ID.",
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
             },
             {
                 type: 'template',
                 id: 'https:task123',
-                message: "Could not read a template ID from that URL. Pass the template's ID.",
+                message:
+                    "Could not read a template ID from that URL. Pass the template's ID or its https://app.todoist.com/app link.",
             },
             ...[
                 'https://attacker.example/app/task/buy-milk-task123',
                 'https://nottodoist.com/app/task/buy-milk-task123',
                 'https://todoist.com.attacker.example/app/task/buy-milk-task123',
                 'https://todoist.com@attacker.example/app/task/buy-milk-task123',
+                'https://app.todoist.com.attacker.example/app/task/buy-milk-task123',
+                'https://app.todoist.com@attacker.example/app/task/buy-milk-task123',
+                // Only links from the app are read.
+                'http://app.todoist.com/app/task/buy-milk-task123',
+                'https://todoist.com/app/task/buy-milk-task123',
+                'https://unlisted.todoist.com/app/task/buy-milk-task123',
+                // The SDK reads this one, so it fails only on the /app boundary.
+                'https://app.todoist.com/application#task/123',
+                // The SDK reads the path as sent, so dot segments don't leave /app.
+                'https://app.todoist.com/app/../showTask?id=123',
+                'https://app.todoist.com/app/%2e%2e/showTask?id=123',
+                // Template links are read off the app, so these rely on the SDK's host check.
+                'http://www.todoist.com/templates/product-launch',
+                'https://attacker.example/templates/product-launch',
+                'https://todoist.com@attacker.example/templates/product-launch',
+                'https://todoist.com.attacker.example/templates/product-launch',
+                'https://unlisted.todoist.com/templates/product-launch',
             ].map((id) => ({
                 type: 'task',
                 id,
-                message: "Could not read a task ID from that URL. Pass the task's ID.",
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
             })),
             {
                 type: 'task',
                 id: 'https://app.todoist.com/app/today',
-                message: "Could not read a task ID from that URL. Pass the task's ID.",
+                message:
+                    "Could not read a task ID from that URL. Pass the task's ID or its https://app.todoist.com/app link.",
             },
         ])('should explain why $id cannot be fetched as a $type', async ({ type, id, message }) => {
             await expect(
@@ -364,7 +385,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 const parsed = z.object(fetchObject.parameters).safeParse({ type: 'task', id })
 
                 expect(parsed.error?.issues[0]?.message).toBe(
-                    'Pass the ID, a prefixed form ("task:<id>"), or an https URL on todoist.com or one of its subdomains.',
+                    'Pass the ID, a prefixed form ("task:<id>"), or its https://app.todoist.com/app link. Templates also take a gallery slug or an https link on todoist.com.',
                 )
             },
         )
@@ -393,7 +414,34 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
         })
 
+        // Scheme and host are case-insensitive; the path is not.
+        it('should read an app link whose scheme and host are in upper case', async () => {
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
+            const id = 'HTTPS://APP.TODOIST.COM/app/task/buy-milk-task123'
+
+            expect(accepts('task', id)).toBe(true)
+            await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
+        })
+
         // Old links name an object by its numeric ID in the fragment.
+        it.each(['task', 'project'] as const)(
+            'should read a legacy #%s/<id> fragment on the app root',
+            async (type) => {
+                mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: '123' }))
+                mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: '123' }))
+                const id = `https://app.todoist.com/app#${type}/123`
+
+                expect(accepts(type, id)).toBe(true)
+                await fetchObject.execute({ type, id }, mockTodoistApi)
+
+                expect(
+                    type === 'task' ? mockTodoistApi.getTask : mockTodoistApi.getProject,
+                ).toHaveBeenCalledWith('123')
+            },
+        )
+
         it.each(['task', 'project'] as const)(
             'should read a legacy #%s/<id> fragment behind a non-ASCII path',
             async (type) => {
@@ -409,16 +457,6 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 ).toHaveBeenCalledWith('123')
             },
         )
-
-        it('should read a URL on a Todoist subdomain the SDK does not list', async () => {
-            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
-            const id = 'https://unlisted.todoist.com/app/task/buy-milk-task123'
-
-            expect(accepts('task', id)).toBe(true)
-            await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
-
-            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
-        })
     })
 
     describe('fetching projects', () => {
@@ -1106,6 +1144,49 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 expect(schema.safeParse({ type: 'task', id }).success).toBe(false)
                 expect(pattern.test(id)).toBe(false)
             })
+        })
+
+        it('should tell a caller to ask for a template when passing a gallery link as a task', async () => {
+            await expect(
+                fetchObject.execute(
+                    { type: 'task', id: 'https://www.todoist.com/templates/product-launch' },
+                    mockTodoistApi,
+                ),
+            ).rejects.toThrow('Call fetch-object again with type "template".')
+        })
+
+        it('should read a gallery link with a non-ASCII path', async () => {
+            await fetchObject.execute(
+                {
+                    type: 'template',
+                    id: 'https://www.todoist.com/templates/category/café/UT_28Ex1/view',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
+        // The SDK doesn't list this host, so the link reaches the template reader as sent.
+        it('should read an in-app template link on local.todoist.com', async () => {
+            await fetchObject.execute(
+                {
+                    type: 'template',
+                    id: 'https://local.todoist.com/app/templates/category/my-templates/UT_28Ex1/view',
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
+        it('should still read a gallery link on www.todoist.com', async () => {
+            await fetchObject.execute(
+                { type: 'template', id: 'https://www.todoist.com/templates/product-launch' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('product-launch')
         })
 
         it('returns the details and the content in the shape update-template takes', async () => {
