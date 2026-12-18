@@ -145,7 +145,7 @@ describe('get-project-activity-stats tool', () => {
     it('should leave a bad request as it is, since only health is limited to workspace projects', async () => {
         const failure = createApiError({
             status: 400,
-            error: 'Bad weeks',
+            error: 'Project Health is only available for workspace projects',
             tag: 'BAD_REQUEST',
             code: 42,
         })

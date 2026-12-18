@@ -298,6 +298,22 @@ describe('get-project-health tool', () => {
             await expect(text).resolves.toContain('Project health only covers workspace projects')
         })
 
+        it("should not wait for progress to explain health's refusal", async () => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(
+                createApiError({
+                    status: 400,
+                    error: 'Project Health is only available for workspace projects',
+                    tag: 'BAD_REQUEST',
+                    code: 42,
+                }),
+            )
+            mockTodoistApi.getProjectProgress.mockReturnValue(new Promise(() => {}))
+
+            await expect(errorText()).resolves.toContain(
+                'Project health only covers workspace projects',
+            )
+        })
+
         it('should still ask for health and progress at once', async () => {
             let answerHealth: (health: ProjectHealth) => void = () => {}
             mockTodoistApi.getProjectHealth.mockReturnValue(

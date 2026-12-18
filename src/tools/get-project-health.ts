@@ -57,18 +57,18 @@ const getProjectHealth = {
     async execute(args, client) {
         const { projectId } = args
 
-        const [health, progress] = await Promise.allSettled([
-            client.getProjectHealth(projectId),
-            client.getProjectProgress(projectId),
-        ])
-        // Health has the narrower gate, workspace projects only, so its refusal
-        // is the one that explains both.
-        if (health.status === 'rejected') {
-            throw explainProjectInsightsRefusal(health.reason, 'health')
-        }
-        if (progress.status === 'rejected') {
-            throw explainProjectInsightsRefusal(progress.reason, 'project')
-        }
+        const healthRequest = client.getProjectHealth(projectId)
+        const progressRequest = client.getProjectProgress(projectId)
+        // Health has the narrower gate, workspace projects only, so its refusal is
+        // the one that explains both, and it doesn't wait for progress. A refusal
+        // from progress then goes unread, which must not count as unhandled.
+        progressRequest.catch(() => {})
+        const health = await healthRequest.catch((error: unknown) => {
+            throw explainProjectInsightsRefusal(error, 'health')
+        })
+        const progress = await progressRequest.catch((error: unknown) => {
+            throw explainProjectInsightsRefusal(error, 'project')
+        })
         const projectName = `Project ${projectId}`
 
         return {
@@ -76,17 +76,17 @@ const getProjectHealth = {
                 projectId,
                 projectName,
                 progress: {
-                    completedCount: progress.value.completedCount,
-                    activeCount: progress.value.activeCount,
-                    progressPercent: progress.value.progressPercent,
+                    completedCount: progress.completedCount,
+                    activeCount: progress.activeCount,
+                    progressPercent: progress.progressPercent,
                 },
                 health: {
-                    status: health.value.status,
-                    description: health.value.description ?? undefined,
-                    descriptionSummary: health.value.descriptionSummary ?? undefined,
-                    isStale: health.value.isStale,
-                    updateInProgress: health.value.updateInProgress,
-                    updatedAt: health.value.updatedAt?.toISOString(),
+                    status: health.status,
+                    description: health.description ?? undefined,
+                    descriptionSummary: health.descriptionSummary ?? undefined,
+                    isStale: health.isStale,
+                    updateInProgress: health.updateInProgress,
+                    updatedAt: health.updatedAt?.toISOString(),
                 },
             },
         }
