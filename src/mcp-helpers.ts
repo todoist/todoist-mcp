@@ -4,7 +4,7 @@ import type { TodoistApi } from '@todoist/sdk'
 import type { AnyTodoistTool } from './todoist-tool.js'
 import { formatToolExecutionError } from './tool-execution-error.js'
 import { runWithUsageTrackingContext } from './usage-tracking.js'
-import { redactQuotedText } from './utils/batch-failures.js'
+import { loggedFailure } from './utils/logged-failure.js'
 import { executeWithRetry } from './utils/retry.js'
 import { ToolNames } from './utils/tool-names.js'
 
@@ -44,68 +44,6 @@ type Feature = {
  * Array of features to enable when creating the MCP server.
  */
 type Features = Feature[]
-
-// Argument names whose values carry user content rather than identifiers, and so
-// must not reach server logs when a tool throws.
-const REDACTED_ARG_KEYS = new Set(['file', 'csvFileContent', 'content', 'description'])
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        return false
-    }
-    const proto = Object.getPrototypeOf(value)
-    return proto === Object.prototype || proto === null
-}
-
-// Tool arguments nest only a few levels deep. Anything deeper is cut off, so the
-// walk always ends, whatever it is given.
-const MAX_LOGGED_ARG_DEPTH = 10
-
-function redactArgs(args: unknown, depth = 0): unknown {
-    if (args === null || typeof args !== 'object') {
-        return args
-    }
-
-    if (depth >= MAX_LOGGED_ARG_DEPTH) {
-        return '[truncated]'
-    }
-
-    if (Array.isArray(args)) {
-        return args.map((item) => redactArgs(item, depth + 1))
-    }
-
-    if (!isPlainObject(args)) {
-        return args
-    }
-
-    return Object.fromEntries(
-        Object.entries(args).map(([key, value]) =>
-            REDACTED_ARG_KEYS.has(key) && value !== undefined
-                ? [key, '[redacted]']
-                : [key, redactArgs(value, depth + 1)],
-        ),
-    )
-}
-
-/**
- * The error as logged, with quoted text redacted from its message, its stack and
- * its cause. Messages quote what the caller asked for and the people a lookup
- * matched, which must not reach server logs; batch failures are logged the same
- * way. The error's own fields, such as an HTTP status, are kept.
- */
-function redactLoggedError(error: unknown): unknown {
-    if (!(error instanceof Error)) {
-        return error
-    }
-
-    const cause = error.cause === undefined ? undefined : redactLoggedError(error.cause)
-    const redacted = new Error('', cause === undefined ? undefined : { cause })
-    Object.assign(redacted, error)
-    redacted.name = error.name
-    redacted.message = redactQuotedText(error.message)
-    redacted.stack = error.stack && redactQuotedText(error.stack)
-    return redacted
-}
 
 /**
  * Tools that expose user emails in their outputs.
@@ -217,11 +155,23 @@ function registerTools({
                     result.structuredContent && stripEmailsFromObject(result.structuredContent),
             }
         },
+        // The registrar formats the client's error after this returns, so a failure to
+        // log must not throw, and must not log the raw error instead.
         onError: ({ tool, args, error }) => {
-            console.error(`Error executing tool ${tool.name}:`, {
-                args: redactArgs(args),
-                error: redactLoggedError(error),
-            })
+            try {
+                console.error(
+                    `Error executing tool ${tool.name}:`,
+                    loggedFailure(tool.parameters, args, error),
+                )
+            } catch {
+                try {
+                    console.error(
+                        `Error executing tool ${tool.name}: the failure could not be logged`,
+                    )
+                } catch {
+                    // Nothing can be logged, and the client still gets its error.
+                }
+            }
         },
     })
 

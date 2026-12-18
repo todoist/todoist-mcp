@@ -6,6 +6,7 @@ import {
 } from '@todoist/sdk'
 import { z } from 'zod'
 import { BatchLimits, TemplateContentLimits } from './constants.js'
+import { loggedAsUserText } from './logged-failure.js'
 import { convertNumberToPriority, convertPriorityToNumber, PrioritySchema } from './priorities.js'
 
 // fetch-object returns a template's complete dates; a new date can be just `string`. Send dates back as
@@ -32,87 +33,89 @@ const ContentCommentFields = {
  * A template's full content, as fetch-object returns it and update-template takes it back.
  * IDs are references within the content only.
  */
-const TemplateContentSchema = z.object({
-    projects: z
-        .array(
-            z.object({
-                viewStyle: z.enum(PROJECT_VIEW_STYLES).describe('Initial project layout.'),
-                description: z.string().optional().describe('Description for the new project.'),
-                icon: z.string().optional().describe('Icon for the new project.'),
-            }),
-        )
-        .min(1)
-        .max(TemplateContentLimits.PROJECTS)
-        .describe('The project the template creates. Always one.'),
-    sections: z
-        .array(
-            z.object({
-                id: z.string().describe('Unique section ID within the template.'),
-                name: z.string().describe('Section heading.'),
-                description: z.string().optional().describe('Notes for this section.'),
-            }),
-        )
-        .max(TemplateContentLimits.ITEMS)
-        .describe('Project sections in display order.'),
-    tasks: z
-        .array(
-            z.object({
-                id: z
-                    .string()
-                    .describe('Task ID within the template, used by subtasks and comments.'),
-                content: z.string().describe('Task title.'),
-                description: z.string().optional().describe('Details below the task title.'),
-                sectionId: z.string().optional().describe('ID of a section in this template.'),
-                parentId: z
-                    .string()
-                    .optional()
-                    .describe('For a subtask, its parent task ID in this template.'),
-                priority: PrioritySchema.optional().describe('p1 is the highest.'),
-                labels: z
-                    .array(z.string())
-                    .max(BatchLimits.LABELS_PER_TASK)
-                    .optional()
-                    .describe('Label names to apply.'),
-                due: ContentDateSchema.optional().describe(
-                    'When to work on the task. For repeats, set string to e.g. "every Monday at 9am".',
-                ),
-                deadline: ContentDateSchema.optional().describe(
-                    'Finish by this date (YYYY-MM-DD). Omit time and recurrence for new deadlines.',
-                ),
-                duration: z
-                    .object({
-                        amount: z.number().describe('How many minutes or days to set aside.'),
-                        unit: z.enum(DURATION_UNITS).describe('Time unit for the amount.'),
-                    })
-                    .optional()
-                    .describe('Time to set aside for the task.'),
-                responsibleUid: z.string().optional().describe('Assignee user ID.'),
-                assignedByUid: z
-                    .string()
-                    .optional()
-                    .describe('ID of the user who assigned the task.'),
-            }),
-        )
-        .max(TemplateContentLimits.ITEMS)
-        .describe('In order. New tasks can use any ID that is unique in the content.'),
-    comments: z
-        .array(
-            z.object({
-                taskId: z.string().describe('ID of the task in this template.'),
-                ...ContentCommentFields,
-            }),
-        )
-        .max(TemplateContentLimits.ITEMS)
-        .describe('Comments attached to individual tasks.'),
-    projectComments: z
-        .array(z.object(ContentCommentFields))
-        .max(TemplateContentLimits.ITEMS)
-        .describe('Comments on the project as a whole.'),
-    projectViewOptionsDefaults: z
-        .array(z.record(z.string(), z.unknown()))
-        .max(TemplateContentLimits.PROJECT_VIEW_OPTIONS)
-        .describe('Calendar settings. Send back as received.'),
-})
+const TemplateContentSchema = loggedAsUserText(
+    z.object({
+        projects: z
+            .array(
+                z.object({
+                    viewStyle: z.enum(PROJECT_VIEW_STYLES).describe('Initial project layout.'),
+                    description: z.string().optional().describe('Description for the new project.'),
+                    icon: z.string().optional().describe('Icon for the new project.'),
+                }),
+            )
+            .min(1)
+            .max(TemplateContentLimits.PROJECTS)
+            .describe('The project the template creates. Always one.'),
+        sections: z
+            .array(
+                z.object({
+                    id: z.string().describe('Unique section ID within the template.'),
+                    name: z.string().describe('Section heading.'),
+                    description: z.string().optional().describe('Notes for this section.'),
+                }),
+            )
+            .max(TemplateContentLimits.ITEMS)
+            .describe('Project sections in display order.'),
+        tasks: z
+            .array(
+                z.object({
+                    id: z
+                        .string()
+                        .describe('Task ID within the template, used by subtasks and comments.'),
+                    content: z.string().describe('Task title.'),
+                    description: z.string().optional().describe('Details below the task title.'),
+                    sectionId: z.string().optional().describe('ID of a section in this template.'),
+                    parentId: z
+                        .string()
+                        .optional()
+                        .describe('For a subtask, its parent task ID in this template.'),
+                    priority: PrioritySchema.optional().describe('p1 is the highest.'),
+                    labels: z
+                        .array(z.string())
+                        .max(BatchLimits.LABELS_PER_TASK)
+                        .optional()
+                        .describe('Label names to apply.'),
+                    due: ContentDateSchema.optional().describe(
+                        'When to work on the task. For repeats, set string to e.g. "every Monday at 9am".',
+                    ),
+                    deadline: ContentDateSchema.optional().describe(
+                        'Finish by this date (YYYY-MM-DD). Omit time and recurrence for new deadlines.',
+                    ),
+                    duration: z
+                        .object({
+                            amount: z.number().describe('How many minutes or days to set aside.'),
+                            unit: z.enum(DURATION_UNITS).describe('Time unit for the amount.'),
+                        })
+                        .optional()
+                        .describe('Time to set aside for the task.'),
+                    responsibleUid: z.string().optional().describe('Assignee user ID.'),
+                    assignedByUid: z
+                        .string()
+                        .optional()
+                        .describe('ID of the user who assigned the task.'),
+                }),
+            )
+            .max(TemplateContentLimits.ITEMS)
+            .describe('In order. New tasks can use any ID that is unique in the content.'),
+        comments: z
+            .array(
+                z.object({
+                    taskId: z.string().describe('ID of the task in this template.'),
+                    ...ContentCommentFields,
+                }),
+            )
+            .max(TemplateContentLimits.ITEMS)
+            .describe('Comments attached to individual tasks.'),
+        projectComments: z
+            .array(z.object(ContentCommentFields))
+            .max(TemplateContentLimits.ITEMS)
+            .describe('Comments on the project as a whole.'),
+        projectViewOptionsDefaults: z
+            .array(z.record(z.string(), z.unknown()))
+            .max(TemplateContentLimits.PROJECT_VIEW_OPTIONS)
+            .describe('Calendar settings. Send back as received.'),
+    }),
+)
 
 type ToolTemplateContent = z.infer<typeof TemplateContentSchema>
 
