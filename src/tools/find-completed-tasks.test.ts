@@ -1247,7 +1247,12 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
     describe('date range limits', () => {
         const emptyPage = { items: [], nextCursor: null }
 
-        it('should move a clamp off a padded earlier until as well as a padded since', async () => {
+        it.each([
+            // 92 days back is a millisecond after midnight, so the millisecond before is midnight.
+            ['the earlier until', '2026-04-10T01:00:00.001-04:00'],
+            // 92 days back is the last millisecond of a day, and then midnight.
+            ['the since, then the earlier until', '2026-04-10T00:59:59.999-04:00'],
+        ])('should move a clamp off a padded value: %s', async (_, until) => {
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue(emptyPage)
             mockTodoistApi.getUser.mockResolvedValue({
                 id: 'test-user-id',
@@ -1261,12 +1266,11 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 },
             } as unknown as CurrentUser)
 
-            // 92 days back is a millisecond after midnight, so the millisecond before is midnight.
             const result = await findCompletedTasks.execute(
                 {
                     getBy: 'completion',
                     since: '2026-01-01T12:00:00Z',
-                    until: '2026-04-10T01:00:00.001-04:00',
+                    until,
                     limit: 50,
                     labels: [],
                     labelsOperator: 'or',
@@ -1320,25 +1324,33 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
         })
 
         it.each([
-            ['an invalid date', 'not a date', undefined],
-            ['an invalid date with a cursor', '2026-03-32', 'next-page'],
-        ])('should refuse %s on a direct call before calling Todoist', async (_, since, cursor) => {
-            await expect(
-                findCompletedTasks.execute(
-                    {
-                        getBy: 'completion',
-                        since,
-                        until: '2026-03-20',
-                        cursor,
-                        limit: 50,
-                        labels: [],
-                        labelsOperator: 'or',
-                    },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow('Use a YYYY-MM-DD date, or an ISO 8601 date-time')
-            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
-        })
+            ['an invalid since', 'not a date', '2026-03-20', undefined],
+            ['an invalid until', '2026-03-19', '2026-03-32', undefined],
+            ['an invalid since with a cursor and no until', '2026-03-32', undefined, 'next-page'],
+            ['an empty since with a cursor', '', '2026-03-20', 'next-page'],
+        ])(
+            'should refuse %s on a direct call before calling Todoist',
+            async (_, since, until, cursor) => {
+                await expect(
+                    findCompletedTasks.execute(
+                        {
+                            getBy: 'completion',
+                            since,
+                            until,
+                            cursor,
+                            responsibleUser: 'someone@example.com',
+                            projectId: 'inbox',
+                            limit: 50,
+                            labels: [],
+                            labelsOperator: 'or',
+                        },
+                        mockTodoistApi,
+                    ),
+                ).rejects.toThrow('Use a YYYY-MM-DD date, or an ISO 8601 date-time')
+                expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+                expect(mockTodoistApi.getCompletedTasksByCompletionDate).not.toHaveBeenCalled()
+            },
+        )
 
         it('should refuse a bound that is not a string when execute is called directly', async () => {
             await expect(
