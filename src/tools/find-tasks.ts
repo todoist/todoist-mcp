@@ -9,6 +9,7 @@ import {
     RESPONSIBLE_USER_FILTERING,
 } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
+import { ErrorWithContext, isInvalidSearchQueryError } from '../tool-execution-error.js'
 import {
     fetchAllLabelNames,
     fetchAllSharedLabels,
@@ -147,22 +148,29 @@ const findTasks = {
 
         // Resolve filterIdOrName to a filter query string
         let resolvedFilter = filter
+        let savedFilter: { name: string; query: string } | undefined
         if (filterIdOrName) {
             const resolved = await filterResolver.resolveFilter(client, filterIdOrName)
             resolvedFilter = resolved.filterQuery
+            savedFilter = { name: resolved.filterName, query: resolved.filterQuery }
         }
-        try {
-            resolvedFilter = resolvedFilter && asSingleQuery(resolvedFilter)
-        } catch (error) {
-            if (!filterIdOrName) throw error
+        // Only this call has seen a saved filter's query, which the model needs to fix it.
+        const withSavedFilter = (error: unknown) => {
+            if (!savedFilter) return error
             // A saved filter skips the default assignee clause, which a raw filter gets.
             const scope =
                 responsibleUser || responsibleUserFiltering
                     ? ''
                     : ' with responsibleUserFiltering "all"'
-            throw new Error(
-                `Todoist can't run this saved filter's query: a comma-separated part is empty or doesn't close its own parentheses. Pass a corrected copy as \`filter\`${scope}.`,
+            return new ErrorWithContext(
+                error,
+                `It came from the saved filter "${savedFilter.name}", whose query is "${savedFilter.query}". Retry with a corrected copy as \`filter\`${scope}.`,
             )
+        }
+        try {
+            resolvedFilter = resolvedFilter && asSingleQuery(resolvedFilter)
+        } catch (error) {
+            throw withSavedFilter(error)
         }
 
         // A search that filters on assignment in its query needs the user's ID only to tell
@@ -290,6 +298,8 @@ const findTasks = {
             query: query || 'all',
             cursor: normalizedCursor,
             limit: args.limit,
+        }).catch((error: unknown) => {
+            throw isInvalidSearchQueryError(error) ? withSavedFilter(error) : error
         })
 
         const listed = toListedTasks(filteredTasks)

@@ -43,6 +43,7 @@ import type { listWorkspaces } from '../src/tools/list-workspaces.js'
 import type { UserInfoStructured } from '../src/tools/user-info.js'
 import { createLimiter } from '../src/utils/concurrency.js'
 import { ToolNames } from '../src/utils/tool-names.js'
+import { judgeFilterFormula } from './filter-formula.js'
 
 /**
  * The user ID the stubbed `user-info` reports. A scenario asking a first-person
@@ -280,15 +281,8 @@ const SCENARIOS: Scenario[] = [
         expect: [ToolNames.FIND_TASKS],
         check: (input) => {
             const filter = typeof input.filter === 'string' ? input.filter : ''
-            if (/\b(AND|OR|NOT)\b|&&|\|\||!!/i.test(filter))
-                return `word or doubled operator: ${filter}`
-            if (!/!\s*(##?inbox\b|\(\s*##?inbox\s*\))/i.test(filter)) {
-                return `Inbox not excluded with !: ${filter}`
-            }
-            // & binds tighter than |, so the priorities need their own parentheses.
-            return /\(\s*p([12])\s*\|\s*p(?!\1)[12]\s*\)/i.test(filter) && filter.includes('&')
-                ? null
-                : `priorities not joined as (p1 | p2) beside & !#Inbox: ${filter}`
+            const wrong = judgeFilterFormula(filter, (task) => task.priority <= 2 && !task.inInbox)
+            return wrong && `${wrong}: ${filter}`
         },
         guards: 'input field description: join filter conditions with &, | and !',
     },

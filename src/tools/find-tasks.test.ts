@@ -1795,11 +1795,21 @@ ${'Background notes. '.repeat(100)}`
             )
         })
 
+        const invalidQuery = Object.assign(new Error('HTTP 400: Bad Request'), {
+            httpStatusCode: 400,
+            responseData: {
+                error: 'The search query is incorrect',
+                error_code: 55,
+                error_tag: 'INVALID_SEARCH_QUERY',
+                http_code: 400,
+            },
+        })
+
         it.each([
             ['no assignee options', {}, ' with responsibleUserFiltering "all".'],
             ['its own assignee scope', { responsibleUserFiltering: 'assigned' as const }, '.'],
         ])(
-            'should say how to retry a saved filter it cannot split, given %s',
+            'should show a saved filter it cannot split, and how to retry it, given %s',
             async (_, options, ending) => {
                 mockResolveFilter.mockResolvedValue({
                     filterId: 'filter-1',
@@ -1813,11 +1823,45 @@ ${'Background notes. '.repeat(100)}`
 
                 const output = formatToolExecutionError(error)
                 expect(output).toContain(
-                    `Todoist can't run this saved filter's query: a comma-separated part is empty or doesn't close its own parentheses. Pass a corrected copy as \`filter\`${ending}`,
+                    'Inside them, join with |, as in "p1 & (today | overdue)".',
+                )
+                expect(output).toContain(
+                    `It came from the saved filter "My Filter", whose query is "p1 & (today, overdue)". Retry with a corrected copy as \`filter\`${ending}`,
                 )
                 expect(mockGetTasksByFilter).not.toHaveBeenCalled()
             },
         )
+
+        it('should show the query of a saved filter Todoist cannot parse', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today AND p1',
+            })
+            mockGetTasksByFilter.mockRejectedValue(invalidQuery)
+
+            const error = await findTasks
+                .execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            const output = formatToolExecutionError(error)
+            expect(output).toContain('never the words AND, OR or NOT')
+            expect(output).toContain(
+                'It came from the saved filter "My Filter", whose query is "today AND p1". Retry with a corrected copy as `filter` with responsibleUserFiltering "all".',
+            )
+        })
+
+        it('should not point a raw filter Todoist cannot parse at a saved filter', async () => {
+            mockGetTasksByFilter.mockRejectedValue(invalidQuery)
+
+            const error = await findTasks
+                .execute({ filter: 'today AND p1', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            const output = formatToolExecutionError(error)
+            expect(output).toContain('never the words AND, OR or NOT')
+            expect(output).not.toContain('saved filter')
+        })
 
         it('should show the whole fix for a raw filter it cannot split', async () => {
             const error = await findTasks

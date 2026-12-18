@@ -597,9 +597,6 @@ describe('formatToolExecutionError', () => {
             )
             expect(output).toContain('use find-completed-tasks for finished tasks')
             expect(output).toContain('Name a project with # and a label with @')
-            expect(output).toContain(
-                'unless the call set responsibleUser or responsibleUserFiltering, add responsibleUserFiltering "all"',
-            )
             expect(output).not.toContain('Check parameter values and formats')
         })
     })
