@@ -129,16 +129,16 @@ const findActivity = {
                   // Without dateFrom the API starts at the oldest activity the plan
                   // keeps. A cursor from that shorter page belongs to it too.
                   startsLater = true
-                  console.info(
-                      `${ToolNames.FIND_ACTIVITY}: searched only the activity the plan keeps`,
-                      {
-                          fallback: 'date_from_dropped',
-                      },
-                  )
                   return client.getActivityLogs(apiArgs).catch(tooOld)
               })
             : client.getActivityLogs(apiArgs).catch(tooOld)
         const { results, nextCursor } = await getLogs
+        if (startsLater) {
+            // stderr, which the host logs as JSON; stdout carries the stdio protocol.
+            console.warn(`${ToolNames.FIND_ACTIVITY}: searched only the activity the plan keeps`, {
+                fallback: 'date_from_dropped',
+            })
+        }
         const events = results.map(mapActivityEvent)
 
         return {
