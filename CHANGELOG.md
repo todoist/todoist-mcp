@@ -1,3 +1,9 @@
+## [24.3.1](https://github.com/todoist/todoist-mcp/compare/v24.3.0...v24.3.1) (2026-12-18)
+
+### Bug Fixes
+
+* Say when project insights need a workspace project or another plan ([#880](https://github.com/todoist/todoist-mcp/issues/880)) ([d6b1086](https://github.com/todoist/todoist-mcp/commit/d6b1086fe6c55d5db055975860013a43d80ef784)), closes [#877](https://github.com/todoist/todoist-mcp/issues/877) [#878](https://github.com/todoist/todoist-mcp/issues/878)
+
 ## [24.3.0](https://github.com/todoist/todoist-mcp/compare/v24.2.11...v24.3.0) (2026-12-18)
 
 ### Features
