@@ -1,3 +1,9 @@
+## [24.3.3](https://github.com/todoist/todoist-mcp/compare/v24.3.2...v24.3.3) (2026-12-18)
+
+### Bug Fixes
+
+* Let fetch take a bare ID and recover from a wrong type prefix ([#884](https://github.com/todoist/todoist-mcp/issues/884)) ([dd7bdee](https://github.com/todoist/todoist-mcp/commit/dd7bdee98943c2a3c40c507b34e1f9f686d12b48)), closes [#881](https://github.com/todoist/todoist-mcp/issues/881)
+
 ## [24.3.2](https://github.com/todoist/todoist-mcp/compare/v24.3.1...v24.3.2) (2026-12-18)
 
 ### Bug Fixes
