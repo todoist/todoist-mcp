@@ -4,7 +4,7 @@ import type { TodoistApi } from '@todoist/sdk'
 import type { AnyTodoistTool } from './todoist-tool.js'
 import { formatToolExecutionError } from './tool-execution-error.js'
 import { runWithUsageTrackingContext } from './usage-tracking.js'
-import { redactQuotedText } from './utils/batch-failures.js'
+import { loggedFailure } from './utils/logged-failure.js'
 import { executeWithRetry } from './utils/retry.js'
 import { ToolNames } from './utils/tool-names.js'
 
@@ -44,84 +44,6 @@ type Feature = {
  * Array of features to enable when creating the MCP server.
  */
 type Features = Feature[]
-
-/**
- * A failed call's arguments are logged with every string that could be the
- * user's own text, such as a search, a filter, a name or an assignee, replaced
- * by `[redacted]`. A string is kept only when it is an identifier under an
- * identifier's key (`id`, `ids`, `…Id`, `…Ids`, `type`, `…Type`), a cursor, or a
- * date.
- * Links count as text: a Todoist link carries its item's title.
- */
-const IDENTIFIER_KEY = /^(?:ids?|[a-z]+Ids?|type|[a-z]+Type)$/
-const IDENTIFIER = /^[\w:-]{0,64}$/
-const CURSOR = /^[\w+/=.-]{0,512}$/
-const DATE = /^\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+(?:Z|[+-]\d{2}:?\d{2})?)?$/
-
-function isLoggable(key: string, value: string): boolean {
-    if (DATE.test(value)) return true
-    if (key === 'cursor') return CURSOR.test(value)
-    return IDENTIFIER_KEY.test(key) && IDENTIFIER.test(value)
-}
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-        return false
-    }
-    const proto = Object.getPrototypeOf(value)
-    return proto === Object.prototype || proto === null
-}
-
-// Tool arguments nest only a few levels deep. Anything deeper is cut off, so the
-// walk always ends, whatever it is given.
-const MAX_LOGGED_ARG_DEPTH = 10
-
-function redactArgs(args: unknown, key = '', depth = 0): unknown {
-    if (typeof args === 'string') {
-        return isLoggable(key, args) ? args : '[redacted]'
-    }
-
-    if (args === null || typeof args !== 'object') {
-        return args
-    }
-
-    if (depth >= MAX_LOGGED_ARG_DEPTH) {
-        return '[truncated]'
-    }
-
-    // Items take their argument's key: `ids` holds identifiers, `labels` holds names.
-    if (Array.isArray(args)) {
-        return args.map((item) => redactArgs(item, key, depth + 1))
-    }
-
-    if (!isPlainObject(args)) {
-        return '[redacted]'
-    }
-
-    return Object.fromEntries(
-        Object.entries(args).map(([name, value]) => [name, redactArgs(value, name, depth + 1)]),
-    )
-}
-
-/**
- * The error as logged, with quoted text redacted from its message, its stack and
- * its cause. Messages quote what the caller asked for and the people a lookup
- * matched, which must not reach server logs; batch failures are logged the same
- * way. The error's own fields, such as an HTTP status, are kept.
- */
-function redactLoggedError(error: unknown): unknown {
-    if (!(error instanceof Error)) {
-        return error
-    }
-
-    const cause = error.cause === undefined ? undefined : redactLoggedError(error.cause)
-    const redacted = new Error('', cause === undefined ? undefined : { cause })
-    Object.assign(redacted, error)
-    redacted.name = error.name
-    redacted.message = redactQuotedText(error.message)
-    redacted.stack = error.stack && redactQuotedText(error.stack)
-    return redacted
-}
 
 /**
  * Tools that expose user emails in their outputs.
@@ -234,10 +156,10 @@ function registerTools({
             }
         },
         onError: ({ tool, args, error }) => {
-            console.error(`Error executing tool ${tool.name}:`, {
-                args: redactArgs(args),
-                error: redactLoggedError(error),
-            })
+            console.error(
+                `Error executing tool ${tool.name}:`,
+                loggedFailure(tool.parameters, args, error),
+            )
         },
     })
 

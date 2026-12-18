@@ -343,7 +343,7 @@ describe('registerTools error path', () => {
                 projectId: '123',
                 file: 'TYPE,CONTENT\ntask,Private plans',
                 csvFileContent: 'TYPE,CONTENT\ntask,Private CSV',
-                content: { tasks: [{ id: 't1', content: 'Private task' }] },
+                content: { tasks: [{ id: '6X7rM8997g3RQmvh', content: 'Private task' }] },
             },
             {},
         )
@@ -351,7 +351,9 @@ describe('registerTools error path', () => {
         const loggedArgs = consoleError.mock.calls[0]?.[1] as { args: Record<string, unknown> }
         expect(loggedArgs.args.file).toBe('[redacted]')
         expect(loggedArgs.args.csvFileContent).toBe('[redacted]')
-        expect(loggedArgs.args.content).toEqual({ tasks: [{ id: 't1', content: '[redacted]' }] })
+        expect(loggedArgs.args.content).toEqual({
+            tasks: [{ id: '6X7rM8997g3RQmvh', content: '[redacted]' }],
+        })
         expect(loggedArgs.args.projectId).toBe('123')
         expect(JSON.stringify(loggedArgs)).not.toMatch(/Private (plans|CSV|task)/)
 
@@ -386,15 +388,15 @@ describe('registerTools error path', () => {
                 cursor: 'cursor-1',
                 tasks: [
                     {
-                        id: 't1',
-                        projectId: 'p1',
-                        sectionId: 's1',
-                        parentId: 'pa1',
+                        id: '6X7rM8997g3RQmvh',
+                        projectId: '6X7rfEVP8hvv25ZQ',
+                        sectionId: '6X7rfFVPjhvv84XG',
+                        parentId: '8485093748',
                         content: 'Private task',
                         description: 'Private notes',
                     },
                 ],
-                comments: [{ taskId: 't1', content: 'Private comment' }],
+                comments: [{ taskId: '6X7rM8997g3RQmvh', content: 'Private comment' }],
             },
             {},
         )
@@ -408,17 +410,18 @@ describe('registerTools error path', () => {
             }
         }
         expect(loggedArgs.args.limit).toBe(10)
-        expect(loggedArgs.args.cursor).toBe('cursor-1')
+        // A cursor is opaque, so only an empty one is logged as it is.
+        expect(loggedArgs.args.cursor).toBe('[redacted]')
         expect(loggedArgs.args.tasks[0]).toEqual({
-            id: 't1',
-            projectId: 'p1',
-            sectionId: 's1',
-            parentId: 'pa1',
+            id: '6X7rM8997g3RQmvh',
+            projectId: '6X7rfEVP8hvv25ZQ',
+            sectionId: '6X7rfFVPjhvv84XG',
+            parentId: '8485093748',
             content: '[redacted]',
             description: '[redacted]',
         })
         expect(loggedArgs.args.comments[0]).toEqual({
-            taskId: 't1',
+            taskId: '6X7rM8997g3RQmvh',
             content: '[redacted]',
         })
         expect(JSON.stringify(loggedArgs)).not.toMatch(/Private (task|notes|comment)/)
@@ -426,68 +429,135 @@ describe('registerTools error path', () => {
         consoleError.mockRestore()
     })
 
-    it("logs only strings that cannot be the user's own text", async () => {
+    /** Registers a tool with these parameters that throws `error`, and returns what it logs. */
+    async function loggedFailureOf(
+        parameters: Record<string, z.ZodType>,
+        args: Record<string, unknown>,
+        error: unknown = new Error('boom'),
+    ) {
         const { mock, server, client } = captureRegisterToolMock()
         const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-
+        onTestFinished(() => consoleError.mockRestore())
         registerTools({
             tools: [
                 buildToolFixture({
+                    parameters,
                     outputSchema: {},
                     execute: async () => {
-                        throw new Error('boom')
+                        throw error
                     },
                 }),
             ],
             server,
             client,
         })
-
         const callback = mock.mock.calls[0]?.[2] as (
             args: Record<string, unknown>,
             context: unknown,
         ) => Promise<unknown>
+        await callback(args, {})
+        return {
+            logged: consoleError.mock.calls[0]?.[1] as {
+                args: Record<string, unknown>
+                error: Error
+            },
+            printed: inspect(consoleError.mock.calls, { depth: null }),
+        }
+    }
 
-        await callback(
+    it("logs only strings that cannot be the user's own text", async () => {
+        const { logged, printed } = await loggedFailureOf(
             {
+                type: z.enum(['task', 'project']),
+                objectTypes: z.array(z.enum(['task', 'comment'])).optional(),
+                action: z.literal('move').optional(),
+                searchText: z.string().optional(),
+            },
+            {
+                type: 'task',
+                objectTypes: ['comment'],
+                action: 'move',
                 searchText: 'Private search',
                 filter: '#Private & today',
                 responsibleUser: 'private@example.com',
                 labels: ['Private'],
-                name: 'Private',
                 id: 'https://app.todoist.com/app/task/private-plans-6X7rM8997g3RQmvh',
-                projectIds: ['6X7rfEVP8hvv25ZQ', 'inbox'],
-                type: 'task',
-                objectType: 'task',
+                taskId: 'private-plans-6X7rM8997g3RQmvh',
+                projectId: 'Private',
+                locationReminderId: '8485093748',
+                responsibleUid: '6X7rfEVP8hvv25ZQ',
+                projectIds: ['6X7rfEVP8hvv25ZQ', 'project:8485093748', 'inbox'],
                 cursor: '',
                 since: '2026-12-01',
                 until: '2026-12-18T09:00:00Z',
+                description: '2026-12-01 2025550112',
+                dueDate: '2026-12-01 Private',
                 limit: 50,
                 includeChildren: true,
             },
-            {},
         )
 
-        const loggedArgs = consoleError.mock.calls[0]?.[1] as { args: Record<string, unknown> }
-        expect(loggedArgs.args).toEqual({
+        expect(logged.args).toEqual({
+            type: 'task',
+            objectTypes: ['comment'],
+            action: 'move',
             searchText: '[redacted]',
             filter: '[redacted]',
             responsibleUser: '[redacted]',
             labels: ['[redacted]'],
-            name: '[redacted]',
             id: '[redacted]',
-            projectIds: ['6X7rfEVP8hvv25ZQ', 'inbox'],
-            type: 'task',
-            objectType: 'task',
+            taskId: '[redacted]',
+            projectId: '[redacted]',
+            locationReminderId: '8485093748',
+            responsibleUid: '6X7rfEVP8hvv25ZQ',
+            projectIds: ['6X7rfEVP8hvv25ZQ', 'project:8485093748', '[redacted]'],
             cursor: '',
             since: '2026-12-01',
             until: '2026-12-18T09:00:00Z',
+            description: '[redacted]',
+            dueDate: '[redacted]',
             limit: 50,
             includeChildren: true,
         })
-        expect(JSON.stringify(loggedArgs)).not.toMatch(/[Pp]rivate/)
+        expect(printed).not.toMatch(/[Pp]rivate|2025550112/)
+    })
 
-        consoleError.mockRestore()
+    // A template's content lets the caller name keys, and its fields need not be enums.
+    it('redacts a value whose schema lets the caller choose its keys', async () => {
+        const { logged, printed } = await loggedFailureOf(
+            { content: z.object({ fileAttachment: z.record(z.string(), z.unknown()) }) },
+            { content: { fileAttachment: { 'Private plan.pdf': { type: 'Private' } } } },
+        )
+
+        expect(logged.args).toEqual({ content: { fileAttachment: '[redacted]' } })
+        expect(printed).not.toMatch(/Private/)
+    })
+
+    it('removes the arguments an error repeats from everything it logs', async () => {
+        const echo = Object.assign(new Error('Invalid filter query: #Private & today'), {
+            responseData: { error: 'Invalid query #Private', httpCode: 400 },
+        })
+        const { logged, printed } = await loggedFailureOf({}, { filter: '#Private & today' }, echo)
+
+        expect(logged.error.message).toBe('Invalid filter query: #[redacted] & [redacted]')
+        expect(logged.error).toMatchObject({
+            responseData: { error: 'Invalid query #[redacted]', httpCode: 400 },
+        })
+        expect(logged.error.stack?.split('\n')[0]).toBe(
+            'Error: Invalid filter query: #[redacted] & [redacted]',
+        )
+        expect(printed).not.toMatch(/Private/)
+    })
+
+    it('redacts the arguments a thrown non-error repeats', async () => {
+        const { printed } = await loggedFailureOf(
+            {},
+            { searchText: 'Private search' },
+            { httpStatusCode: 400, responseData: { error: 'No match for Private search' } },
+        )
+
+        expect(printed).toContain('httpStatusCode: 400')
+        expect(printed).not.toMatch(/Private/)
     })
 
     it('cuts off arguments nested deeper than any tool takes', async () => {
