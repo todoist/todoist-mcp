@@ -102,6 +102,8 @@ const manageAssignments = {
         const noteRateLimit = (error: unknown) => {
             if (rateLimited === undefined && getRateLimitDetails(error)) rateLimited = error
         }
+        const rateLimitCause = () =>
+            rateLimited === undefined ? undefined : { cause: rateLimited }
 
         // Validate required parameters based on operation
         if ((operation === 'assign' || operation === 'reassign') && !responsibleUser) {
@@ -113,7 +115,11 @@ const manageAssignments = {
             taskIds.map(async (taskId) => {
                 try {
                     return await client.getTask(taskId)
-                } catch (_error) {
+                } catch (error) {
+                    if (getRateLimitDetails(error)) {
+                        noteRateLimit(error)
+                        throw error
+                    }
                     throw new Error(`Task ${taskId} not found or not accessible`)
                 }
             }),
@@ -143,7 +149,7 @@ const manageAssignments = {
 
         if (validTasks.length === 0) {
             const details = taskErrors.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-            throw new Error(`All ${taskErrors.length} task(s) failed: ${details}`)
+            throw new Error(`All ${taskErrors.length} task(s) failed: ${details}`, rateLimitCause())
         }
 
         // Pre-resolve fromAssigneeUser once for reassign operations
@@ -223,9 +229,7 @@ const manageAssignments = {
                 const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
                 throw new Error(
                     `All ${allResults.length} unassign operation(s) failed: ${details}`,
-                    {
-                        cause: rateLimited,
-                    },
+                    rateLimitCause(),
                 )
             }
 
@@ -344,9 +348,7 @@ const manageAssignments = {
             const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
             throw new Error(
                 `All ${allResults.length} ${operation} operation(s) failed: ${details}`,
-                {
-                    cause: rateLimited,
-                },
+                rateLimitCause(),
             )
         }
 

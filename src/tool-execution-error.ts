@@ -408,11 +408,6 @@ function getNextStepHint(error: ApiErrorInfo, rateLimit?: RateLimitDetails): str
     if (rateLimit) {
         return rateLimitHint(rateLimit.retryAfterSeconds)
     }
-    // A 429 read from message text alone may not be one, so it gets no stop.
-    if (error.statusCode === 429) {
-        return 'The request may have been rate limited. Do not retry it right away.'
-    }
-
     const knownErrorHint = getKnownErrorHint(error)
     if (knownErrorHint) {
         return knownErrorHint
@@ -434,6 +429,11 @@ function getNextStepHint(error: ApiErrorInfo, rateLimit?: RateLimitDetails): str
 
     if (statusCode === 404) {
         return 'Confirm the referenced IDs exist and are accessible, then retry.'
+    }
+
+    // A 429 read from message text alone may not be one, so it gets no stop.
+    if (statusCode === 429) {
+        return 'The request may have been rate limited. Do not retry it right away.'
     }
 
     if (statusCode !== undefined && statusCode >= 500) {

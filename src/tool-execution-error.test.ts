@@ -219,6 +219,17 @@ describe('formatToolExecutionError', () => {
             })
         })
 
+        it("keeps a known tag's hint when a 429 is only in the message text", () => {
+            const output = formatToolExecutionError(
+                new Error(
+                    'All 1 task(s) failed to create: "Fix HTTP 429": Maximum number of items exceeded (HTTP 403, code 49, tag MAX_ITEMS_LIMIT_REACHED)',
+                ),
+            )
+
+            expect(output).not.toContain('rate limited')
+            expect(output).not.toContain('Stop calling Todoist tools')
+        })
+
         it("reads each error's own fields, not its cause's", () => {
             const inner = Object.assign(new Error('Unavailable'), {
                 httpStatusCode: 503,
