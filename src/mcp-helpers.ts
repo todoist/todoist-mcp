@@ -158,13 +158,20 @@ function registerTools({
         // The registrar formats the client's error after this returns, so a failure to
         // log must not throw, and must not log the raw error instead.
         onError: ({ tool, args, error }) => {
-            let logged: ReturnType<typeof loggedFailure> | string
             try {
-                logged = loggedFailure(tool.parameters, args, error)
+                console.error(
+                    `Error executing tool ${tool.name}:`,
+                    loggedFailure(tool.parameters, args, error),
+                )
             } catch {
-                logged = 'the failure could not be described'
+                try {
+                    console.error(
+                        `Error executing tool ${tool.name}: the failure could not be logged`,
+                    )
+                } catch {
+                    // Nothing can be logged, and the client still gets its error.
+                }
             }
-            console.error(`Error executing tool ${tool.name}:`, logged)
         },
     })
 

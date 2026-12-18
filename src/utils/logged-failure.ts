@@ -40,6 +40,8 @@ type ArgumentShapes = {
      * output or a template's content: an object or array there is redacted whole.
      */
     opaque: Set<string>
+    /** Names whose every value is the user's own, which is redacted whole. */
+    userText: Set<string>
     /** Every key the schema declares, at any depth. */
     keys: Set<string>
 }
@@ -56,10 +58,24 @@ export function loggedAsUserText<T extends object>(schema: T): T {
     return schema
 }
 
+// `.describe()`, `.meta()` and `.refine()` return a copy that names its original
+// as its parent, so the mark holds through them.
+function isUserText(schema: z.ZodType | undefined): boolean {
+    for (let current = schema; current; current = current._zod?.parent as z.ZodType | undefined) {
+        if (USER_TEXT.has(current)) return true
+    }
+    return false
+}
+
 function shapesOf(parameters: Record<string, unknown>): ArgumentShapes {
     const cached = SHAPES.get(parameters)
     if (cached) return cached
-    const shapes: ArgumentShapes = { choices: new Map(), opaque: new Set(), keys: new Set() }
+    const shapes: ArgumentShapes = {
+        choices: new Map(),
+        opaque: new Set(),
+        userText: new Set(),
+        keys: new Set(),
+    }
     for (const [name, schema] of Object.entries(parameters)) {
         shapes.keys.add(name)
         collectShapes(schema as z.ZodType, name, shapes, 0)
@@ -74,7 +90,11 @@ function collectShapes(
     shapes: ArgumentShapes,
     depth: number,
 ): void {
-    if (depth > MAX_DEPTH || !schema?._zod || USER_TEXT.has(schema)) {
+    if (isUserText(schema)) {
+        shapes.userText.add(name)
+        return
+    }
+    if (depth > MAX_DEPTH || !schema?._zod) {
         shapes.opaque.add(name)
         return
     }
@@ -152,6 +172,7 @@ export function loggedFailure(
 }
 
 function redactArgs(value: unknown, name: string, depth: number, shapes: ArgumentShapes): unknown {
+    if (shapes.userText.has(name) && value !== undefined && value !== null) return REDACTED
     if (shapes.opaque.has(name) && value !== null && typeof value === 'object') return REDACTED
     if (typeof value === 'string') return isLoggable(name, value, shapes) ? value : REDACTED
     if (value === null || typeof value !== 'object') return value
@@ -185,11 +206,14 @@ const ERROR_NAMES = new Set([
     'Error',
     'AbortError',
     'AggregateError',
+    'EvalError',
     'RangeError',
     'ReferenceError',
     'SyntaxError',
     'TimeoutError',
     'TypeError',
+    'URIError',
+    'McpError',
     'ZodError',
     'TodoistArgumentError',
     'TodoistRequestError',
@@ -202,6 +226,10 @@ const ERROR_NAMES = new Set([
     'ProjectAccessError',
     'UnconfirmedCreateError',
 ])
+// The SDK gives these the stack of a bare `new Error()`, made where the request was.
+const BORROWED_STACK_NAMES = new Set(['TodoistRequestError', 'TodoistSyncError'])
+// Why the API refused an activity query, which `ActivityHistoryLimitError` carries.
+const REASONS = new Set(['date_from_too_old', 'date_to_too_old'])
 // The Todoist API's error tags (`INVALID_SEARCH_QUERY`) and the codes Node and its
 // HTTP client set (`ECONNRESET`, `UND_ERR_SOCKET`) are constants, never request text.
 const API_TAG = /^[A-Z][A-Z0-9_]{1,63}$/
@@ -220,6 +248,8 @@ export type LoggedError = {
     tag?: string
     errorCode?: number
     retryAfter?: number
+    /** Why the API refused, when the server knows it as one of a few reasons. */
+    reason?: string
     /** A Node or network error code, or a JSON-RPC one. */
     code?: string | number
     /** Where it was thrown: up to three frames, as `function (file:line:column)`. */
@@ -231,41 +261,40 @@ export type LoggedError = {
 
 function loggedError(error: unknown, depth: number): LoggedError {
     if (error === null || typeof error !== 'object') return { name: typeof error }
-    const fields = error as Record<string, unknown>
+    const name = dataField(error, 'name')
     const logged: LoggedError = {
         name:
-            typeof fields.name === 'string' && ERROR_NAMES.has(fields.name)
-                ? fields.name
+            typeof name === 'string' && ERROR_NAMES.has(name)
+                ? name
                 : error instanceof Error
                   ? 'Error'
                   : 'object',
     }
-    if (
-        isCount(fields.httpStatusCode) &&
-        fields.httpStatusCode >= 100 &&
-        fields.httpStatusCode < 600
-    ) {
-        logged.httpStatusCode = fields.httpStatusCode
-    }
-    const data = isPlainObject(fields.responseData) ? fields.responseData : {}
-    if (typeof data.error_tag === 'string' && API_TAG.test(data.error_tag)) {
-        logged.tag = data.error_tag
-    }
-    if (isCount(data.error_code)) logged.errorCode = data.error_code
-    const extra = isPlainObject(data.error_extra) ? data.error_extra : {}
-    if (isCount(extra.retry_after)) logged.retryAfter = extra.retry_after
-    if (
-        (typeof fields.code === 'string' && NODE_CODE.test(fields.code)) ||
-        Number.isSafeInteger(fields.code)
-    ) {
-        logged.code = fields.code as string | number
+    const status = dataField(error, 'httpStatusCode')
+    if (isCount(status) && status >= 100 && status < 600) logged.httpStatusCode = status
+    // The API's fields are snake_case; the SDK camel-cases a Sync command's.
+    const data = dataField(error, 'responseData')
+    const tag = apiField(data, 'error_tag', 'errorTag') ?? dataField(error, 'tag')
+    if (typeof tag === 'string' && API_TAG.test(tag)) logged.tag = tag
+    const errorCode = apiField(data, 'error_code', 'errorCode')
+    if (isCount(errorCode)) logged.errorCode = errorCode
+    const extra = apiField(data, 'error_extra', 'errorExtra')
+    const retryAfter = apiField(extra, 'retry_after', 'retryAfter')
+    if (isCount(retryAfter)) logged.retryAfter = retryAfter
+    const reason = dataField(error, 'reason')
+    if (typeof reason === 'string' && REASONS.has(reason)) logged.reason = reason
+    const code = dataField(error, 'code')
+    if ((typeof code === 'string' && NODE_CODE.test(code)) || Number.isSafeInteger(code)) {
+        logged.code = code as string | number
     }
     const at = error instanceof Error ? framesOf(error) : []
     if (at.length > 0) logged.at = at
     if (depth < MAX_CAUSES) {
-        if (fields.cause !== undefined) logged.cause = loggedError(fields.cause, depth + 1)
-        if (error instanceof AggregateError && Array.isArray(error.errors)) {
-            logged.errors = error.errors
+        const cause = dataField(error, 'cause')
+        if (cause !== undefined) logged.cause = loggedError(cause, depth + 1)
+        const errors = dataField(error, 'errors')
+        if (error instanceof AggregateError && Array.isArray(errors)) {
+            logged.errors = errors
                 .slice(0, MAX_FRAMES)
                 .map((inner: unknown) => loggedError(inner, depth + 1))
         }
@@ -275,19 +304,26 @@ function loggedError(error: unknown, depth: number): LoggedError {
 
 /**
  * The stack's first frames. A message can hold lines that look like frames, so
- * frames are read only after a header that is the error's own message, or a bare
- * name, as on an SDK error that carries the stack of the call that made it.
+ * frames are read only after the header V8 writes from the error's own name and
+ * message, or after a bare `Error` on an SDK error that borrows its stack.
  */
 function framesOf(error: Error): string[] {
-    const { stack } = error
-    if (typeof stack !== 'string') return []
-    const header = error.message ? `${error.name}: ${error.message}` : error.name
+    // V8 keeps the stack behind its own accessor, so it is read once, as it is.
+    const stack: unknown = error.stack
+    const name = dataField(error, 'name')
+    const message = dataField(error, 'message')
+    if (typeof stack !== 'string' || typeof name !== 'string' || typeof message !== 'string') {
+        return []
+    }
+    const header = !name ? message : message ? `${name}: ${message}` : name
     let rest: string
     if (stack.startsWith(`${header}\n`)) rest = stack.slice(header.length + 1)
-    else if (/^[\w$]+\n/.test(stack)) rest = stack.slice(stack.indexOf('\n') + 1)
+    else if (BORROWED_STACK_NAMES.has(name) && stack.startsWith('Error\n')) rest = stack.slice(6)
     else return []
     const frames: string[] = []
     for (const line of rest.split('\n')) {
+        // Frames run to the end; any other line means this isn't the stack it seems.
+        if (!line.startsWith('    at ')) break
         const match = FRAME.exec(line)
         if (!match) continue
         const [, fn, location] = match
@@ -295,6 +331,23 @@ function framesOf(error: Error): string[] {
         if (frames.length === MAX_FRAMES) break
     }
     return frames
+}
+
+/** A data property's value, never a getter's, which could change between reads or throw. */
+function dataField(object: unknown, key: string): unknown {
+    for (
+        let owner = object !== null && typeof object === 'object' ? object : null;
+        owner;
+        owner = Object.getPrototypeOf(owner) as object | null
+    ) {
+        const descriptor = Object.getOwnPropertyDescriptor(owner, key)
+        if (descriptor) return 'value' in descriptor ? descriptor.value : undefined
+    }
+    return undefined
+}
+
+function apiField(data: unknown, snakeCase: string, camelCase: string): unknown {
+    return dataField(data, snakeCase) ?? dataField(data, camelCase)
 }
 
 function isCount(value: unknown): value is number {
