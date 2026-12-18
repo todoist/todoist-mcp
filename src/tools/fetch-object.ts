@@ -234,8 +234,9 @@ function objectIdOf(type: ObjectType, reference: string): string {
         return link.commentId
     }
     if (type === 'template') {
-        if (link) ensureNames(type, link.type)
-        return id
+        if (!link) return id
+        ensureNames(type, link.type)
+        return link.id
     }
     if (!link) throw unreadable
     ensureNames(type, link.type)

@@ -1058,6 +1058,17 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         // id can be a template URL, so the schema narrows it to Todoist hosts, as
         // import-into-project's templateId does. Clients read the advertised pattern.
+        it('should fetch a template whose link has a non-ASCII path, as the redirect says', async () => {
+            const id = 'https://app.todoist.com/app/templates/category/café/UT_28Ex1/view'
+
+            await expect(fetchObject.execute({ type: 'task', id }, mockTodoistApi)).rejects.toThrow(
+                'Call fetch-object again with type "template".',
+            )
+            await fetchObject.execute({ type: 'template', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTemplate).toHaveBeenCalledWith('UT_28Ex1')
+        })
+
         describe('id validation', () => {
             const schema = z.object(fetchObject.parameters)
             const pattern = getAdvertisedPattern(fetchObject.parameters, 'id')
