@@ -502,10 +502,27 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 events: [expect.objectContaining({ id: event.id })],
                 nextCursor: 'next',
                 notes: [
-                    "dateFrom is older than the user's plan keeps activity (7 days on the free plan), so these events start at the oldest activity it keeps. Tell the user that older activity needs a plan upgrade.",
+                    "dateFrom is older than the user's plan keeps activity (7 days on the free plan), so only the part of the range it keeps was searched. Leave out dateFrom when fetching the next page. Tell the user that older activity needs a plan upgrade.",
                     expect.stringMatching(/^Display event times in /),
                 ],
             })
+        })
+
+        it('should keep the plan note when the part the plan keeps has no activity', async () => {
+            mockTodoistApi.getActivityLogs
+                .mockRejectedValueOnce(historyLimitError())
+                .mockResolvedValueOnce({ results: [], nextCursor: null })
+
+            const result = await findActivity.execute(
+                { dateFrom: '2026-11-01', limit: 20 },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.notes).toEqual([
+                "dateFrom is older than the user's plan keeps activity (7 days on the free plan), so only the part of the range it keeps was searched. Tell the user that older activity needs a plan upgrade.",
+                'Activity logs only show recent events.',
+            ])
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
         })
 
         it('should not mention the plan when dateFrom is within it', async () => {
@@ -526,25 +543,34 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             [
                 'with a dateFrom it dropped',
                 { dateFrom: '2026-11-01T00:00:00Z', dateTo: '2026-11-20T00:00:00Z' },
+                2,
             ],
-            ['without a dateFrom', { dateTo: '2026-11-20T00:00:00Z' }],
+            ['without a dateFrom', { dateTo: '2026-11-20T00:00:00Z' }, 1],
         ])(
-            'should say not to retry when all of the range is too old, %s, keeping the refusal for the logs',
-            async (_label, dates) => {
-                const refusal = historyLimitError()
-                mockTodoistApi.getActivityLogs.mockRejectedValue(refusal)
+            'should say not to retry when all of the range is too old, %s, keeping the last refusal for the logs',
+            async (_label, dates, calls) => {
+                const last = historyLimitError()
+                if (calls === 2)
+                    mockTodoistApi.getActivityLogs.mockRejectedValueOnce(historyLimitError())
+                mockTodoistApi.getActivityLogs.mockRejectedValueOnce(last)
 
                 const error = await findActivity
                     .execute({ ...dates, limit: 20 }, mockTodoistApi)
                     .catch((thrown: unknown) => thrown)
 
+                expect(mockTodoistApi.getActivityLogs).toHaveBeenCalledTimes(calls)
+                expect(mockTodoistApi.getActivityLogs).toHaveBeenLastCalledWith({
+                    dateTo: '2026-11-20T00:00:00Z',
+                    cursor: null,
+                    limit: 20,
+                })
                 expect(error).toMatchObject({
                     name: 'ActivityHistoryLimitError',
                     reason: 'date_to_too_old',
                     tag: 'PREMIUM_ONLY',
                     code: 32,
-                    cause: refusal,
                 })
+                expect((error as Error).cause).toBe(last)
                 expect(formatToolExecutionError(error)).toBe(
                     "All of this range is older than the user's plan keeps activity (7 days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.",
                 )
@@ -575,6 +601,8 @@ describe(`${FIND_ACTIVITY} tool`, () => {
             await expect(
                 findActivity.execute({ dateFrom: '2026-12-09', limit: 20 }, mockTodoistApi),
             ).rejects.toBe(refusal)
+            // Retrying without dateFrom would widen the range for an unrelated failure.
+            expect(mockTodoistApi.getActivityLogs).toHaveBeenCalledTimes(1)
         })
     })
 

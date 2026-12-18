@@ -144,7 +144,7 @@ const findActivity = {
                 notes: [
                     ...(startsLater
                         ? [
-                              `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so these events start at the oldest activity it keeps. Tell the user that older activity needs a plan upgrade.`,
+                              `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so only the part of the range it keeps was searched.${nextCursor ? ' Leave out dateFrom when fetching the next page.' : ''} Tell the user that older activity needs a plan upgrade.`,
                           ]
                         : []),
                     events.length
