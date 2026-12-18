@@ -1,3 +1,9 @@
+## [24.3.0](https://github.com/todoist/todoist-mcp/compare/v24.2.11...v24.3.0) (2026-12-18)
+
+### Features
+
+* Let fetch-object find what a bare ID names without a type ([#879](https://github.com/todoist/todoist-mcp/issues/879)) ([f2e2046](https://github.com/todoist/todoist-mcp/commit/f2e204641cbee2e53939478fcaddb80801422a30)), closes [todoist/todoist-ai-integrations#504](https://github.com/todoist/todoist-ai-integrations/issues/504)
+
 ## [24.2.11](https://github.com/todoist/todoist-mcp/compare/v24.2.10...v24.2.11) (2026-12-18)
 
 ### Bug Fixes
