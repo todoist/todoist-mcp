@@ -18,9 +18,8 @@ function anyCase(text: string): string {
  * other host. Every `-` in a character class is escaped so the pattern also
  * compiles with the `v` flag that HTML's `pattern` attribute uses.
  */
-const TEMPLATE_ID_PATTERN = new RegExp(
-    String.raw`^\s*(?:[A-Za-z0-9_\-]+|${anyCase('https')}:\/\/(?:[A-Za-z0-9\-]+\.)*${anyCase('todoist.com')}(?:\/\S*)?)\s*$`,
-)
+const TEMPLATE_ID_FORMS = String.raw`(?:[A-Za-z0-9_\-]+|${anyCase('https')}:\/\/(?:[A-Za-z0-9\-]+\.)*${anyCase('todoist.com')}(?:\/\S*)?)`
+const TEMPLATE_ID_PATTERN = new RegExp(String.raw`^\s*${TEMPLATE_ID_FORMS}\s*$`)
 
 /** What a rejected template ID is told, instead of the pattern. */
 const TEMPLATE_ID_ERROR =
@@ -67,9 +66,37 @@ function extractTemplateId(input: string): string {
     return parsed.id
 }
 
+/**
+ * What a Todoist URL names, or null for another host or a URL naming nothing.
+ * The SDK recognises a fixed set of Todoist hosts, narrower than the
+ * subdomains the ID patterns accept, so a URL it cannot read is pointed at the
+ * canonical host. Only then: rewriting the host percent-encodes the path, and
+ * the SDK refuses an encoded path before it reads a `#task/<id>` fragment.
+ */
+function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
+    const trimmed = input.trim()
+    let url: URL
+    try {
+        url = new URL(trimmed)
+    } catch {
+        return null
+    }
+    if (!/^https?:$/.test(url.protocol) || !isTodoistHost(url.hostname)) return null
+    const link = parseTodoistUrl(trimmed)
+    if (link) return link
+    url.hostname = 'todoist.com'
+    return parseTodoistUrl(url.toString())
+}
+
 function isTodoistHost(hostname: string): boolean {
     const host = hostname.toLowerCase()
     return host === 'todoist.com' || host.endsWith('.todoist.com')
 }
 
-export { extractTemplateId, TEMPLATE_ID_ERROR, TEMPLATE_ID_PATTERN }
+export {
+    extractTemplateId,
+    parseTodoistLink,
+    TEMPLATE_ID_ERROR,
+    TEMPLATE_ID_FORMS,
+    TEMPLATE_ID_PATTERN,
+}

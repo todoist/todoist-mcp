@@ -1,4 +1,11 @@
-import { extractTemplateId } from './template-ids.js'
+import { parseTodoistUrl } from '@todoist/sdk'
+import { vi } from 'vitest'
+import { extractTemplateId, parseTodoistLink } from './template-ids.js'
+
+vi.mock('@todoist/sdk', async (importOriginal) => {
+    const sdk = await importOriginal<typeof import('@todoist/sdk')>()
+    return { ...sdk, parseTodoistUrl: vi.fn(sdk.parseTodoistUrl) }
+})
 
 describe('extractTemplateId', () => {
     it.each([
@@ -70,4 +77,16 @@ describe('extractTemplateId', () => {
     ])('should reject $name', ({ input, error }) => {
         expect(() => extractTemplateId(input)).toThrow(error)
     })
+})
+
+describe('parseTodoistLink', () => {
+    it.each(['ftp://todoist.com/app/task/x-123', 'javascript://todoist.com/app/task/x-123'])(
+        'should refuse %s before reading it',
+        (input) => {
+            vi.mocked(parseTodoistUrl).mockClear()
+
+            expect(parseTodoistLink(input)).toBeNull()
+            expect(parseTodoistUrl).not.toHaveBeenCalled()
+        },
+    )
 })
