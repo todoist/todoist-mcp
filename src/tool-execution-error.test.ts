@@ -596,7 +596,9 @@ describe('formatToolExecutionError', () => {
                 'Try next: Todoist could not parse the filter query. Join conditions with & (and), | (or) and ! (not), never the words AND, OR or NOT',
             )
             expect(output).toContain('use find-completed-tasks for finished tasks')
-            expect(output).toContain('pass a corrected copy as `filter`')
+            expect(output).toContain(
+                'pass a corrected copy as `filter` with responsibleUserFiltering "all"',
+            )
             expect(output).not.toContain('Check parameter values and formats')
         })
     })

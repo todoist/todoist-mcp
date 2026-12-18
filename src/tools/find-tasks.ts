@@ -115,9 +115,10 @@ const findTasks = {
             cursor,
             labels,
             labelsOperator,
-            filter,
             filterIdOrName,
         } = args
+        // A filter of spaces is none, so it neither conflicts nor narrows.
+        const filter = args.filter?.trim() ? args.filter : undefined
         const normalizedCursor = normalizePaginationCursor(cursor)
 
         if (filter && filterIdOrName) {
@@ -260,7 +261,7 @@ const findTasks = {
         // unless the caller explicitly provided responsibleUser or responsibleUserFiltering,
         // since the saved filter may already include its own assignment logic.
         const skipDefaultAssigneeFilter =
-            filterIdOrName && !responsibleUser && !responsibleUserFiltering
+            filterIdOrName && resolvedFilter && !responsibleUser && !responsibleUserFiltering
         if (!skipDefaultAssigneeFilter) {
             const responsibleUserFilter = buildResponsibleUserQueryFilter({
                 resolvedAssigneeId,

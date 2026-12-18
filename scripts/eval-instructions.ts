@@ -280,8 +280,9 @@ const SCENARIOS: Scenario[] = [
         expect: [ToolNames.FIND_TASKS],
         check: (input) => {
             const filter = typeof input.filter === 'string' ? input.filter : ''
-            if (!filter) return `no filter: ${JSON.stringify(input)}`
-            return /\b(AND|OR|NOT)\b/i.test(filter) ? `word operator in filter: ${filter}` : null
+            if (/\b(AND|OR|NOT)\b/i.test(filter)) return `word operator in filter: ${filter}`
+            if (!/!\s*\(?\s*##?inbox/i.test(filter)) return `Inbox not excluded with !: ${filter}`
+            return /[|,]/.test(filter) ? null : `priorities not joined with |: ${filter}`
         },
         guards: 'input field description: join filter conditions with &, | and !',
     },

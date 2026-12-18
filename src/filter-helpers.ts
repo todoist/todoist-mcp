@@ -32,7 +32,9 @@ export async function resolveResponsibleUser(
 /**
  * A filter as one query. An unescaped comma separates lists, and the API splits a
  * query at every one, parentheses or not, so a filter wrapped to combine with others
- * would break apart. Joined with `|`, the lists are searched at once.
+ * would break apart. Joined with `|`, the lists are searched at once. A list that
+ * leaves a parenthesis open isn't one the API would accept either, and joining it
+ * would change what the query means, so such a filter is left for the API to refuse.
  */
 export function asSingleQuery(filter: string): string {
     const lists: string[] = []
@@ -48,8 +50,33 @@ export function asSingleQuery(filter: string): string {
         }
     }
     lists.push(list)
-    const kept = lists.map((part) => part.trim()).filter(Boolean)
-    return kept.length > 1 ? kept.map((part) => `(${part})`).join(' | ') : (kept[0] ?? '')
+    const kept = lists.map(trimUnescaped).filter(Boolean)
+    if (kept.length < 2) return kept[0] ?? ''
+    return kept.every(isBalanced) ? kept.map((part) => `(${part})`).join(' | ') : filter
+}
+
+/** Trims whitespace from both ends, but not a space a backslash escapes. */
+function trimUnescaped(text: string): string {
+    let end = text.length
+    while (end > 0 && /\s/.test(text[end - 1] ?? '') && !isEscaped(text, end - 1)) end--
+    return text.slice(0, end).trimStart()
+}
+
+function isEscaped(text: string, index: number): boolean {
+    let backslashes = 0
+    while (text[index - 1 - backslashes] === '\\') backslashes++
+    return backslashes % 2 === 1
+}
+
+/** Whether every unescaped parenthesis closes, and none closes before it opens. */
+function isBalanced(text: string): boolean {
+    let depth = 0
+    for (let i = 0; i < text.length; i++) {
+        if (isEscaped(text, i)) continue
+        if (text[i] === '(') depth++
+        if (text[i] === ')' && --depth < 0) return false
+    }
+    return depth === 0
 }
 
 /**

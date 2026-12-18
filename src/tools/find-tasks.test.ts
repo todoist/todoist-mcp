@@ -1571,6 +1571,37 @@ ${'Background notes. '.repeat(100)}`
             )
         })
 
+        it('should list every task for a filter of spaces with all assignees', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filter: '   ', responsibleUserFiltering: 'all', limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: 'all' }),
+            )
+        })
+
+        it('should not count a filter of spaces against filterIdOrName', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filter: '  ', filterIdOrName: 'My Filter', limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '(today)' }),
+            )
+        })
+
         it('should combine filter with searchText using AND', async () => {
             const mockResponse = { tasks: [], nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
@@ -1745,6 +1776,21 @@ ${'Background notes. '.repeat(100)}`
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith(
                 expect.objectContaining({ query: '((today) | (overdue))' }),
+            )
+        })
+
+        it('should keep the default assignee scope for a saved filter with no query', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: '  ',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '!assigned to: others' }),
             )
         })
 

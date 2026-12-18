@@ -24,6 +24,17 @@ describe('filter helpers', () => {
             ['an escaped backslash before a comma', '#A\\\\, today', '(#A\\\\) | (today)'],
             ['empty lists', 'today,, ,overdue,', '(today) | (overdue)'],
             ['spaces alone', '   ', ''],
+            // A list that leaves a parenthesis open would change meaning once joined.
+            ['a comma inside parentheses', 'p1 & (today, overdue)', 'p1 & (today, overdue)'],
+            ['a comma inside a negation', '!(#Work, #Personal)', '!(#Work, #Personal)'],
+            ['an escaped parenthesis', '#A\\(, today', '(#A\\() | (today)'],
+            [
+                'an escaped space before a comma',
+                'search: foo\\ , today',
+                '(search: foo\\ ) | (today)',
+            ],
+            ['an escaped space at the end', 'search: foo\\ ', 'search: foo\\ '],
+            ['an escaped backslash and a space', '#A\\\\ , today', '(#A\\\\) | (today)'],
         ])('should read %s', (_, filter, expected) => {
             expect(asSingleQuery(filter)).toBe(expected)
         })
