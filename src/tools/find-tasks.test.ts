@@ -2,6 +2,7 @@ import { getToolOutput } from '@todoist/mcp-core'
 import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
+import { formatToolExecutionError } from '../tool-execution-error.js'
 import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
 import {
     createMappedTask,
@@ -1547,6 +1548,61 @@ ${'Background notes. '.repeat(100)}`
             })
         })
 
+        // The API splits a query into lists at every unescaped comma, so the lists of
+        // a wrapped filter would break apart.
+        it('should search the lists of a comma-separated filter at once', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filter: 'today, overdue', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    query: '((today) | (overdue)) & !assigned to: others',
+                }),
+            )
+        })
+
+        it('should treat a filter of spaces as none', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filter: '   ', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '!assigned to: others' }),
+            )
+        })
+
+        it('should list every task for a filter of spaces with all assignees', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filter: '   ', responsibleUserFiltering: 'all', limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: 'all' }),
+            )
+        })
+
+        it('should not count a filter of spaces against filterIdOrName', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filter: '  ', filterIdOrName: 'My Filter', limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '(today)' }),
+            )
+        })
+
         it('should combine filter with searchText using AND', async () => {
             const mockResponse = { tasks: [], nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
@@ -1707,6 +1763,134 @@ ${'Background notes. '.repeat(100)}`
                 cursor: undefined,
                 limit: 10,
             })
+        })
+
+        it('should search the lists of a comma-separated saved filter at once', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today, overdue',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '((today) | (overdue))' }),
+            )
+        })
+
+        it('should keep the default assignee scope for a saved filter with no query', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: '  ',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({ query: '!assigned to: others' }),
+            )
+        })
+
+        const invalidQuery = Object.assign(new Error('HTTP 400: Bad Request'), {
+            httpStatusCode: 400,
+            responseData: {
+                error: 'The search query is incorrect',
+                error_code: 55,
+                error_tag: 'INVALID_SEARCH_QUERY',
+                http_code: 400,
+            },
+        })
+
+        it.each([
+            ['no assignee options', {}, ' with responsibleUserFiltering "all".'],
+            ['its own assignee scope', { responsibleUserFiltering: 'assigned' as const }, '.'],
+        ])(
+            'should show a saved filter it cannot split, and how to retry it, given %s',
+            async (_, options, ending) => {
+                mockResolveFilter.mockResolvedValue({
+                    filterId: 'filter-1',
+                    filterName: 'My Filter',
+                    filterQuery: 'p1 & (today, overdue)',
+                })
+
+                const error = await findTasks
+                    .execute({ filterIdOrName: 'My Filter', limit: 10, ...options }, mockTodoistApi)
+                    .catch((caught: unknown) => caught)
+
+                const output = formatToolExecutionError(error)
+                expect(output).toContain(
+                    'Inside them, join with |, as in "p1 & (today | overdue)".',
+                )
+                expect(output).toContain(
+                    `It came from the saved filter "My Filter", whose query is "p1 & (today, overdue)". Retry with a corrected copy as \`filter\`${ending}`,
+                )
+                expect(mockGetTasksByFilter).not.toHaveBeenCalled()
+            },
+        )
+
+        it('should show the query of a saved filter Todoist cannot parse', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today AND p1',
+            })
+            mockGetTasksByFilter.mockRejectedValue(invalidQuery)
+
+            const error = await findTasks
+                .execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            const output = formatToolExecutionError(error)
+            expect(output).toContain('never the words AND, OR or NOT')
+            expect(output).toContain(
+                'It came from the saved filter "My Filter", whose query is "today AND p1". Retry with a corrected copy as `filter` with responsibleUserFiltering "all".',
+            )
+        })
+
+        it('should pass any other API error from a saved filter through unwrapped', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'today',
+            })
+            const rateLimited = Object.assign(new Error('HTTP 429: Too Many Requests'), {
+                httpStatusCode: 429,
+                responseData: { error_tag: 'LIMITS_REACHED', http_code: 429 },
+            })
+            mockGetTasksByFilter.mockRejectedValue(rateLimited)
+
+            const error = await findTasks
+                .execute({ filterIdOrName: 'My Filter', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(rateLimited)
+        })
+
+        it('should not point a raw filter Todoist cannot parse at a saved filter', async () => {
+            mockGetTasksByFilter.mockRejectedValue(invalidQuery)
+
+            const error = await findTasks
+                .execute({ filter: 'today AND p1', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            const output = formatToolExecutionError(error)
+            expect(output).toContain('never the words AND, OR or NOT')
+            expect(output).not.toContain('saved filter')
+        })
+
+        it('should show the whole fix for a raw filter it cannot split', async () => {
+            const error = await findTasks
+                .execute({ filter: 'p1), (p2', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(formatToolExecutionError(error)).toContain(
+                'Inside them, join with |, as in "p1 & (today | overdue)".',
+            )
+            expect(mockGetTasksByFilter).not.toHaveBeenCalled()
         })
 
         it('should throw an error when both filter and filterIdOrName are provided', async () => {

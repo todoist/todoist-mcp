@@ -350,6 +350,14 @@ const TODOIST_ERROR_TAG_HINTS: Record<string, string> = {
         'This project has reached the maximum number of active tasks per project (subtasks count toward it; completed tasks do not). ' +
         'The cap is the same on every Todoist plan — upgrading will not raise it — and it is not an authentication or permission problem. ' +
         'Complete, delete, or move existing tasks out of the project, or add the task to a different project, then retry.',
+    // Seen for a raw or saved filter query on find-tasks: most often the words AND, OR
+    // or NOT, or a query for completed tasks.
+    INVALID_SEARCH_QUERY:
+        'Todoist could not parse the filter query. ' +
+        'Join conditions with & (and), | (or) and ! (not), never the words AND, OR or NOT, and close every parenthesis. ' +
+        'Name a project with # and a label with @, as in "#Inbox" or "@urgent". ' +
+        `A filter finds active tasks only, so there is no is:, status: or completed filter: use ${ToolNames.FIND_COMPLETED_TASKS} for finished tasks. ` +
+        'Fix the query and retry.',
     USER_CANNOT_VIEW_TEMPLATE:
         'This template exists but belongs to another account. Personal templates are private to whoever saved them, and a link to one cannot be used by anyone else. ' +
         'Use a public gallery template instead, or ask the owner to export the project with export-project and share the CSV.',
@@ -830,6 +838,11 @@ export function isActivityHistoryLimitError(error: unknown): boolean {
         Number(info.code) === 32 &&
         (info.message ?? '').startsWith("Activity older than the plan's history limit")
     )
+}
+
+/** The API could not parse a filter query. */
+export function isInvalidSearchQueryError(error: unknown): boolean {
+    return extractApiErrorInfo(error)?.tag === 'INVALID_SEARCH_QUERY'
 }
 
 /**

@@ -30,6 +30,66 @@ export async function resolveResponsibleUser(
 }
 
 /**
+ * A filter as one query. An unescaped comma separates lists, and the API splits a
+ * query at every one, parentheses or not, so a filter wrapped to combine with others
+ * would break apart. Joined with `|`, the lists are searched at once.
+ *
+ * A list must close its own parentheses: wrapped or joined, one that doesn't could
+ * pair with another's and read as a different query, so it is refused here.
+ */
+export function asSingleQuery(filter: string): string {
+    const lists: string[] = []
+    let list = ''
+    let depth = 0
+    let unbalanced = false
+    let escaped = false
+    for (const char of filter) {
+        if (escaped) {
+            list += char
+            escaped = false
+            continue
+        }
+        if (char === ',') {
+            unbalanced ||= depth !== 0
+            lists.push(list)
+            list = ''
+            depth = 0
+            continue
+        }
+        list += char
+        if (char === '\\') escaped = true
+        else if (char === '(') depth++
+        else if (char === ')') unbalanced ||= --depth < 0
+    }
+    unbalanced ||= depth !== 0
+    lists.push(list)
+    if (unbalanced) throw new Error(UNBALANCED_FILTER_MESSAGE)
+    const kept = lists.map(trimUnescaped).filter(Boolean)
+    if (kept.length === 0 && lists.length > 1) {
+        throw new Error(
+            'The filter has commas but no conditions. Give at least one, such as "today".',
+        )
+    }
+    return kept.length > 1 ? kept.map((part) => `(${part})`).join(' | ') : (kept[0] ?? '')
+}
+
+const UNBALANCED_FILTER_MESSAGE =
+    'A comma ends a filter list even inside parentheses, so each list must close its own. Inside them, join with |, as in "p1 & (today | overdue)".'
+
+/** Trims whitespace from both ends, but not a space a backslash escapes. */
+function trimUnescaped(text: string): string {
+    let end = text.length
+    while (end > 0 && /\s/.test(text[end - 1] ?? '') && !isEscaped(text, end - 1)) end--
+    return text.slice(0, end).trimStart()
+}
+
+function isEscaped(text: string, index: number): boolean {
+    let backslashes = 0
+    while (text[index - 1 - backslashes] === '\\') backslashes++
+    return backslashes % 2 === 1
+}
+
+/**
  * Appends a filter component to a query string with proper ' & ' separator.
  * @param query - The existing query string
  * @param filterComponent - The filter component to append

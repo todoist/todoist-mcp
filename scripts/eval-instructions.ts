@@ -43,6 +43,7 @@ import type { listWorkspaces } from '../src/tools/list-workspaces.js'
 import type { UserInfoStructured } from '../src/tools/user-info.js'
 import { createLimiter } from '../src/utils/concurrency.js'
 import { ToolNames } from '../src/utils/tool-names.js'
+import { judgeFilterFormula } from './filter-formula.js'
 
 /**
  * The user ID the stubbed `user-info` reports. A scenario asking a first-person
@@ -272,6 +273,18 @@ const SCENARIOS: Scenario[] = [
                 ? null
                 : `commentId not passed: ${JSON.stringify(input)}`,
         guards: 'view-attachment: takes the comment ID, not a file URL',
+    },
+    {
+        // The words AND, OR and NOT are the commonest reason Todoist refuses a filter.
+        id: 'filter-operators',
+        prompt: 'Find my tasks that are priority 1 or priority 2 but not in my Inbox.',
+        expect: [ToolNames.FIND_TASKS],
+        check: (input) => {
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            const wrong = judgeFilterFormula(filter, (task) => task.priority <= 2 && !task.inInbox)
+            return wrong && `${wrong}: ${filter}`
+        },
+        guards: 'input field description: join filter conditions with &, | and !',
     },
     {
         id: 'label-by-name',
