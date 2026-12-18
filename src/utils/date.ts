@@ -162,8 +162,10 @@ export function getZonedDateTime({
 
 /**
  * An instant as `timeZone` shows it, `YYYY-MM-DDTHH:MM:SS.sss` with the offset in force
- * then, such as "2026-01-07T19:00:00.000-05:00": what `getZonedDateTime` reads back to
- * the same instant. Uses `fallbackOffset` when the zone is missing or unknown.
+ * then, such as "2026-01-07T19:00:00.000-05:00", which parses back to the same instant.
+ * Its wall-clock time without the offset may not: in an hour the clocks repeat,
+ * `getZonedDateTime` reads it as the first. Uses `fallbackOffset` when the zone is
+ * missing or unknown.
  */
 export function formatZonedInstant({
     instant,

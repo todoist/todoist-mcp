@@ -153,6 +153,12 @@ describe('formatZonedInstant', () => {
         expect(format(iso, 'America/New_York')).toBe(shown)
     })
 
+    it('should show the second pass of a repeated hour with its own offset', () => {
+        expect(format('2026-11-01T06:30:00.000Z', 'America/New_York')).toBe(
+            '2026-11-01T01:30:00.000-05:00',
+        )
+    })
+
     it('should use the fallback offset without a zone it knows', () => {
         expect(format('2026-01-08T05:00:00.000Z', 'Not/AZone')).toBe(
             '2026-01-08T10:30:00.000+05:30',

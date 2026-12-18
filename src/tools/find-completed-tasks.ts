@@ -23,7 +23,14 @@ import {
     NotesSchema,
     PageFields,
 } from '../utils/output-schemas.js'
-import { isDateOnly, isoDateOrDateTime, pageLimit, paddedDateOf } from '../utils/schema-helpers.js'
+import {
+    DATE_OR_DATE_TIME_MESSAGE,
+    isDateOnly,
+    isoDateOrDateTime,
+    normalizeDateOrDateTime,
+    pageLimit,
+    paddedDateOf,
+} from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { FIND_ACTIVITY } = ToolNames
@@ -112,7 +119,7 @@ const ArgsSchema = {
     until: isoDateOrDateTime()
         .optional()
         .describe(
-            "Optional end, included: a YYYY-MM-DD date, or an ISO 8601 date-time, in the user's time zone if it has no offset. A time of 00:00 or 23:59 at both ends means whole dates. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.",
+            "Optional end, included: a YYYY-MM-DD date, or an ISO 8601 date-time, in the user's time zone if it has no offset. At either end, a time of 00:00 or 23:59 means the whole date. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.",
         ),
     workspaceId: z.string().optional().describe('The ID of the workspace to get the tasks for.'),
     projectId: z
@@ -205,14 +212,18 @@ const findCompletedTasks = {
         })
 
         // A timestamp at a day's first or last minute stands for its date, as models pad a
-        // date that way, unless the other end has a time within a day: then both are moments.
-        const asDate = (value: string | undefined) =>
-            value === undefined || isDateOnly(value) ? value : paddedDateOf(value)
-        const inDay = [since, until].some((value) => value !== undefined && !asDate(value))
+        // date that way: the date it names, whatever its offset. A direct call to execute
+        // skips the schema, so values are normalized here too.
+        const asGiven = (value: string | undefined) => {
+            if (value === undefined) return undefined
+            const normalized = normalizeDateOrDateTime(value)
+            if (normalized === undefined) throw new Error(DATE_OR_DATE_TIME_MESSAGE)
+            return paddedDateOf(normalized) ?? normalized
+        }
         const userTimezone = user.tzInfo?.timezone
         const effectiveDateRange = resolveEffectiveDateRange({
-            since: inDay ? since : asDate(since),
-            until: inDay ? until : asDate(until),
+            since: asGiven(since),
+            until: asGiven(until),
             userGmtOffset,
             timeZone: userTimezone,
         })
@@ -246,24 +257,40 @@ const findCompletedTasks = {
         const untilDateTime = untilAt(effectiveDateRange.until)
         let effectiveSince = effectiveDateRange.since
         let rangeNote: string | undefined
-        const byDate = isDateOnly(effectiveDateRange.until)
-        const days =
-            byDate && isDateOnly(effectiveSince)
-                ? (Date.parse(effectiveDateRange.until) - Date.parse(effectiveSince)) / DAY_MS + 1
-                : (Date.parse(untilDateTime) - Date.parse(sinceAt(effectiveSince))) / DAY_MS
-        if (days > maxDays) {
-            let earlierUntil: string
-            if (byDate) {
-                effectiveSince = shiftDateStringByDays(effectiveDateRange.until, 1 - maxDays)
-                earlierUntil = shiftDateStringByDays(effectiveSince, -1)
-            } else {
-                let sinceMs = Date.parse(momentOf(effectiveDateRange.until)) - maxDays * DAY_MS
-                // An until at a day's start or end is a moment only beside a since within a
-                // day, so the since this returns must not read as a padded date either.
-                if (asDate(effectiveDateRange.until) && paddedDateOf(local(sinceMs))) sinceMs += 1
+        let earlierUntil: string | undefined
+        if (isDateOnly(effectiveDateRange.until)) {
+            const cutoff = shiftDateStringByDays(effectiveDateRange.until, 1 - maxDays)
+            const sinceDate = localDateOf(
+                effectiveSince,
+                parseGmtOffsetToMinutes(userGmtOffset),
+                userTimezone,
+            )
+            if (sinceDate < cutoff) {
+                effectiveSince = cutoff
+                earlierUntil = shiftDateStringByDays(cutoff, -1)
+            }
+        } else {
+            const untilMs = Date.parse(momentOf(effectiveDateRange.until))
+            if (untilMs - Date.parse(sinceAt(effectiveSince)) > maxDays * DAY_MS) {
+                // The since returned and the earlier range's until must each search the
+                // moment they name when sent back: a padded one reads as a whole date.
+                const sends = (value: string, end: 'since' | 'until') => {
+                    const read = paddedDateOf(value) ?? value
+                    return end === 'since' ? sinceAt(read) : untilAt(read)
+                }
+                let sinceMs = untilMs - maxDays * DAY_MS
+                while (
+                    sends(local(sinceMs), 'since') !== new Date(sinceMs).toISOString() ||
+                    sends(local(sinceMs - 1), 'until') !==
+                        untilAt(new Date(sinceMs - 1).toISOString())
+                ) {
+                    sinceMs += 1
+                }
                 effectiveSince = local(sinceMs)
                 earlierUntil = local(sinceMs - 1)
             }
+        }
+        if (earlierUntil !== undefined) {
             rangeNote = `getBy "${mode}" covers at most ${maxDays} days, so only the most recent ${maxDays} were searched, from since "${effectiveSince}". For earlier tasks, call again with the same arguments but since "${effectiveDateRange.since}", until "${earlierUntil}" and no cursor.`
         }
         const sinceDateTime = sinceAt(effectiveSince)

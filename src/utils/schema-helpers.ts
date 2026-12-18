@@ -96,26 +96,32 @@ export function paddedDateOf(value: string): string | undefined {
     return NORMALIZED_DAY_BOUNDARY.exec(value)?.[1]
 }
 
-const DATE_OR_DATE_TIME_MESSAGE =
+export const DATE_OR_DATE_TIME_MESSAGE =
     'Use a YYYY-MM-DD date, or an ISO 8601 date-time such as 2026-12-18T09:30:00Z.'
 
 /**
- * A YYYY-MM-DD date, or an ISO 8601 date-time normalized by `normalizeDateTime`, so
- * a value the tool returns parses back to itself. Whether a timestamp at a day's
- * start or end stands for its date depends on the other end of the range, so the
- * tool decides that with `paddedDateOf`. A compact timestamp is taken only at a
- * day's start or end, as the date it names, as `isoDate` takes it.
+ * A YYYY-MM-DD date as it is, an ISO 8601 date-time normalized by `normalizeDateTime`,
+ * or a compact timestamp at a day's start or end as its date; undefined for anything
+ * else. A value this returns comes back unchanged.
+ */
+export function normalizeDateOrDateTime(value: string): string | undefined {
+    if (isDateOnly(value)) return value
+    const dateTime = normalizeDateTime(value)
+    if (dateTime) return dateTime
+    const date = dateOfDayBoundary(value)
+    return date === value ? undefined : date
+}
+
+/**
+ * A YYYY-MM-DD date, or an ISO 8601 date-time, coming out of `normalizeDateOrDateTime`.
+ * Whether a timestamp at a day's start or end stands for its date is the tool's call,
+ * made with `paddedDateOf`.
  */
 export function isoDateOrDateTime() {
     return z
         .string({ error: DATE_OR_DATE_TIME_MESSAGE })
-        .overwrite((value) => {
-            if (isDateOnly(value)) return value
-            const dateTime = normalizeDateTime(value)
-            if (dateTime) return dateTime
-            return dateOfDayBoundary(value)
-        })
-        .refine((value) => isDateOnly(value) || normalizeDateTime(value) !== undefined, {
+        .overwrite((value) => normalizeDateOrDateTime(value) ?? value)
+        .refine((value) => normalizeDateOrDateTime(value) === value, {
             message: DATE_OR_DATE_TIME_MESSAGE,
         })
 }
