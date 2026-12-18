@@ -603,10 +603,13 @@ export class DueStringParseError extends Error {
  * A project lookup that failed for a reason the server could explain, such as
  * a workspace project the user hasn't joined. The message is the full recovery
  * guidance for the model, so it is shown as written rather than reformatted or
- * truncated.
+ * truncated. `unjoined` says the project exists and the user can join it.
  */
 export class ProjectAccessError extends Error {
-    constructor(message: string) {
+    constructor(
+        message: string,
+        readonly unjoined = false,
+    ) {
         super(message)
         this.name = 'ProjectAccessError'
     }
