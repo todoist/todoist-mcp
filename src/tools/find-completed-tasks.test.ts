@@ -1319,6 +1319,27 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             expect(result.structuredContent.notes?.[0] ?? '').not.toContain('covers at most')
         })
 
+        it.each([
+            ['an invalid date', 'not a date', undefined],
+            ['an invalid date with a cursor', '2026-03-32', 'next-page'],
+        ])('should refuse %s on a direct call before calling Todoist', async (_, since, cursor) => {
+            await expect(
+                findCompletedTasks.execute(
+                    {
+                        getBy: 'completion',
+                        since,
+                        until: '2026-03-20',
+                        cursor,
+                        limit: 50,
+                        labels: [],
+                        labelsOperator: 'or',
+                    },
+                    mockTodoistApi,
+                ),
+            ).rejects.toThrow('Use a YYYY-MM-DD date, or an ISO 8601 date-time')
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+        })
+
         it('should refuse a bound that is not a string when execute is called directly', async () => {
             await expect(
                 findCompletedTasks.execute(

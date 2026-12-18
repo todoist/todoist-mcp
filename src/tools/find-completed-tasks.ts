@@ -177,6 +177,19 @@ const findCompletedTasks = {
         } = args
         const normalizedCursor = normalizePaginationCursor(cursor)
 
+        // A timestamp at a day's first or last minute stands for its date, as models pad a
+        // date that way: the date it names, whatever its offset. A direct call to execute
+        // skips the schema, so values are normalized here too.
+        const asGiven = (value: string | undefined) => {
+            if (value === undefined) return undefined
+            const normalized =
+                typeof value === 'string' ? normalizeDateOrDateTime(value) : undefined
+            if (normalized === undefined) throw new Error(DATE_OR_DATE_TIME_MESSAGE)
+            return paddedDateOf(normalized) ?? normalized
+        }
+        const givenSince = asGiven(since)
+        const givenUntil = asGiven(until)
+
         // Cursor pagination must keep the exact same date window as page 1.
         // If since/until are omitted, they are recomputed from "today" and can drift
         // after midnight between requests, causing inconsistent pagination.
@@ -211,20 +224,10 @@ const findCompletedTasks = {
             user,
         })
 
-        // A timestamp at a day's first or last minute stands for its date, as models pad a
-        // date that way: the date it names, whatever its offset. A direct call to execute
-        // skips the schema, so values are normalized here too.
-        const asGiven = (value: string | undefined) => {
-            if (value === undefined) return undefined
-            const normalized =
-                typeof value === 'string' ? normalizeDateOrDateTime(value) : undefined
-            if (normalized === undefined) throw new Error(DATE_OR_DATE_TIME_MESSAGE)
-            return paddedDateOf(normalized) ?? normalized
-        }
         const userTimezone = user.tzInfo?.timezone
         const effectiveDateRange = resolveEffectiveDateRange({
-            since: asGiven(since),
-            until: asGiven(until),
+            since: givenSince,
+            until: givenUntil,
             userGmtOffset,
             timeZone: userTimezone,
         })
