@@ -688,7 +688,7 @@ describe('registerTools error path', () => {
         })
     })
 
-    it('keeps a tag only from the API or an activity refusal, and only known reasons', async () => {
+    it('keeps a tag only from the API or an activity refusal', async () => {
         const error = Object.assign(
             new Error('failed', { cause: { tag: 'PRIVATE_PROJECT', reason: 'Private' } }),
             { tag: 'PRIVATE_PROJECT' },
@@ -705,14 +705,13 @@ describe('registerTools error path', () => {
             httpStatusCode: 403,
             responseData: { error_tag: 'PREMIUM_ONLY', error_code: 32 },
         })
-        const refusal = new ActivityHistoryLimitError('Too old', 'date_from_too_old', apiError)
+        const refusal = new ActivityHistoryLimitError('Too old', apiError)
 
         const { logged } = await loggedFailureOf({}, {}, refusal)
 
         expect(logged.error).toMatchObject({
             name: 'ActivityHistoryLimitError',
             tag: 'PREMIUM_ONLY',
-            reason: 'date_from_too_old',
             code: 32,
             cause: { name: 'TodoistRequestError', httpStatusCode: 403, errorCode: 32 },
         })
