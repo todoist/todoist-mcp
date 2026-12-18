@@ -155,11 +155,16 @@ function registerTools({
                     result.structuredContent && stripEmailsFromObject(result.structuredContent),
             }
         },
+        // The registrar formats the client's error after this returns, so a failure to
+        // log must not throw, and must not log the raw error instead.
         onError: ({ tool, args, error }) => {
-            console.error(
-                `Error executing tool ${tool.name}:`,
-                loggedFailure(tool.parameters, args, error),
-            )
+            let logged: ReturnType<typeof loggedFailure> | string
+            try {
+                logged = loggedFailure(tool.parameters, args, error)
+            } catch {
+                logged = 'the failure could not be described'
+            }
+            console.error(`Error executing tool ${tool.name}:`, logged)
         },
     })
 
