@@ -1,7 +1,6 @@
 import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { formatToolExecutionError } from '../tool-execution-error.js'
-import { ObjectNotFoundError } from '../tool-execution-error.js'
+import { formatToolExecutionError, ObjectNotFoundError } from '../tool-execution-error.js'
 import {
     createApiError,
     createMockProject,
@@ -467,12 +466,12 @@ describe(`${FETCH} tool`, () => {
         })
 
         it.each([
-            ['task', 'getTask', taskMiss, '8485093748'],
-            ['project', 'getProject', projectMiss, '8485093748'],
-            ['task', 'getTask', taskMiss, '0000008485093748'],
+            ['task', '8485093748', 'getTask', taskMiss],
+            ['project', '8485093748', 'getProject', projectMiss],
+            ['task', '0000008485093748', 'getTask', taskMiss],
         ] as const)(
             'should look up the numeric %s ID %s only as the type given',
-            async (type, lookup, miss, numericId) => {
+            async (type, numericId, lookup, miss) => {
                 mockTodoistApi[lookup].mockRejectedValue(miss)
                 mockTodoistApi.getWorkspaces.mockResolvedValue([])
 

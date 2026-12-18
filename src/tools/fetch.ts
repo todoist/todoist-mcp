@@ -16,7 +16,7 @@ const ArgsSchema = {
         .string()
         .min(1)
         .describe(
-            'The ID of a task or project: "task:{id}", "project:{id}", or a 16-character ID alone.',
+            '"task:{id}" or "project:{id}". A current 16-character ID also works alone; a numeric one needs its prefix.',
         ),
 }
 
@@ -48,7 +48,7 @@ const OutputSchema = {
 const fetch = {
     name: ToolNames.FETCH,
     description:
-        'Fetch the full contents of a task or project by its ID: "task:{id}", "project:{id}", or a 16-character ID alone. Comments are not included.',
+        'Fetch the full contents of a task or project by its ID. Comments are not included.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
