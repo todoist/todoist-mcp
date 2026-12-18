@@ -1,3 +1,9 @@
+## [24.3.7](https://github.com/todoist/todoist-mcp/compare/v24.3.6...v24.3.7) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-activity read a same-date range as that whole day ([#887](https://github.com/todoist/todoist-mcp/issues/887)) ([ec168fc](https://github.com/todoist/todoist-mcp/commit/ec168fc976665143143419fc7d0f2b00007b7fbe))
+
 ## [24.3.6](https://github.com/todoist/todoist-mcp/compare/v24.3.5...v24.3.6) (2026-12-18)
 
 ### Bug Fixes
