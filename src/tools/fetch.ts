@@ -2,12 +2,7 @@ import { getProjectUrl, getTaskUrl, type TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ObjectNotFoundError } from '../tool-execution-error.js'
-import {
-    explainMissingProject,
-    fetchUnjoinedWorkspaceProjects,
-    mapProject,
-    mapTask,
-} from '../tool-helpers.js'
+import { mapProject, mapTask, missingObjectError } from '../tool-helpers.js'
 import { extractHttpStatusCode } from '../utils/retry.js'
 import { ToolNames } from '../utils/tool-names.js'
 
@@ -79,22 +74,13 @@ const fetch = {
                 firstMiss ??= error
             }
         }
-        // The project lookup misses a workspace project the user hasn't joined, which
-        // they can join. Scanning for one costs requests only once nothing was found.
-        let unjoined = ''
-        if (order.includes('project')) {
-            const missing = await explainMissingProject(objectId, () =>
-                fetchUnjoinedWorkspaceProjects(client),
-            )
-            if (missing.unjoined) throw missing
-            if (missing.scanFailed) {
-                unjoined = ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
-            }
-        }
-        throw new ObjectNotFoundError(
-            `No ${order.join(' or ')} the user can see has the ID ${objectId}.${unjoined}`,
-            firstMiss,
-        )
+        const looked = order.join(' or ')
+        throw order.includes('project')
+            ? await missingObjectError(client, objectId, { kinds: looked, miss: firstMiss })
+            : new ObjectNotFoundError(
+                  `No ${looked} the user can see has the ID ${objectId}.`,
+                  firstMiss,
+              )
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 

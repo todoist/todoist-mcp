@@ -378,7 +378,11 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 2,
                 expect.objectContaining({ taskId: ID }),
             )
-            expect(result.structuredContent).toMatchObject({ searchType: 'task', searchId: ID })
+            expect(result.structuredContent).toMatchObject({
+                searchType: 'task',
+                searchId: ID,
+                comments: [expect.objectContaining({ id: 'c1' })],
+            })
         })
 
         it('should say nothing has the ID when neither a task nor a project does', async () => {

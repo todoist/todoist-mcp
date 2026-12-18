@@ -1,11 +1,9 @@
 import type { Comment } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ObjectNotFoundError } from '../tool-execution-error.js'
 import {
-    explainMissingProject,
-    fetchUnjoinedWorkspaceProjects,
     mapComment,
+    missingObjectError,
     normalizePaginationCursor,
     resolveInboxProjectId,
 } from '../tool-helpers.js'
@@ -114,17 +112,10 @@ const findComments = {
                     response = await listChecked(other)
                 } catch (error) {
                     if (extractHttpStatusCode(error) !== 404) throw error
-                    const missing = await explainMissingProject(id, () =>
-                        fetchUnjoinedWorkspaceProjects(client),
-                    )
-                    if (missing.unjoined) throw missing
-                    const hedge = missing.scanFailed
-                        ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
-                        : ''
-                    throw new ObjectNotFoundError(
-                        `No task or project the user can see has the ID ${id}.${hedge}`,
+                    throw await missingObjectError(client, id, {
+                        kinds: 'task or project',
                         miss,
-                    )
+                    })
                 }
                 target = { kind: other, id }
             }

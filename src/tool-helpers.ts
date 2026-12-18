@@ -22,7 +22,11 @@ import {
     type WorkspaceProjectSummary,
 } from '@todoist/sdk'
 import z from 'zod'
-import { getRateLimitDetails, ProjectAccessError } from './tool-execution-error.js'
+import {
+    getRateLimitDetails,
+    ObjectNotFoundError,
+    ProjectAccessError,
+} from './tool-execution-error.js'
 import { ApiLimits, OutputLimits } from './utils/constants.js'
 import { countGraphemes, previewDescription } from './utils/description-preview.js'
 import { formatDuration } from './utils/duration-parser.js'
@@ -292,6 +296,27 @@ export async function explainMissingProject(
 
     return new ProjectAccessError(
         `Project ${id} was not found. It isn't one of the user's projects or a workspace project they can join: the ID may be wrong, the project may have been archived or deleted, or it may be restricted to people who were invited.`,
+    )
+}
+
+/**
+ * The error for an ID no lookup found, naming the `kinds` looked for. The project
+ * lookup misses a workspace project the user hasn't joined, which they can join, so
+ * one is looked for among those: the scan costs requests only once nothing was found.
+ */
+export async function missingObjectError(
+    client: TodoistApi,
+    id: string,
+    { kinds, miss, suffix = '' }: { kinds: string; miss: unknown; suffix?: string },
+): Promise<Error> {
+    const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
+    if (missing.unjoined) return missing
+    const unjoined = missing.scanFailed
+        ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
+        : ''
+    return new ObjectNotFoundError(
+        `No ${kinds} the user can see has the ID ${id}.${unjoined}${suffix}`,
+        miss,
     )
 }
 
