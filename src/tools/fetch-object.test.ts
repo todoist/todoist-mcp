@@ -1,5 +1,8 @@
 import {
     type Comment,
+    getProjectUrl,
+    getTaskCommentUrl,
+    getTaskUrl,
     type Section,
     type Task,
     type TodoistApi,
@@ -182,7 +185,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         it('should flag a deleted task', async () => {
             mockTodoistApi.getTask.mockResolvedValue(
-                createMockTask({ id: 'task123', content: 'Deleted task', isDeleted: true }),
+                createMockTask({
+                    id: 'task123',
+                    content: 'Deleted task',
+                    isDeleted: true,
+                }),
             )
 
             const result = await fetchObject.execute(
@@ -201,6 +208,104 @@ describe(`${FETCH_OBJECT} tool`, () => {
             await expect(
                 fetchObject.execute({ type: 'task', id: 'invalid' }, mockTodoistApi),
             ).rejects.toThrow('Failed to fetch task with id invalid')
+        })
+    })
+
+    describe('naming the object', () => {
+        const accepts = (type: string, id: string) =>
+            z.object(fetchObject.parameters).safeParse({ type, id }).success
+
+        it.each(['task', 'project', 'comment', 'section', 'template', 'label'])(
+            'should let a %s: prefix through to the tool',
+            (type) => {
+                expect(accepts('task', `${type}:abc123`)).toBe(true)
+            },
+        )
+
+        it.each([
+            { name: 'the prefixed form', id: 'task:task123' },
+            { name: 'the prefixed form with spaces around it', id: '  task:task123  ' },
+            { name: 'a Todoist URL', id: getTaskUrl('task123', 'Buy milk') },
+        ])('should fetch a task named by $name', async ({ id }) => {
+            mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
+
+            expect(accepts('task', id)).toBe(true)
+            const result = await fetchObject.execute({ type: 'task', id }, mockTodoistApi)
+
+            expect(mockTodoistApi.getTask).toHaveBeenCalledWith('task123')
+            expect(result.structuredContent).toMatchObject({ type: 'task', id: 'task123' })
+        })
+
+        it('should fetch a project named by its prefixed form', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project123' }))
+
+            const result = await fetchObject.execute(
+                { type: 'project', id: 'project:project123' },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith('project123')
+            expect(result.structuredContent).toMatchObject({ type: 'project', id: 'project123' })
+        })
+
+        it("should fetch the comment a URL points at, not the comment's task", async () => {
+            mockTodoistApi.getComment.mockResolvedValue(
+                createMockComment({ id: 'comment456', taskId: 'task123' }),
+            )
+
+            const result = await fetchObject.execute(
+                { type: 'comment', id: getTaskCommentUrl('task123', 'comment456', 'Buy milk') },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment456')
+            expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
+        })
+
+        it('should follow the URL when a prefix in front of it disagrees', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project123' }))
+
+            await fetchObject.execute(
+                { type: 'project', id: `task:${getProjectUrl('project123', 'Work')}` },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith('project123')
+        })
+
+        it.each([
+            {
+                type: 'task',
+                id: 'project:project123',
+                message: 'not a task. Call fetch-object again with type "project".',
+            },
+            {
+                type: 'task',
+                id: getProjectUrl('project123', 'Work'),
+                message: 'not a task. Call fetch-object again with type "project".',
+            },
+            {
+                type: 'template',
+                id: getTaskUrl('task123', 'Buy milk'),
+                message: 'not a template. Call fetch-object again with type "task".',
+            },
+            {
+                type: 'task',
+                id: 'label:123',
+                message: 'The ID names a label, which fetch-object cannot fetch.',
+            },
+            { type: 'task', id: 'task:', message: "The ID is empty. Pass the task's ID." },
+            {
+                type: 'task',
+                id: 'https:task123',
+                message: "Could not read a task ID from that URL. Pass the task's ID.",
+            },
+        ])('should explain why $id cannot be fetched as a $type', async ({ type, id, message }) => {
+            await expect(
+                fetchObject.execute({ type: type as 'task', id }, mockTodoistApi),
+            ).rejects.toThrow(message)
+            expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getTemplate).not.toHaveBeenCalled()
         })
     })
 
@@ -234,7 +339,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
 
         it("should show the project's icon", async () => {
             mockTodoistApi.getProject.mockResolvedValue(
-                createMockProject({ id: 'project123', name: 'Trips', icon: 'airplane' }),
+                createMockProject({
+                    id: 'project123',
+                    name: 'Trips',
+                    icon: 'airplane',
+                }),
             )
 
             const result = await fetchObject.execute(
@@ -482,11 +591,17 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     parentId: 'task123',
                     limit: 25,
                 })
-                expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
+                expect(result.structuredContent).toMatchObject({
+                    childCount: 0,
+                    children: [],
+                })
             })
 
             it('should return compact subtasks and flag the ones that nest further', async () => {
-                const undatedSubtask = createMockTask({ id: 'sub1', content: 'Undated subtask' })
+                const undatedSubtask = createMockTask({
+                    id: 'sub1',
+                    content: 'Undated subtask',
+                })
                 const datedSubtask = createMockTask({
                     id: 'sub2',
                     content: 'Dated subtask',
@@ -501,7 +616,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 })
                 mockTodoistApi.getTasks.mockImplementation(async (args) => {
                     if (args?.parentId === 'task123') {
-                        return { results: [undatedSubtask, datedSubtask], nextCursor: null }
+                        return {
+                            results: [undatedSubtask, datedSubtask],
+                            nextCursor: null,
+                        }
                     }
                     if (args?.parentId === 'sub1') {
                         return {
@@ -570,7 +688,9 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(result.structuredContent?.object).toMatchObject({ id: 'task123' })
+                expect(result.structuredContent?.object).toMatchObject({
+                    id: 'task123',
+                })
                 expect(childrenOf(result).childrenError).toBe('Rate limited')
                 expect(result.structuredContent).not.toHaveProperty('childCount')
             })
@@ -646,7 +766,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
                             parentId: 'parent',
                             childOrder: 1,
                         }),
-                        createMockProject({ id: 'grandchild', name: 'A1', parentId: 'childA' }),
+                        createMockProject({
+                            id: 'grandchild',
+                            name: 'A1',
+                            parentId: 'childA',
+                        }),
                         createMockProject({ id: 'unrelated', name: 'Elsewhere' }),
                     ],
                     nextCursor: null,
@@ -678,7 +802,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
+                expect(result.structuredContent).toMatchObject({
+                    childCount: 0,
+                    children: [],
+                })
             })
 
             it('should flag a truncated sub-project list', async () => {
@@ -717,7 +844,10 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 )
 
                 expect(mockTodoistApi.getProjects).not.toHaveBeenCalled()
-                expect(result.structuredContent).toMatchObject({ childCount: 0, children: [] })
+                expect(result.structuredContent).toMatchObject({
+                    childCount: 0,
+                    children: [],
+                })
             })
 
             it('should report a failed children lookup without failing the fetch', async () => {
@@ -729,7 +859,9 @@ describe(`${FETCH_OBJECT} tool`, () => {
                     mockTodoistApi,
                 )
 
-                expect(result.structuredContent?.object).toMatchObject({ id: 'parent' })
+                expect(result.structuredContent?.object).toMatchObject({
+                    id: 'parent',
+                })
                 expect(childrenOf(result).childrenError).toBe('Rate limited')
             })
         })
