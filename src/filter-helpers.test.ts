@@ -46,7 +46,7 @@ describe('filter helpers', () => {
             ['one closed before it opens', 'today) | (p1'],
         ])('should refuse %s', (_, filter) => {
             expect(() => asSingleQuery(filter)).toThrow(
-                'Each comma-separated part of the filter must close its own parentheses',
+                'A comma ends a filter list even inside parentheses, so each list must close its own.',
             )
         })
 

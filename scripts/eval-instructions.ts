@@ -280,9 +280,11 @@ const SCENARIOS: Scenario[] = [
         expect: [ToolNames.FIND_TASKS],
         check: (input) => {
             const filter = typeof input.filter === 'string' ? input.filter : ''
-            if (/\b(AND|OR|NOT)\b|&&|\|\|/i.test(filter))
+            if (/\b(AND|OR|NOT)\b|&&|\|\||!!/i.test(filter))
                 return `word or doubled operator: ${filter}`
-            if (!/!\s*##?inbox/i.test(filter)) return `Inbox not excluded with !: ${filter}`
+            if (!/!\s*(##?inbox\b|\(\s*##?inbox\s*\))/i.test(filter)) {
+                return `Inbox not excluded with !: ${filter}`
+            }
             // & binds tighter than |, so the priorities need their own parentheses.
             return /\(\s*p([12])\s*\|\s*p(?!\1)[12]\s*\)/i.test(filter) && filter.includes('&')
                 ? null

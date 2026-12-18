@@ -2,6 +2,7 @@ import { getToolOutput } from '@todoist/mcp-core'
 import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
+import { formatToolExecutionError } from '../tool-execution-error.js'
 import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
 import {
     createMappedTask,
@@ -1792,6 +1793,41 @@ ${'Background notes. '.repeat(100)}`
             expect(mockGetTasksByFilter).toHaveBeenCalledWith(
                 expect.objectContaining({ query: '!assigned to: others' }),
             )
+        })
+
+        it.each([
+            ['no assignee options', {}, ' with responsibleUserFiltering "all".'],
+            ['its own assignee scope', { responsibleUserFiltering: 'assigned' as const }, '.'],
+        ])(
+            'should say how to retry a saved filter it cannot split, given %s',
+            async (_, options, ending) => {
+                mockResolveFilter.mockResolvedValue({
+                    filterId: 'filter-1',
+                    filterName: 'My Filter',
+                    filterQuery: 'p1 & (today, overdue)',
+                })
+
+                const error = await findTasks
+                    .execute({ filterIdOrName: 'My Filter', limit: 10, ...options }, mockTodoistApi)
+                    .catch((caught: unknown) => caught)
+
+                const output = formatToolExecutionError(error)
+                expect(output).toContain(
+                    `Todoist can't run this saved filter's query: a comma-separated part is empty or leaves a parenthesis open. Pass a corrected copy as \`filter\`${ending}`,
+                )
+                expect(mockGetTasksByFilter).not.toHaveBeenCalled()
+            },
+        )
+
+        it('should show the whole fix for a raw filter it cannot split', async () => {
+            const error = await findTasks
+                .execute({ filter: 'p1), (p2', limit: 10 }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(formatToolExecutionError(error)).toContain(
+                'Inside them, join with |, as in "p1 & (today | overdue)".',
+            )
+            expect(mockGetTasksByFilter).not.toHaveBeenCalled()
         })
 
         it('should throw an error when both filter and filterIdOrName are provided', async () => {

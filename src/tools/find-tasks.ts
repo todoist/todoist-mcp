@@ -151,7 +151,19 @@ const findTasks = {
             const resolved = await filterResolver.resolveFilter(client, filterIdOrName)
             resolvedFilter = resolved.filterQuery
         }
-        resolvedFilter = resolvedFilter && asSingleQuery(resolvedFilter)
+        try {
+            resolvedFilter = resolvedFilter && asSingleQuery(resolvedFilter)
+        } catch (error) {
+            if (!filterIdOrName) throw error
+            // A saved filter skips the default assignee clause, which a raw filter gets.
+            const scope =
+                responsibleUser || responsibleUserFiltering
+                    ? ''
+                    : ' with responsibleUserFiltering "all"'
+            throw new Error(
+                `Todoist can't run this saved filter's query: a comma-separated part is empty or leaves a parenthesis open. Pass a corrected copy as \`filter\`${scope}.`,
+            )
+        }
 
         // A search that filters on assignment in its query needs the user's ID only to tell
         // whether a named assignee is the user. Look the user up before the assignee: the

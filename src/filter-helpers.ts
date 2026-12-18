@@ -74,8 +74,7 @@ export function asSingleQuery(filter: string): string {
 }
 
 const UNBALANCED_FILTER_MESSAGE =
-    'Each comma-separated part of the filter must close its own parentheses, and a comma ends a part even inside them. ' +
-    'Join alternatives inside parentheses with | instead: "p1 & (today | overdue)", not "p1 & (today, overdue)". Fix the filter and retry.'
+    'A comma ends a filter list even inside parentheses, so each list must close its own. Inside them, join with |, as in "p1 & (today | overdue)".'
 
 /** Trims whitespace from both ends, but not a space a backslash escapes. */
 function trimUnescaped(text: string): string {
