@@ -613,6 +613,52 @@ describe('Assignment Integration Tests', () => {
             expect(formatToolExecutionError(error)).toContain(stopHint)
         })
 
+        it.each([
+            ['first', [1280, undefined]],
+            ['last', [undefined, 1280]],
+        ])('should give the longest delay when it comes %s', async (_, delays) => {
+            mockTodoistApi.getTask.mockImplementation(async (id) => {
+                const retryAfter = delays[id === 'task-1' ? 0 : 1]
+                throw new TodoistRequestError(
+                    'Too many requests',
+                    429,
+                    retryAfter === undefined ? {} : { error_extra: { retry_after: retryAfter } },
+                )
+            })
+
+            const error = await manageAssignments
+                .execute(
+                    { operation: 'unassign', taskIds: ['task-1', 'task-2'], dryRun: true },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect(formatToolExecutionError(error)).toContain(stopHint)
+        })
+
+        it('should redact secrets in the task failures beside a rate limit', async () => {
+            mockTodoistApi.getTask.mockImplementation(async (id) => {
+                if (id === 'task-1') throw tooManyRequests()
+                return { ...mockTask, id, responsibleUid: 'user-123' }
+            })
+            mockTodoistApi.updateTask.mockRejectedValue(
+                new Error('Request failed with Authorization: Bearer abc123secret'),
+            )
+
+            const output = formatToolExecutionError(
+                await manageAssignments
+                    .execute(
+                        { operation: 'unassign', taskIds: ['task-1', 'task-2'], dryRun: false },
+                        mockTodoistApi,
+                    )
+                    .catch((thrown: unknown) => thrown),
+            )
+
+            expect(output).toContain(stopHint)
+            expect(output).toContain('"task-2": Request failed with')
+            expect(output).not.toContain('abc123secret')
+        })
+
         it('should not give a failure that is not a rate limit a cause', async () => {
             mockTodoistApi.getTask.mockRejectedValue(new Error('gone'))
 
@@ -623,6 +669,7 @@ describe('Assignment Integration Tests', () => {
                 )
                 .catch((thrown: unknown) => thrown)
 
+            expect(error).toBeInstanceOf(Error)
             expect(Object.hasOwn(error as Error, 'cause')).toBe(false)
         })
     })

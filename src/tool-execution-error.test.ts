@@ -240,8 +240,32 @@ describe('formatToolExecutionError', () => {
                 ),
             )
 
+            expect(output).toContain('maximum number of active tasks per project')
             expect(output).not.toContain('rate limited')
             expect(output).not.toContain('Stop calling Todoist tools')
+        })
+
+        it.each([
+            ['httpStatusCode', { httpStatusCode: 503 }],
+            ['statusCode', { statusCode: 503, data: { http_code: 429, retry_after: 60 } }],
+            ['status', { status: 503, responseData: { http_code: 429, retry_after: 60 } }],
+        ])("shows a wrapped failure's own %s before its body's", (_, cause) => {
+            const output = formatToolExecutionError(
+                new Error('Failed', {
+                    cause: { responseData: { http_code: 429, retry_after: 60 }, ...cause },
+                }),
+            )
+
+            expect(output).toContain('HTTP 503')
+            expect(output).not.toContain('rate limit')
+        })
+
+        it('redacts secrets in the context it adds', () => {
+            const output = formatToolExecutionError(
+                new ErrorWithContext(wrappedLimit(0), 'Project "a?token=abc123secret" failed.'),
+            )
+
+            expect(output).not.toContain('abc123secret')
         })
 
         it("reads each error's own fields, not its cause's", () => {

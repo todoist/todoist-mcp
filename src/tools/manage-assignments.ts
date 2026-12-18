@@ -1,7 +1,7 @@
 import type { Task } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ErrorWithContext, getRateLimitDetails } from '../tool-execution-error.js'
+import { ErrorWithContext, getRateLimitDetails, usableRetryAfter } from '../tool-execution-error.js'
 import {
     type Assignment,
     assignmentValidator,
@@ -99,9 +99,14 @@ const manageAssignments = {
         const { operation, taskIds, responsibleUser, fromAssigneeUser, dryRun } = args
         // When every operation fails, a rate limit among them leads the error, so the model is
         // told to stop, and the per-task failures follow it.
+        // The one with the longest delay, so the model isn't told to resume too early.
         let rateLimited: unknown
         const noteRateLimit = (error: unknown) => {
-            if (rateLimited === undefined && getRateLimitDetails(error)) rateLimited = error
+            if (!getRateLimitDetails(error)) return
+            const delay = usableRetryAfter(error) ?? -1
+            if (rateLimited === undefined || delay > (usableRetryAfter(rateLimited) ?? -1)) {
+                rateLimited = error
+            }
         }
         const allFailed = (message: string) =>
             rateLimited === undefined

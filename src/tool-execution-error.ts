@@ -458,6 +458,12 @@ const STOP_CALLING =
 /** Longer than any real limit: a delay past it is a malformed response. */
 const MAX_RATE_LIMIT_SECONDS = 86_400
 
+/** The seconds a rate-limited error asks to wait, when it gives a delay that can be used. */
+export function usableRetryAfter(error: unknown): number | undefined {
+    const seconds = getRateLimitDetails(error)?.retryAfterSeconds
+    return seconds !== undefined && seconds <= MAX_RATE_LIMIT_SECONDS ? seconds : undefined
+}
+
 /**
  * Every Todoist REST endpoint draws on one quota per user, so once it runs out
  * most other Todoist tools fail too until it refills. A model can't wait between
@@ -505,6 +511,8 @@ function resolveApiErrorFields(error: unknown, ownOnly = false) {
         toNumber(responseRecord?.status),
         // A cause's own status outranks the status written in a response body.
         toNumber(errorCauseRecord?.httpStatusCode),
+        toNumber(errorCauseRecord?.statusCode),
+        toNumber(errorCauseRecord?.status),
         toNumber(responseData?.httpStatusCode),
         toNumber(responseData?.statusCode),
         toNumber(responseData?.status),
@@ -951,7 +959,7 @@ export function formatToolExecutionError(error: unknown): string {
     }
 
     if (error instanceof ErrorWithContext) {
-        return `${formatToolExecutionError(error.cause)} ${error.context}`
+        return `${formatToolExecutionError(error.cause)} ${redactSecrets(error.context)}`
     }
 
     if (
