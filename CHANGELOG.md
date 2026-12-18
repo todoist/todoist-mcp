@@ -1,3 +1,10 @@
+## [24.3.2](https://github.com/todoist/todoist-mcp/compare/v24.3.1...v24.3.2) (2026-12-18)
+
+### Bug Fixes
+
+* Return what a bare ID names when fetch-object's type is wrong ([#881](https://github.com/todoist/todoist-mcp/issues/881)) ([1819163](https://github.com/todoist/todoist-mcp/commit/181916305628654d727294d405c84887961f2c0c))
+* Tell the model to stop calling tools while Todoist rate limits the user ([#882](https://github.com/todoist/todoist-mcp/issues/882)) ([3f0af58](https://github.com/todoist/todoist-mcp/commit/3f0af584c4a625d19f4dc7f3ffff6da0e707bcd3))
+
 ## [24.3.1](https://github.com/todoist/todoist-mcp/compare/v24.3.0...v24.3.1) (2026-12-18)
 
 ### Bug Fixes
