@@ -121,14 +121,73 @@ export function formatLocalIsoDateTime(date: Date, timeZone: string): string {
 const MINUTE_MS = 60_000
 
 /**
- * The first moment of a YYYY-MM-DD date in `timeZone`, as `YYYY-MM-DDT00:00:00` with the
- * offset that names it. A fixed offset such as the user's current `gmtString` is wrong
- * for dates on the other side of a daylight-saving change, so ranges in the past or
- * future use this. Falls back to `fallbackOffset` when the zone is missing or unknown.
+ * A wall-clock `YYYY-MM-DDTHH:MM:SS[.sss]` in `timeZone`, with the offset that
+ * names it appended. A fixed offset such as the user's current `gmtString` is
+ * wrong for times on the other side of a daylight-saving change, so times in the
+ * past or future use this. Falls back to `fallbackOffset` when the zone is missing
+ * or unknown.
  *
- * Some zones change their clocks at midnight. When the clocks skip midnight, the day
- * starts at the jump, which is midnight at the offset before it. When midnight happens
- * twice, the day starts at the first one.
+ * When the clocks skip the time going forward, it is read at the offset before
+ * the jump, which lands just after it. When the time happens twice, it is the
+ * first.
+ */
+export function getZonedDateTime({
+    dateTime,
+    timeZone,
+    fallbackOffset,
+}: {
+    dateTime: string
+    timeZone: string | null | undefined
+    fallbackOffset: string
+}): string {
+    const withOffset = (offset: string) => `${dateTime}${offset}`
+    const wallAsUtc = Date.parse(`${dateTime}Z`)
+    if (!timeZone || Number.isNaN(wallAsUtc)) return withOffset(fallbackOffset)
+
+    // Offsets run from -12:00 to +14:00, so the offsets in force 14 hours either side of
+    // the wall time read as UTC are the only ones it can have.
+    const offsetAt = (instant: number) => getZoneOffsetMinutes(instant, timeZone)
+    const before = offsetAt(wallAsUtc - 14 * 60 * MINUTE_MS)
+    const after = offsetAt(wallAsUtc + 14 * 60 * MINUTE_MS)
+    if (before === undefined || after === undefined) return withOffset(fallbackOffset)
+
+    // The offsets at which the time really happens: one, two when it happens twice, or
+    // none when the clocks skip it going forward.
+    const matches = [...new Set([before, after])].filter(
+        (offset) => offsetAt(wallAsUtc - offset * MINUTE_MS) === offset,
+    )
+    const offset = matches.length > 0 ? Math.max(...matches) : before
+    return withOffset(formatGmtOffset(offset))
+}
+
+/**
+ * An instant as `timeZone` shows it, `YYYY-MM-DDTHH:MM:SS.sss` with the offset in force
+ * then, such as "2026-01-07T19:00:00.000-05:00", which parses back to the same instant.
+ * Its wall-clock time without the offset may not: in an hour the clocks repeat,
+ * `getZonedDateTime` reads it as the first. Uses `fallbackOffset` when the zone is
+ * missing or unknown.
+ */
+export function formatZonedInstant({
+    instant,
+    timeZone,
+    fallbackOffset,
+}: {
+    instant: number
+    timeZone: string | null | undefined
+    fallbackOffset: string
+}): string {
+    const offset =
+        (timeZone ? getZoneOffsetMinutes(instant, timeZone) : undefined) ??
+        parseGmtOffsetToMinutes(fallbackOffset)
+    const local = new Date(instant + offset * MINUTE_MS).toISOString().slice(0, 23)
+    return `${local}${formatGmtOffset(offset)}`
+}
+
+/**
+ * The first moment of a YYYY-MM-DD date in `timeZone`, as `YYYY-MM-DDT00:00:00` with the
+ * offset that names it: see `getZonedDateTime`. Some zones change their clocks at
+ * midnight. When the clocks skip midnight, the day starts at the jump. When midnight
+ * happens twice, the day starts at the first one.
  */
 export function getStartOfDay({
     date,
@@ -139,22 +198,5 @@ export function getStartOfDay({
     timeZone: string | null | undefined
     fallbackOffset: string
 }): string {
-    const withOffset = (offset: string) => `${date}T00:00:00${offset}`
-    const midnightAsUtc = Date.parse(`${date}T00:00:00Z`)
-    if (!timeZone || Number.isNaN(midnightAsUtc)) return withOffset(fallbackOffset)
-
-    // Offsets run from -12:00 to +14:00, so the offsets in force 14 hours either side of
-    // midnight-as-UTC are the only ones this day's midnight can have.
-    const offsetAt = (instant: number) => getZoneOffsetMinutes(instant, timeZone)
-    const before = offsetAt(midnightAsUtc - 14 * 60 * MINUTE_MS)
-    const after = offsetAt(midnightAsUtc + 14 * 60 * MINUTE_MS)
-    if (before === undefined || after === undefined) return withOffset(fallbackOffset)
-
-    // The offsets at which midnight really happens: one, two when it happens twice, or
-    // none when the clocks skip it going forward.
-    const midnights = [...new Set([before, after])].filter(
-        (offset) => offsetAt(midnightAsUtc - offset * MINUTE_MS) === offset,
-    )
-    const offset = midnights.length > 0 ? Math.max(...midnights) : before
-    return withOffset(formatGmtOffset(offset))
+    return getZonedDateTime({ dateTime: `${date}T00:00:00`, timeZone, fallbackOffset })
 }
