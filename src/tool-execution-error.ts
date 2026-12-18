@@ -613,9 +613,14 @@ export class DueStringParseError extends Error {
  * truncated. `unjoined` says the project exists and the user can join it.
  */
 export class ProjectAccessError extends Error {
+    /**
+     * @param unjoined - It is a workspace project the user can join.
+     * @param scanFailed - The workspace projects could not be read, so it may still be one.
+     */
     constructor(
         message: string,
         readonly unjoined = false,
+        readonly scanFailed = false,
     ) {
         super(message)
         this.name = 'ProjectAccessError'
@@ -654,6 +659,14 @@ export class ProjectInsightsUnavailableError extends ExplainedRefusalError {
     constructor(message: string, cause: unknown) {
         super(message, cause)
         this.name = 'ProjectInsightsUnavailableError'
+    }
+}
+
+/** No task, project, section or comment the user can see has the ID. */
+export class ObjectNotFoundError extends ExplainedRefusalError {
+    constructor(message: string, cause?: unknown) {
+        super(message, cause)
+        this.name = 'ObjectNotFoundError'
     }
 }
 
