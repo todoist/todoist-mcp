@@ -266,7 +266,7 @@ export function createProjectLookup(client: TodoistApi): (id: string) => Promise
     }
 }
 
-async function explainMissingProject(
+export async function explainMissingProject(
     id: string,
     listUnjoined: () => Promise<WorkspaceProjectSummary[]>,
 ): Promise<ProjectAccessError> {

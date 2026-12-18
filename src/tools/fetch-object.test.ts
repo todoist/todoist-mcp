@@ -523,15 +523,58 @@ describe(`${FETCH_OBJECT} tool`, () => {
             }
         })
 
-        it('should say nothing has the ID when every lookup misses', async () => {
-            mockTodoistApi.getTask.mockRejectedValue(missing())
-            mockTodoistApi.getProject.mockRejectedValue(missing())
-            mockTodoistApi.getSection.mockRejectedValue(missing())
-            mockTodoistApi.getComment.mockRejectedValue(missing())
+        describe('when every lookup misses', () => {
+            beforeEach(() => {
+                mockTodoistApi.getTask.mockRejectedValue(missing())
+                mockTodoistApi.getProject.mockRejectedValue(missing())
+                mockTodoistApi.getSection.mockRejectedValue(missing())
+                mockTodoistApi.getComment.mockRejectedValue(missing())
+                mockTodoistApi.getWorkspaces.mockResolvedValue([
+                    createMockWorkspace({ id: 'ws-acme' }),
+                ])
+            })
 
-            await expect(fetchObject.execute({ id: ID }, mockTodoistApi)).rejects.toThrow(
-                `No task, project, section or comment the user can see has the ID ${ID}. For a template, pass type "template".`,
-            )
+            it('should say nothing has the ID', async () => {
+                mockTodoistApi.getWorkspaceActiveProjects.mockResolvedValue({
+                    results: [],
+                    nextCursor: null,
+                    hasMore: false,
+                })
+
+                await expect(fetchObject.execute({ id: ID }, mockTodoistApi)).rejects.toThrow(
+                    `No task, project, section or comment the user can see has the ID ${ID}. For a template, pass type "template".`,
+                )
+            })
+
+            it('should say when the ID is a workspace project the user can join', async () => {
+                mockTodoistApi.getWorkspaceActiveProjects.mockResolvedValue({
+                    results: [
+                        createMockWorkspaceProjectSummary({
+                            id: ID,
+                            name: 'Sales Pipeline',
+                            workspaceId: 'ws-acme',
+                        }),
+                    ],
+                    nextCursor: null,
+                    hasMore: false,
+                })
+
+                const error = await fetchObject
+                    .execute({ id: ID }, mockTodoistApi)
+                    .catch((caught: unknown) => caught)
+
+                expect(formatToolExecutionError(error)).toBe(
+                    `Project ${ID} ("Sales Pipeline") is a workspace project the user hasn't joined, so it can't be read yet. Ask the user whether to join it. If they agree, join it with project-management (action: "join"), then retry.`,
+                )
+            })
+
+            it('should still say nothing has the ID when the workspace scan fails', async () => {
+                mockTodoistApi.getWorkspaces.mockRejectedValue(new Error('workspaces unavailable'))
+
+                await expect(fetchObject.execute({ id: ID }, mockTodoistApi)).rejects.toThrow(
+                    `No task, project, section or comment the user can see has the ID ${ID}.`,
+                )
+            })
         })
 
         it('should stop at a failure that is not a miss, rather than report a miss', async () => {

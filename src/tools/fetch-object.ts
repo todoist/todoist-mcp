@@ -9,7 +9,14 @@ import type {
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { ErrorWithContext, ProjectAccessError } from '../tool-execution-error.js'
-import { getProjectOrExplain, mapComment, mapProject, mapTask } from '../tool-helpers.js'
+import {
+    explainMissingProject,
+    fetchUnjoinedWorkspaceProjects,
+    getProjectOrExplain,
+    mapComment,
+    mapProject,
+    mapTask,
+} from '../tool-helpers.js'
 import {
     ChildrenOutputSchema,
     getProjectChildren,
@@ -320,6 +327,10 @@ async function findById(client: TodoistApi, id: string): Promise<Found> {
             if (extractHttpStatusCode(error) !== 404) throw error
         }
     }
+    // The project lookup misses a workspace project the user hasn't joined, which
+    // they can join. Scanning for one costs requests only once nothing was found.
+    const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
+    if (missing.unjoined) throw missing
     throw new Error(
         `No task, project, section or comment the user can see has the ID ${id}. For a template, pass type "template".`,
     )
