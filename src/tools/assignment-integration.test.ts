@@ -614,9 +614,16 @@ describe('Assignment Integration Tests', () => {
         })
 
         it.each([
-            ['first', [1280, undefined]],
-            ['last', [undefined, 1280]],
-        ])('should give the longest delay when it comes %s', async (_, delays) => {
+            [[1280, undefined], 'this user for about 22 minutes'],
+            [[undefined, 1280], 'this user for about 22 minutes'],
+            [[60, 1280], 'this user for about 22 minutes'],
+            [[1280, 60], 'this user for about 22 minutes'],
+            [[86_401, 1280], 'this user for about 22 minutes'],
+            [[1280, 86_401], 'this user for about 22 minutes'],
+            [[86_400, 86_401], 'this user for about 1440 minutes'],
+            [[undefined, 0], 'this user for 1 second'],
+            [[undefined, undefined], 'Stop calling Todoist tools for a few minutes'],
+        ] as const)('should give the longest usable delay of %j', async (delays, shown) => {
             mockTodoistApi.getTask.mockImplementation(async (id) => {
                 const retryAfter = delays[id === 'task-1' ? 0 : 1]
                 throw new TodoistRequestError(
@@ -633,7 +640,7 @@ describe('Assignment Integration Tests', () => {
                 )
                 .catch((thrown: unknown) => thrown)
 
-            expect(formatToolExecutionError(error)).toContain(stopHint)
+            expect(formatToolExecutionError(error)).toContain(shown)
         })
 
         it('should redact secrets in the task failures beside a rate limit', async () => {
