@@ -351,6 +351,12 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 // The SDK reads the path as sent, so dot segments don't leave /app.
                 'https://app.todoist.com/app/../showTask?id=123',
                 'https://app.todoist.com/app/%2e%2e/showTask?id=123',
+                // Template links are read off the app, so these rely on the SDK's host check.
+                'http://www.todoist.com/templates/product-launch',
+                'https://attacker.example/templates/product-launch',
+                'https://todoist.com@attacker.example/templates/product-launch',
+                'https://todoist.com.attacker.example/templates/product-launch',
+                'https://unlisted.todoist.com/templates/product-launch',
             ].map((id) => ({
                 type: 'task',
                 id,
