@@ -470,6 +470,7 @@ describe(`${FIND_ACTIVITY} tool`, () => {
         }
 
         it('should start at the oldest activity the plan keeps when dateFrom is older, and say so', async () => {
+            const info = vi.spyOn(console, 'info').mockImplementation(() => {})
             const event = createMockActivityEvent()
             mockTodoistApi.getActivityLogs
                 .mockRejectedValueOnce(historyLimitError())
@@ -498,6 +499,14 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 dateFrom: '2026-11-01T00:00:00+01:00',
             })
             expect(mockTodoistApi.getActivityLogs).toHaveBeenNthCalledWith(2, kept)
+            // Counted, so the logs show how often a plan cuts a range short.
+            expect(info).toHaveBeenCalledWith(
+                'find-activity: searched only the activity the plan keeps',
+                {
+                    fallback: 'date_from_dropped',
+                },
+            )
+            info.mockRestore()
             expect(result.structuredContent).toMatchObject({
                 events: [expect.objectContaining({ id: event.id })],
                 nextCursor: 'next',
@@ -566,7 +575,6 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 })
                 expect(error).toMatchObject({
                     name: 'ActivityHistoryLimitError',
-                    reason: 'date_to_too_old',
                     tag: 'PREMIUM_ONLY',
                     code: 32,
                 })

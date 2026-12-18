@@ -119,7 +119,6 @@ const findActivity = {
             if (!isActivityHistoryLimitError(error)) throw error
             throw new ActivityHistoryLimitError(
                 `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
-                'date_to_too_old',
                 error,
             )
         }
@@ -130,6 +129,12 @@ const findActivity = {
                   // Without dateFrom the API starts at the oldest activity the plan
                   // keeps. A cursor from that shorter page belongs to it too.
                   startsLater = true
+                  console.info(
+                      `${ToolNames.FIND_ACTIVITY}: searched only the activity the plan keeps`,
+                      {
+                          fallback: 'date_from_dropped',
+                      },
+                  )
                   return client.getActivityLogs(apiArgs).catch(tooOld)
               })
             : client.getActivityLogs(apiArgs).catch(tooOld)
