@@ -388,6 +388,23 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
         })
 
+        // Old links name an object by its numeric ID in the fragment.
+        it.each(['task', 'project'] as const)(
+            'should read a legacy #%s/<id> fragment behind a non-ASCII path',
+            async (type) => {
+                mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: '123' }))
+                mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: '123' }))
+                const id = `https://app.todoist.com/app/search/café#${type}/123`
+
+                expect(accepts(type, id)).toBe(true)
+                await fetchObject.execute({ type, id }, mockTodoistApi)
+
+                expect(
+                    type === 'task' ? mockTodoistApi.getTask : mockTodoistApi.getProject,
+                ).toHaveBeenCalledWith('123')
+            },
+        )
+
         it('should read a URL on a Todoist subdomain the SDK does not list', async () => {
             mockTodoistApi.getTask.mockResolvedValue(createMockTask({ id: 'task123' }))
             const id = 'https://beta.todoist.com/app/task/buy-milk-task123'

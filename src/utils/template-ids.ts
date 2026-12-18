@@ -69,17 +69,21 @@ function extractTemplateId(input: string): string {
 /**
  * What a Todoist URL names, or null for another host or a URL naming nothing.
  * The SDK recognises a fixed set of Todoist hosts, narrower than the
- * subdomains the ID patterns accept, so the URL is pointed at the canonical
- * host first.
+ * subdomains the ID patterns accept, so a URL it cannot read is pointed at the
+ * canonical host. Only then: rewriting the host percent-encodes the path, and
+ * the SDK refuses an encoded path before it reads a `#task/<id>` fragment.
  */
 function parseTodoistLink(input: string): ReturnType<typeof parseTodoistUrl> {
+    const trimmed = input.trim()
     let url: URL
     try {
-        url = new URL(input.trim())
+        url = new URL(trimmed)
     } catch {
         return null
     }
     if (!isTodoistHost(url.hostname)) return null
+    const link = parseTodoistUrl(trimmed)
+    if (link) return link
     url.hostname = 'todoist.com'
     return parseTodoistUrl(url.toString())
 }
