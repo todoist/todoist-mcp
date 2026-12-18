@@ -39,6 +39,15 @@ const EDITED = {
 
 const SAVE = { preview: false, name: 'Launch plan', description: 'A launch' }
 
+const BLANK_SDK_CONTENT = {
+    projects: [{ viewStyle: 'list' as const }],
+    sections: [],
+    tasks: [],
+    comments: [],
+    projectComments: [],
+    projectViewOptionsDefaults: [],
+}
+
 describe(`${ADD_TEMPLATE} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
@@ -115,6 +124,48 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 ],
             })
         })
+
+        it.each([
+            [
+                'a team project',
+                {},
+                'MEMBER' as const,
+                'Saving puts it in the "Test Workspace" workspace\'s templates, shared with everyone in that workspace. Tell the user before saving; pass sharedWithWorkspaceMembers: false to keep it private.',
+            ],
+            [
+                'a restricted team project',
+                { isInviteOnly: true },
+                'MEMBER' as const,
+                'Saving puts it in the "Test Workspace" workspace\'s templates, not shared with its members: the project is restricted to the people invited to it.',
+            ],
+            [
+                "a guest's team project",
+                {},
+                'GUEST' as const,
+                'Saving puts it in the "Test Workspace" workspace\'s templates, not shared with its members: the user is a guest of the workspace.',
+            ],
+        ])(
+            "says in the draft of %s where it will be saved and whether it's shared",
+            async (_, projectOverrides, role, note) => {
+                mockTodoistApi.previewProjectAsTemplate.mockResolvedValue({
+                    templateType: 'project',
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    content: BLANK_SDK_CONTENT,
+                })
+                mockTodoistApi.getProject.mockResolvedValue(
+                    createMockWorkspaceProject(projectOverrides),
+                )
+                mockTodoistApi.getWorkspaces.mockResolvedValue([createMockWorkspace({ role })])
+
+                const result = await addTemplate.execute(
+                    { projectId: TEST_IDS.PROJECT_WORKSPACE },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.saveProjectAsTemplate).not.toHaveBeenCalled()
+                expect(result.structuredContent.notes).toContain(note)
+            },
+        )
 
         // Dates and comments go back as they came, so a recurring due keeps its time and timezone.
         it('saves a project draft with its dates and comments as they came', async () => {
@@ -226,13 +277,12 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             })
         })
 
-        it('uses the given color without reading the project', async () => {
+        it("uses the given color over the project's", async () => {
             await addTemplate.execute(
                 { projectId: 'project-1', ...SAVE, color: 'blue' },
                 mockTodoistApi,
             )
 
-            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
             expect(mockTodoistApi.saveProjectAsTemplate).toHaveBeenCalledWith(
                 expect.objectContaining({ color: 'blue' }),
             )
@@ -340,14 +390,91 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             })
         })
 
-        it("saves straight into the project's own workspace, keeping assignees", async () => {
+        it('saves a team project into its own workspace by default, keeping assignees, and shares it', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
+            mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
+                createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
+            )
+            mockTodoistApi.updateTemplate.mockResolvedValue(
+                createMockTemplate({
+                    workspaceId: TEST_IDS.WORKSPACE_1,
+                    sharedWithWorkspaceMembers: true,
+                }),
+            )
+
+            const result = await addTemplate.execute(
+                { projectId: TEST_IDS.PROJECT_WORKSPACE, ...SAVE },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.saveProjectAsTemplate).toHaveBeenCalledWith(
+                expect.objectContaining({ forWorkspace: true }),
+            )
+            expect(mockTodoistApi.updateTemplate).toHaveBeenCalledWith('UT_28Ex1', {
+                workspaceId: undefined,
+                sharedWithWorkspaceMembers: true,
+            })
+            expect(result.structuredContent).toEqual({
+                templateId: 'UT_28Ex1',
+                name: 'Launch plan',
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                notes: ["It is in the workspace's templates, shared with members."],
+            })
+        })
+
+        it.each([
+            [
+                'an invite-only project',
+                { isInviteOnly: true },
+                'MEMBER' as const,
+                'the project is restricted to the people invited to it',
+            ],
+            [
+                'a restricted project',
+                { access: { visibility: 'restricted' as const } },
+                'MEMBER' as const,
+                'the project is restricted to the people invited to it',
+            ],
+            ['a guest', {}, 'GUEST' as const, 'the user is a guest of the workspace'],
+        ])(
+            'saves into the workspace without sharing it for %s',
+            async (_, projectOverrides, role, reason) => {
+                mockTodoistApi.getProject.mockResolvedValue(
+                    createMockWorkspaceProject(projectOverrides),
+                )
+                mockTodoistApi.getWorkspaces.mockResolvedValue([createMockWorkspace({ role })])
+                mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
+                    createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
+                )
+
+                const result = await addTemplate.execute(
+                    { projectId: TEST_IDS.PROJECT_WORKSPACE, ...SAVE },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.saveProjectAsTemplate).toHaveBeenCalledWith(
+                    expect.objectContaining({ forWorkspace: true }),
+                )
+                expect(mockTodoistApi.updateTemplate).not.toHaveBeenCalled()
+                expect(result.structuredContent.notes).toEqual([
+                    "It is in the workspace's templates, not yet shared with members.",
+                    `Not shared by default: ${reason}.`,
+                ])
+            },
+        )
+
+        it('keeps a team project template unshared when told not to share it', async () => {
             mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
             mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
                 createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
             )
 
             const result = await addTemplate.execute(
-                { projectId: TEST_IDS.PROJECT_WORKSPACE, ...SAVE, workspace: 'Test Workspace' },
+                {
+                    projectId: TEST_IDS.PROJECT_WORKSPACE,
+                    ...SAVE,
+                    sharedWithWorkspaceMembers: false,
+                },
                 mockTodoistApi,
             )
 
@@ -355,9 +482,6 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 expect.objectContaining({ forWorkspace: true }),
             )
             expect(mockTodoistApi.updateTemplate).not.toHaveBeenCalled()
-            expect(result.structuredContent).toEqual(
-                expect.objectContaining({ workspaceId: TEST_IDS.WORKSPACE_1 }),
-            )
             expect(result.structuredContent.notes).toEqual([
                 "It is in the workspace's templates, not yet shared with members.",
             ])
