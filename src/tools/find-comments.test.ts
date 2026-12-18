@@ -1,4 +1,4 @@
-import { type Comment, getTaskCommentUrl, type TodoistApi } from '@todoist/sdk'
+import type { Comment, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { ObjectNotFoundError } from '../tool-execution-error.js'
 import { createApiError, createMockUser } from '../utils/test-helpers.js'
@@ -293,12 +293,6 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 { projectId: ID },
                 'project',
             ],
-            [
-                'a task link',
-                { taskId: `https://app.todoist.com/app/task/buy-milk-${ID}` },
-                { taskId: ID },
-                'task',
-            ],
         ])('should read %s', async (_, args, sent, searchType) => {
             mockTodoistApi.getComments.mockResolvedValue(page)
 
@@ -309,26 +303,37 @@ describe(`${FIND_COMMENTS} tool`, () => {
             expect(result.structuredContent).toMatchObject({ searchType, searchId: ID })
         })
 
-        it('should get the comment a comment link names', async () => {
-            mockTodoistApi.getComment.mockResolvedValue(createMockComment({ id: 'c1' }))
+        it.each([['a whitespace-only ID', { taskId: '   ' }]])(
+            'should refuse %s as no ID',
+            async (_, args) => {
+                await expect(findComments.execute(args, mockTodoistApi)).rejects.toThrow(
+                    'Provide exactly one of taskId, projectId or commentId',
+                )
+                expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
+            },
+        )
+
+        it('should not count a whitespace-only ID beside a real one', async () => {
+            mockTodoistApi.getComments.mockResolvedValue(page)
 
             const result = await findComments.execute(
-                { taskId: getTaskCommentUrl(ID, '6cfCcrrCFg2xP94R') },
+                { taskId: ' ', projectId: ID },
                 mockTodoistApi,
             )
 
-            expect(mockTodoistApi.getComment).toHaveBeenCalledWith('6cfCcrrCFg2xP94R')
-            expect(result.structuredContent.searchType).toBe('single')
+            expect(result.structuredContent).toMatchObject({ searchType: 'project', searchId: ID })
         })
 
-        it('should refuse a link it cannot read', async () => {
-            await expect(
-                findComments.execute(
-                    { taskId: 'https://app.todoist.com/app/today' },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow('Could not read a task, project or comment ID from that link.')
-            expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
+        it('should get the comment a comment: prefix names', async () => {
+            mockTodoistApi.getComment.mockResolvedValue(createMockComment({ id: 'c1' }))
+
+            const result = await findComments.execute(
+                { commentId: `comment:${ID}` },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getComment).toHaveBeenCalledWith(ID)
+            expect(result.structuredContent.searchType).toBe('single')
         })
 
         it('should list the project a task ID names when no task has it', async () => {
@@ -379,6 +384,21 @@ describe(`${FIND_COMMENTS} tool`, () => {
                 `No task or project the user can see has the ID ${ID}. It may have been deleted.`,
             )
             expect((error as Error).cause).toBe(taskMiss)
+        })
+
+        it('should name both types the same way when the project was asked for first', async () => {
+            mockTodoistApi.getComments
+                .mockRejectedValueOnce(projectMiss)
+                .mockRejectedValueOnce(taskMiss)
+
+            const error = await findComments
+                .execute({ projectId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}. It may have been deleted.`,
+            )
+            expect((error as Error).cause).toBe(projectMiss)
         })
 
         it.each([
