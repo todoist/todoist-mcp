@@ -11,16 +11,14 @@ import type { TodoistTool } from '../todoist-tool.js'
 import {
     ErrorWithContext,
     getRateLimitDetails,
-    ObjectNotFoundError,
     ProjectAccessError,
 } from '../tool-execution-error.js'
 import {
-    explainMissingProject,
-    fetchUnjoinedWorkspaceProjects,
     getProjectOrExplain,
     mapComment,
     mapProject,
     mapTask,
+    missingObjectError,
 } from '../tool-helpers.js'
 import {
     ChildrenOutputSchema,
@@ -395,17 +393,11 @@ async function findById(
             firstMiss ??= error
         }
     }
-    // The project lookup misses a workspace project the user hasn't joined, which
-    // they can join. Scanning for one costs requests only once nothing was found.
-    const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
-    if (missing.unjoined) throw missing
-    const unjoined = missing.scanFailed
-        ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
-        : ''
-    throw new ObjectNotFoundError(
-        `No task, project, section or comment the user can see has the ID ${id}.${unjoined} For a template, pass type "template".`,
-        firstMiss,
-    )
+    throw await missingObjectError(client, id, {
+        kinds: 'task, project, section or comment',
+        miss: firstMiss,
+        suffix: ' For a template, pass type "template".',
+    })
 }
 
 async function settle<T>(run: () => Promise<T>): Promise<PromiseSettledResult<T>> {
