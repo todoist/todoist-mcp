@@ -206,9 +206,12 @@ describe('formatToolExecutionError', () => {
         it.each([
             [4, { code: 'RATE_LIMITED', retryAfterSeconds: 1280 }],
             [5, undefined],
-        ])('follows %i wrappers deep at most', (depth, expected) => {
-            expect(getRateLimitDetails(wrappedLimit(depth))).toEqual(expected)
-        })
+        ])(
+            'reads the limit under %i wrappers, as long as there are at most four',
+            (depth, expected) => {
+                expect(getRateLimitDetails(wrappedLimit(depth))).toEqual(expected)
+            },
+        )
 
         it('keeps the delay under an ErrorWithContext that copied the status', () => {
             const error = new ErrorWithContext(wrappedLimit(0), 'Task ID: 1.')
@@ -266,6 +269,7 @@ describe('formatToolExecutionError', () => {
             )
 
             expect(output).not.toContain('abc123secret')
+            expect(output).toContain('[REDACTED] failed.')
         })
 
         it("reads each error's own fields, not its cause's", () => {

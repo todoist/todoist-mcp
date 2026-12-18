@@ -678,6 +678,9 @@ describe('Assignment Integration Tests', () => {
 
             expect(error).toBeInstanceOf(Error)
             expect(Object.hasOwn(error as Error, 'cause')).toBe(false)
+            const output = formatToolExecutionError(error)
+            expect(output).toContain('"task-1": Task task-1 not found or not accessible')
+            expect(output).not.toContain('rate limit')
         })
     })
 
