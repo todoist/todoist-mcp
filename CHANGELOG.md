@@ -1,3 +1,9 @@
+## [24.2.6](https://github.com/todoist/todoist-mcp/compare/v24.2.5...v24.2.6) (2026-12-18)
+
+### Bug Fixes
+
+* Accept prefixed IDs and Todoist URLs in fetch-object ([#871](https://github.com/todoist/todoist-mcp/issues/871)) ([fe265f8](https://github.com/todoist/todoist-mcp/commit/fe265f88c2a74e473744a758c64eab604e11cd56))
+
 ## [24.2.5](https://github.com/todoist/todoist-mcp/compare/v24.2.4...v24.2.5) (2026-12-16)
 
 ### Bug Fixes
