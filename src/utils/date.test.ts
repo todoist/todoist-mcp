@@ -1,4 +1,9 @@
-import { formatLocalIsoDateTime, getStartOfDay } from './date.js'
+import {
+    formatLocalIsoDateTime,
+    formatZonedInstant,
+    getStartOfDay,
+    getZonedDateTime,
+} from './date.js'
 
 describe('getStartOfDay', () => {
     it.each([
@@ -117,5 +122,54 @@ describe('formatLocalIsoDateTime', () => {
         },
     ])('gives $expected for $instant in $zone', ({ instant, zone, expected }) => {
         expect(formatLocalIsoDateTime(new Date(instant), zone)).toBe(expected)
+    })
+})
+
+describe('getZonedDateTime', () => {
+    const zoned = (dateTime: string, timeZone?: string) =>
+        getZonedDateTime({ dateTime, timeZone, fallbackOffset: '-05:00' })
+
+    it('should read a time the clocks skip at the offset before the jump', () => {
+        expect(zoned('2026-03-08T02:30:00', 'America/New_York')).toBe('2026-03-08T02:30:00-05:00')
+    })
+
+    it('should read a time that happens twice as the first', () => {
+        expect(zoned('2026-11-01T01:30:00', 'America/New_York')).toBe('2026-11-01T01:30:00-04:00')
+    })
+
+    it.each([undefined, 'Not/AZone'])('should fall back to the given offset for %j', (zone) => {
+        expect(zoned('2026-07-01T09:00:00', zone)).toBe('2026-07-01T09:00:00-05:00')
+    })
+})
+
+describe('formatZonedInstant', () => {
+    const format = (iso: string, timeZone?: string) =>
+        formatZonedInstant({ instant: Date.parse(iso), timeZone, fallbackOffset: '+05:30' })
+
+    it.each([
+        ['winter', '2026-01-08T05:00:00.001Z', '2026-01-08T00:00:00.001-05:00'],
+        ['summer', '2026-07-08T04:00:00.000Z', '2026-07-08T00:00:00.000-04:00'],
+    ])('should show an instant in the offset its zone has in %s', (_, iso, shown) => {
+        expect(format(iso, 'America/New_York')).toBe(shown)
+    })
+
+    it('should use the fallback offset without a zone it knows', () => {
+        expect(format('2026-01-08T05:00:00.000Z', 'Not/AZone')).toBe(
+            '2026-01-08T10:30:00.000+05:30',
+        )
+    })
+
+    it('should give what getZonedDateTime reads back to the same instant', () => {
+        const shown = format('2026-11-01T05:30:00.000Z', 'America/New_York')
+
+        expect(
+            Date.parse(
+                getZonedDateTime({
+                    dateTime: shown.slice(0, 23),
+                    timeZone: 'America/New_York',
+                    fallbackOffset: '+05:30',
+                }),
+            ),
+        ).toBe(Date.parse('2026-11-01T05:30:00.000Z'))
     })
 })

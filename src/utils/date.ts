@@ -161,6 +161,27 @@ export function getZonedDateTime({
 }
 
 /**
+ * An instant as `timeZone` shows it, `YYYY-MM-DDTHH:MM:SS.sss` with the offset in force
+ * then, such as "2026-01-07T19:00:00.000-05:00": what `getZonedDateTime` reads back to
+ * the same instant. Uses `fallbackOffset` when the zone is missing or unknown.
+ */
+export function formatZonedInstant({
+    instant,
+    timeZone,
+    fallbackOffset,
+}: {
+    instant: number
+    timeZone: string | null | undefined
+    fallbackOffset: string
+}): string {
+    const offset =
+        (timeZone ? getZoneOffsetMinutes(instant, timeZone) : undefined) ??
+        parseGmtOffsetToMinutes(fallbackOffset)
+    const local = new Date(instant + offset * MINUTE_MS).toISOString().slice(0, 23)
+    return `${local}${formatGmtOffset(offset)}`
+}
+
+/**
  * The first moment of a YYYY-MM-DD date in `timeZone`, as `YYYY-MM-DDT00:00:00` with the
  * offset that names it: see `getZonedDateTime`. Some zones change their clocks at
  * midnight. When the clocks skip midnight, the day starts at the jump. When midnight

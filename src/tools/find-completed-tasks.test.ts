@@ -190,7 +190,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
                     expect.objectContaining({
                         since: '2025-08-09T04:00:00.000Z',
-                        until: '2025-08-12T17:00:00.000Z',
+                        until: '2025-08-12T17:00:00.000999Z',
                     }),
                 )
                 expect(result.structuredContent.appliedFilters).toMatchObject({
@@ -202,6 +202,71 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                     'dateFrom "2025-08-09T00:00:00-04:00" and dateTo "2025-08-12T17:00:00.001Z"',
                 )
             })
+
+            it.each([
+                ['at its start', '2025-08-09T00:00:00Z', '2025-08-09T05:00:00Z'],
+                ['at its end', '2025-08-09T12:00:00Z', '2025-08-10T00:00:00Z'],
+                ['before the end of a day', '2025-08-09T23:59:59Z', '2025-08-10T12:00:00Z'],
+            ])(
+                'should keep a timestamp %s of a day as a moment beside a time within a day',
+                async (_, since, until) => {
+                    const result = await run(since, until)
+
+                    expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
+                        expect.objectContaining({
+                            since: new Date(since).toISOString(),
+                            until: new Date(until).toISOString().replace(/Z$/, '999Z'),
+                        }),
+                    )
+                    expect(result.structuredContent.appliedFilters).toMatchObject({
+                        since: parameters.parse({ since }).since,
+                        until: parameters.parse({ until }).until,
+                    })
+                },
+            )
+
+            it('should read timestamps at the start and end of days as whole dates', async () => {
+                const result = await run('2025-08-10T00:00:00Z', '2025-08-15T23:59:59-05:00')
+
+                expect(result.structuredContent.appliedFilters).toMatchObject({
+                    since: '2025-08-10',
+                    until: '2025-08-15',
+                })
+                expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        since: '2025-08-10T04:00:00.000Z',
+                        until: '2025-08-16T03:59:59.999999Z',
+                    }),
+                )
+            })
+
+            it.each([
+                '2026-02-02T00:00:00.000123Z',
+                '2026-02-02t09:30:00,5z',
+                '2026-02-02 09:30+0530',
+                '2026-02-02T23:59:59.9999-05',
+                '20260202T000000Z',
+                '2026-02-02',
+            ])('should parse %j to a value that parses back to itself', (value) => {
+                const once = parameters.parse({ until: value }).until
+
+                expect(parameters.parse({ until: once }).until).toBe(once)
+            })
+
+            it.each([
+                ['a since', { since: '2025-08-10T04:30:00Z' }, { until: '2025-08-16' }],
+                ['an until', { until: '2025-08-10T04:30:00Z' }, { since: '2025-08-04' }],
+            ])(
+                "should default the other end from %s's date in the offset of that day",
+                async (_, given, defaulted) => {
+                    // The user's current offset is winter time, but August 10 at 04:30 UTC is
+                    // 00:30 on August 10 in New York's summer time.
+                    const { since, until }: { since?: string; until?: string } = given
+                    const result = await run(since, until)
+
+                    expect(result.structuredContent.appliedFilters).toMatchObject(defaulted)
+                },
+            )
 
             it('should end the default window six days after a date-time since', async () => {
                 const result = await run('2025-08-09T23:30:00Z')
@@ -220,6 +285,26 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
                 '2025-08-09T10:00+24:00',
             ])('should refuse %j', (since) => {
                 expect(parameters.safeParse({ since }).success).toBe(false)
+            })
+
+            it.each(['last week', 5, null])('should say what to send instead of %j', (until) => {
+                const result = parameters.safeParse({ until })
+
+                expect(result.error?.issues[0]?.message).toBe(
+                    'Use a YYYY-MM-DD date, or an ISO 8601 date-time such as 2026-12-18T09:30:00Z.',
+                )
+            })
+
+            it('should advertise since and until as plain strings', () => {
+                const { properties } = z.toJSONSchema(parameters, { io: 'input' }) as {
+                    properties: Record<string, Record<string, unknown>>
+                }
+
+                for (const key of ['since', 'until']) {
+                    expect(properties[key]).toMatchObject({ type: 'string' })
+                    expect(properties[key]).not.toHaveProperty('format')
+                    expect(properties[key]).not.toHaveProperty('pattern')
+                }
             })
         })
 
@@ -1118,20 +1203,91 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
     describe('date range limits', () => {
         const emptyPage = { items: [], nextCursor: null }
 
+        describe('round trips', () => {
+            const parameters = z.object(findCompletedTasks.parameters)
+            const sent = () =>
+                mockTodoistApi.getCompletedTasksByCompletionDate.mock.lastCall?.[0] as {
+                    since: string
+                    until: string
+                }
+            const call = (args: Record<string, unknown>) =>
+                findCompletedTasks.execute(parameters.parse(args), mockTodoistApi)
+
+            beforeEach(() => {
+                mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
+                    items: [],
+                    nextCursor: 'next-page',
+                })
+                mockTodoistApi.getUser.mockResolvedValue({
+                    id: 'test-user-id',
+                    email: 'test@example.com',
+                    tzInfo: {
+                        timezone: 'America/New_York',
+                        gmtString: '-05:00',
+                        hours: -5,
+                        minutes: 0,
+                        isDst: 0,
+                    },
+                } as unknown as CurrentUser)
+            })
+
+            it.each([
+                ['two moments', '2026-01-01T12:00:00Z', '2026-04-10T17:00:00-04:00'],
+                // 92 days before 01:00 summer time is midnight winter time.
+                ['a date and a moment', '2026-01-01', '2026-04-10T01:00:00-04:00'],
+                // The until is a padded date's midnight, a moment only beside the since.
+                ['a moment and a midnight', '2026-01-01T12:00:00Z', '2026-04-10T00:00:00-05:00'],
+                ['a moment and a date', '2026-01-01T12:00:00Z', '2026-04-10'],
+                ['two dates', '2026-01-01', '2026-04-10'],
+            ])(
+                'should search the same window again from the filters it reports, with %s',
+                async (_, since, until) => {
+                    const first = await call({ since, until })
+                    const firstSent = sent()
+                    const { appliedFilters } = first.structuredContent
+
+                    await call({
+                        since: appliedFilters.since,
+                        until: appliedFilters.until,
+                        cursor: first.structuredContent.nextCursor,
+                    })
+                    expect(sent()).toMatchObject({ since: firstSent.since, until: firstSent.until })
+                    expect(first.structuredContent.notes?.[0]).toContain(
+                        `since "${parameters.parse({ since }).since}"`,
+                    )
+
+                    // The note's earlier range ends just before this one starts.
+                    const earlierUntil = /until "([^"]+)" and no cursor/.exec(
+                        first.structuredContent.notes?.[0] ?? '',
+                    )?.[1]
+                    await call({ since, until: earlierUntil })
+                    // Every case starts on January 1, midnight in New York being 05:00 UTC.
+                    expect(sent().since).toBe(
+                        since === '2026-01-01'
+                            ? '2026-01-01T05:00:00.000Z'
+                            : new Date(since).toISOString(),
+                    )
+                    expect(Date.parse(sent().until.replace(/999Z$/, 'Z')) + 1).toBe(
+                        Date.parse(firstSent.since),
+                    )
+                },
+            )
+        })
+
         it.each([
             [
                 'completion',
                 '2026-01-01',
                 '2026-04-03',
                 '2026-01-02',
-                'getBy "completion" covers at most 92 days, so only the most recent 92 were searched, from since "2026-01-02". For earlier tasks, call again with until "2026-01-01".',
+                'getBy "completion" covers at most 92 days, so only the most recent 92 were searched, from since "2026-01-02". For earlier tasks, call again with the same arguments but since "2026-01-01", until "2026-01-01" and no cursor.',
             ],
             [
                 'due',
                 '2026-03-01',
                 '2026-04-12',
                 '2026-03-02',
-                'getBy "due" covers at most 42 days, so only the most recent 42 were searched, from since "2026-03-02". For earlier tasks, call again with until "2026-03-01".',
+                'getBy "due" covers at most 42 days, so only the most recent 42 were searched, from since "2026-03-02". For earlier tasks, call again with the same arguments but since "2026-03-01", until "2026-03-01" and no cursor.',
             ],
         ] as const)(
             'should search the most recent part of a getBy "%s" range past the API limit, and say so',
@@ -1180,11 +1336,14 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
                 expect.objectContaining({
                     since: '2026-01-08T12:00:00.000Z',
-                    until: '2026-04-10T12:00:00.000Z',
+                    until: '2026-04-10T12:00:00.000999Z',
                 }),
             )
-            expect(result.structuredContent.notes?.[0]).toContain(
-                'For earlier tasks, call again with until "2026-01-08T12:00:00.000Z".',
+            expect(result.structuredContent.appliedFilters.since).toBe(
+                '2026-01-08T12:00:00.000+00:00',
+            )
+            expect(result.structuredContent.notes?.[0]).toBe(
+                'getBy "completion" covers at most 92 days, so only the most recent 92 were searched, from since "2026-01-08T12:00:00.000+00:00". For earlier tasks, call again with the same arguments but since "2026-01-01T12:00:00.000Z", until "2026-01-08T11:59:59.999+00:00" and no cursor.',
             )
         })
 

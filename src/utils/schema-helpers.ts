@@ -82,21 +82,41 @@ export function isDateOnly(value: string): boolean {
     return ISO_DATE.safeParse(value).success
 }
 
+// A normalized date-time at a day's first instant, or at the last minute, second or
+// millisecond a padded date writes for its end.
+const NORMALIZED_DAY_BOUNDARY =
+    /^(\d{4}-\d{2}-\d{2})T(?:00:00:00\.000|23:59:(?:00\.000|59\.(?:000|900|990|999)))(?:Z|[+-]\d{2}:\d{2})?$/
+
 /**
- * A YYYY-MM-DD date, or an ISO 8601 date-time for an exact moment, which comes
- * out normalized by `normalizeDateTime`. A timestamp at a day's start or end is
- * still read as that date, as `isoDate` reads it.
+ * The date a normalized date-time pads, such as `2026-12-01` for
+ * `2026-12-01T00:00:00.000Z` or `2026-12-01T23:59:59.999-05:00`, or undefined
+ * for any other value.
+ */
+export function paddedDateOf(value: string): string | undefined {
+    return NORMALIZED_DAY_BOUNDARY.exec(value)?.[1]
+}
+
+const DATE_OR_DATE_TIME_MESSAGE =
+    'Use a YYYY-MM-DD date, or an ISO 8601 date-time such as 2026-12-18T09:30:00Z.'
+
+/**
+ * A YYYY-MM-DD date, or an ISO 8601 date-time normalized by `normalizeDateTime`, so
+ * a value the tool returns parses back to itself. Whether a timestamp at a day's
+ * start or end stands for its date depends on the other end of the range, so the
+ * tool decides that with `paddedDateOf`. A compact timestamp is taken only at a
+ * day's start or end, as the date it names, as `isoDate` takes it.
  */
 export function isoDateOrDateTime() {
     return z
-        .string()
+        .string({ error: DATE_OR_DATE_TIME_MESSAGE })
         .overwrite((value) => {
-            const date = dateOfDayBoundary(value)
-            return date === value ? (normalizeDateTime(value) ?? value) : date
+            if (isDateOnly(value)) return value
+            const dateTime = normalizeDateTime(value)
+            if (dateTime) return dateTime
+            return dateOfDayBoundary(value)
         })
         .refine((value) => isDateOnly(value) || normalizeDateTime(value) !== undefined, {
-            message:
-                'Use a YYYY-MM-DD date, or an ISO 8601 date-time such as 2026-12-18T09:30:00Z.',
+            message: DATE_OR_DATE_TIME_MESSAGE,
         })
 }
 
