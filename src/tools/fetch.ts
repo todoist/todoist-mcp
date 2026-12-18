@@ -15,7 +15,9 @@ const ArgsSchema = {
     id: z
         .string()
         .min(1)
-        .describe('The ID of a task or project: "task:{id}", "project:{id}" or the bare ID.'),
+        .describe(
+            'The ID of a task or project: "task:{id}", "project:{id}", or a 16-character ID alone.',
+        ),
 }
 
 type FetchResult = {
@@ -46,7 +48,7 @@ const OutputSchema = {
 const fetch = {
     name: ToolNames.FETCH,
     description:
-        'Fetch the full contents of a task or project by its ID: "task:{id}", "project:{id}" or the bare ID. Comments are not included.',
+        'Fetch the full contents of a task or project by its ID: "task:{id}", "project:{id}", or a 16-character ID alone. Comments are not included.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
@@ -58,7 +60,7 @@ const fetch = {
         const objectId = composite?.[2] ?? (BARE_ID.test(id) ? id : undefined)
         if (!objectId) {
             throw new Error(
-                'Invalid ID format. Expected "task:{id}", "project:{id}" or a bare ID. Example: "task:6cfCcrrCFg2xP94Q" or "6cfCcrrCFg2xP94Q"',
+                'Invalid ID format. Expected "task:{id}" or "project:{id}", or a 16-character ID alone; a numeric ID needs its prefix. Example: "task:8485093748" or "6cfCcrrCFg2xP94Q"',
             )
         }
 
@@ -96,8 +98,8 @@ const fetch = {
     },
 } satisfies TodoistTool<typeof ArgsSchema, typeof OutputSchema>
 
-/** A current Todoist ID, unique across object types. */
-const BARE_ID = /^[A-Za-z0-9]{16}$/
+/** A current Todoist ID, unique across object types: 16 letters and digits, not all digits. */
+const BARE_ID = /^(?=\d*[A-Za-z])[A-Za-z0-9]{16}$/
 
 type ObjectKind = 'task' | 'project'
 
