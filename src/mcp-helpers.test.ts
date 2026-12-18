@@ -705,14 +705,14 @@ describe('registerTools error path', () => {
             httpStatusCode: 403,
             responseData: { error_tag: 'PREMIUM_ONLY', error_code: 32 },
         })
-        const refusal = new ActivityHistoryLimitError('Too old', 'date_from_too_old', apiError)
+        const refusal = new ActivityHistoryLimitError('Too old', 'date_to_too_old', apiError)
 
         const { logged } = await loggedFailureOf({}, {}, refusal)
 
         expect(logged.error).toMatchObject({
             name: 'ActivityHistoryLimitError',
             tag: 'PREMIUM_ONLY',
-            reason: 'date_from_too_old',
+            reason: 'date_to_too_old',
             code: 32,
             cause: { name: 'TodoistRequestError', httpStatusCode: 403, errorCode: 32 },
         })

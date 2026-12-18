@@ -619,7 +619,7 @@ export class ProjectAccessError extends Error {
  * cause's response sits deeper than the log line prints.
  */
 export class ActivityHistoryLimitError extends Error {
-    readonly reason: 'date_from_too_old' | 'date_to_too_old'
+    readonly reason: 'date_to_too_old'
     readonly tag?: string
     readonly code?: string | number
 

@@ -113,24 +113,27 @@ const findActivity = {
         if (projectId) apiArgs.parentProjectId = projectId
         if (taskId) apiArgs.parentItemId = taskId
         if (initiatorId) apiArgs.initiatorId = initiatorId
-        if (dateFrom) apiArgs.dateFrom = dateFrom
         if (dateTo) apiArgs.dateTo = dateTo
 
-        const { results, nextCursor } = await client.getActivityLogs(apiArgs).catch((error) => {
+        const tooOld = (error: unknown) => {
             if (!isActivityHistoryLimitError(error)) throw error
-            // Without dateFrom the API starts at the oldest activity the plan keeps.
-            throw dateFrom
-                ? new ActivityHistoryLimitError(
-                      `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan). Retry without dateFrom, keeping everything else, and tell the user that older activity needs a plan upgrade.`,
-                      'date_from_too_old',
-                      error,
-                  )
-                : new ActivityHistoryLimitError(
-                      `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
-                      'date_to_too_old',
-                      error,
-                  )
-        })
+            throw new ActivityHistoryLimitError(
+                `All of this range is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so retrying will not help. Tell the user that this activity needs a plan upgrade.`,
+                'date_to_too_old',
+                error,
+            )
+        }
+        let startsLater = false
+        const getLogs = dateFrom
+            ? client.getActivityLogs({ ...apiArgs, dateFrom }).catch((error: unknown) => {
+                  if (!isActivityHistoryLimitError(error)) throw error
+                  // Without dateFrom the API starts at the oldest activity the plan
+                  // keeps. A cursor from that shorter page belongs to it too.
+                  startsLater = true
+                  return client.getActivityLogs(apiArgs).catch(tooOld)
+              })
+            : client.getActivityLogs(apiArgs).catch(tooOld)
+        const { results, nextCursor } = await getLogs
         const events = results.map(mapActivityEvent)
 
         return {
@@ -138,9 +141,16 @@ const findActivity = {
                 events,
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
-                notes: events.length
-                    ? [`Display event times in ${await getActivityTimeZone(client)}.`]
-                    : ['Activity logs only show recent events.'],
+                notes: [
+                    ...(startsLater
+                        ? [
+                              `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so these events start at the oldest activity it keeps. Tell the user that older activity needs a plan upgrade.`,
+                          ]
+                        : []),
+                    events.length
+                        ? `Display event times in ${await getActivityTimeZone(client)}.`
+                        : 'Activity logs only show recent events.',
+                ],
             },
         }
     },

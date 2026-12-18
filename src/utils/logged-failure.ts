@@ -229,7 +229,7 @@ const ERROR_NAMES = new Set([
 // The SDK gives these the stack of a bare `new Error()`, made where the request was.
 const BORROWED_STACK_NAMES = new Set(['TodoistRequestError', 'TodoistSyncError'])
 // Why the API refused an activity query, which `ActivityHistoryLimitError` carries.
-const REASONS = new Set(['date_from_too_old', 'date_to_too_old'])
+const REASONS = new Set(['date_to_too_old'])
 // The Todoist API's error tags (`INVALID_SEARCH_QUERY`) and the codes Node and its
 // HTTP client set (`ECONNRESET`, `UND_ERR_SOCKET`) are constants, never request text.
 const API_TAG = /^[A-Z][A-Z0-9_]{1,63}$/
