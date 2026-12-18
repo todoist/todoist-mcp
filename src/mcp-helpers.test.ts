@@ -1,6 +1,6 @@
 import { inspect } from 'node:util'
 import type { ContentBlock, StandardSchemaWithJSON } from '@modelcontextprotocol/server'
-import type { TodoistApi } from '@todoist/sdk'
+import { type TodoistApi, TodoistRequestError, TodoistSyncError } from '@todoist/sdk'
 import { afterEach, describe, expect, it, type Mocked, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { registerTools, stripEmailsFromObject, stripEmailsFromText } from './mcp-helpers.js'
@@ -646,15 +646,47 @@ describe('registerTools error path', () => {
         expect(printed).not.toMatch(/Private|Secret/)
     })
 
-    it('reads no field from a getter', async () => {
-        const read = vi.fn(() => 'ECONNRESET')
+    it('reads each field once and logs the value it read', async () => {
+        const read = vi.fn().mockReturnValueOnce('ECONNRESET').mockReturnValue('Private')
         const error = Object.defineProperty(new Error('boom'), 'code', { get: read })
 
-        // The client's error is formatted from the same error, so its getters stay unread here.
         const logged = loggedFailure({}, {}, error)
 
-        expect(logged.error.code).toBeUndefined()
-        expect(read).not.toHaveBeenCalled()
+        expect(logged.error.code).toBe('ECONNRESET')
+        expect(read).toHaveBeenCalledTimes(1)
+    })
+
+    it('keeps the name and code of a timeout, which Node keeps behind getters', async () => {
+        const timeout = new DOMException('The operation was aborted due to timeout', 'TimeoutError')
+
+        expect(loggedFailure({}, {}, timeout).error).toMatchObject({
+            name: 'TimeoutError',
+            code: 23,
+        })
+    })
+
+    it("keeps a validation error's frames", async () => {
+        // Only a thrown one has frames; `safeParse` makes its error without them.
+        const thrown = (() => {
+            try {
+                return z.string().parse(1)
+            } catch (error) {
+                return error
+            }
+        })()
+
+        expect(loggedFailure({}, {}, thrown).error).toEqual({
+            name: 'ZodError',
+            at: expect.any(Array),
+        })
+    })
+
+    it('keeps a tag only from the API or an activity refusal, and only known reasons', async () => {
+        const error = new Error('failed', {
+            cause: { tag: 'PRIVATE_PROJECT', reason: 'Private' },
+        })
+
+        expect(loggedFailure({}, {}, error).error.cause).toEqual({ name: 'object' })
     })
 
     it('keeps why the API refused an activity query', async () => {
@@ -676,26 +708,34 @@ describe('registerTools error path', () => {
         })
     })
 
-    // The SDK camel-cases a Sync command's status.
-    it("keeps a Sync command's camel-cased tag, code and retry delay", async () => {
-        const syncError = Object.assign(new Error('Too many requests'), {
-            name: 'TodoistSyncError',
-            httpStatusCode: 429,
-            responseData: {
-                errorTag: 'LIMITS_REACHED',
-                errorCode: 35,
-                errorExtra: { retryAfter: 10 },
-            },
+    it("keeps a Sync command's tag, code and retry delay", async () => {
+        const failure = {
+            error: 'Too many requests for Private',
+            errorCode: 35,
+            errorTag: 'LIMITS_REACHED',
+            httpCode: 429,
+            errorExtra: { retryAfter: 10 },
+        }
+        const raw = new TodoistSyncError(failure, {
+            syncStatus: { 'command-1': 'ok', 'command-2': failure },
+            tempIdMapping: {},
         })
-
-        const { logged } = await loggedFailureOf({}, {}, syncError)
-
-        expect(logged.error).toMatchObject({
-            name: 'TodoistSyncError',
+        // The server rewraps a failed command's status as a plain request error.
+        const rewrapped = new TodoistRequestError(failure.error, 429, failure)
+        const expected = {
             httpStatusCode: 429,
             tag: 'LIMITS_REACHED',
             errorCode: 35,
             retryAfter: 10,
+        }
+
+        expect(loggedFailure({}, {}, raw).error).toMatchObject({
+            name: 'TodoistSyncError',
+            ...expected,
+        })
+        expect(loggedFailure({}, {}, rewrapped).error).toMatchObject({
+            name: 'TodoistRequestError',
+            ...expected,
         })
     })
 
@@ -737,8 +777,22 @@ describe('registerTools error path', () => {
             stack: 'Error: ok\nPrivate\n    at SecretProject (mcp-server-D7cSrZaR.js:1:12345)',
         })
 
+        // Only the SDK's errors borrow a stack whose header is a bare `Error`.
+        const bare = Object.assign(new Error('boom'), {
+            stack: 'Error\n    at SecretProject (mcp-server-D7cSrZaR.js:1:12345)',
+        })
+        const sdk = Object.assign(new TodoistRequestError('Private', 400), {
+            stack: 'Error\n    at TaskClient.getTasks (task-client.js:59:58)',
+        })
+
         expect(loggedFailure({}, {}, borrowed).error).toEqual({ name: 'Error' })
         expect(loggedFailure({}, {}, shortened).error).toEqual({ name: 'Error' })
+        expect(loggedFailure({}, {}, bare).error).toEqual({ name: 'Error' })
+        expect(loggedFailure({}, {}, sdk).error).toEqual({
+            name: 'TodoistRequestError',
+            httpStatusCode: 400,
+            at: ['TaskClient.getTasks (task-client.js:59:58)'],
+        })
     })
 
     // The SDK gives its errors the stack of the call that made the request.
@@ -778,9 +832,10 @@ describe('registerTools error path', () => {
     }
 
     it("returns the tool's own error when its failure can't be described", async () => {
-        const unreadable = new Proxy(new Error('The original failure'), {
-            getOwnPropertyDescriptor: () => {
-                throw new Error('Private trap')
+        // Only the log reads `errors`; the client's error is formatted without it.
+        const unreadable = Object.defineProperty(new Error('The original failure'), 'errors', {
+            get: () => {
+                throw new Error('Private getter')
             },
         })
 
@@ -815,12 +870,24 @@ describe('registerTools error path', () => {
         const { logged } = await loggedFailureOf(
             {
                 content: TemplateContentSchema.describe('The content'),
+                tasks: TemplateContentSchema.meta({ title: 'Tasks' }).refine(() => true),
                 id: loggedAsUserText(z.string()),
+                pin: loggedAsUserText(z.number()),
             },
-            { content: { tasks: [{ id: 'SecretBudget2026' }] }, id: '6X7rM8997g3RQmvh' },
+            {
+                content: { tasks: [{ id: 'SecretBudget2026' }] },
+                tasks: { tasks: [{ id: 'SecretBudget2026' }] },
+                id: '6X7rM8997g3RQmvh',
+                pin: 1234,
+            },
         )
 
-        expect(logged.args).toEqual({ content: '[redacted]', id: '[redacted]' })
+        expect(logged.args).toEqual({
+            content: '[redacted]',
+            tasks: '[redacted]',
+            id: '[redacted]',
+            pin: '[redacted]',
+        })
     })
 
     it('cuts off arguments nested deeper than any tool takes', async () => {

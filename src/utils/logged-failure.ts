@@ -259,9 +259,12 @@ export type LoggedError = {
     errors?: LoggedError[]
 }
 
+// Errors come from this server, the SDK, Node and Zod, some of which keep a field
+// behind a getter, so each field is read once, and only the value read is logged.
 function loggedError(error: unknown, depth: number): LoggedError {
     if (error === null || typeof error !== 'object') return { name: typeof error }
-    const name = dataField(error, 'name')
+    const fields = error as Record<string, unknown>
+    const name = fields.name
     const logged: LoggedError = {
         name:
             typeof name === 'string' && ERROR_NAMES.has(name)
@@ -270,29 +273,24 @@ function loggedError(error: unknown, depth: number): LoggedError {
                   ? 'Error'
                   : 'object',
     }
-    const status = dataField(error, 'httpStatusCode')
+    const status = fields.httpStatusCode
     if (isCount(status) && status >= 100 && status < 600) logged.httpStatusCode = status
-    // The API's fields are snake_case; the SDK camel-cases a Sync command's.
-    const data = dataField(error, 'responseData')
-    const tag = apiField(data, 'error_tag', 'errorTag') ?? dataField(error, 'tag')
-    if (typeof tag === 'string' && API_TAG.test(tag)) logged.tag = tag
-    const errorCode = apiField(data, 'error_code', 'errorCode')
-    if (isCount(errorCode)) logged.errorCode = errorCode
-    const extra = apiField(data, 'error_extra', 'errorExtra')
-    const retryAfter = apiField(extra, 'retry_after', 'retryAfter')
-    if (isCount(retryAfter)) logged.retryAfter = retryAfter
-    const reason = dataField(error, 'reason')
+    const api = apiFailure(logged.name, fields)
+    if (typeof api.tag === 'string' && API_TAG.test(api.tag)) logged.tag = api.tag
+    if (isCount(api.code)) logged.errorCode = api.code
+    if (isCount(api.retryAfter)) logged.retryAfter = api.retryAfter
+    const reason = fields.reason
     if (typeof reason === 'string' && REASONS.has(reason)) logged.reason = reason
-    const code = dataField(error, 'code')
+    const code = fields.code
     if ((typeof code === 'string' && NODE_CODE.test(code)) || Number.isSafeInteger(code)) {
         logged.code = code as string | number
     }
-    const at = error instanceof Error ? framesOf(error) : []
+    const at = error instanceof Error ? framesOf(error, name, fields.message) : []
     if (at.length > 0) logged.at = at
     if (depth < MAX_CAUSES) {
-        const cause = dataField(error, 'cause')
+        const cause = fields.cause
         if (cause !== undefined) logged.cause = loggedError(cause, depth + 1)
-        const errors = dataField(error, 'errors')
+        const errors = fields.errors
         if (error instanceof AggregateError && Array.isArray(errors)) {
             logged.errors = errors
                 .slice(0, MAX_FRAMES)
@@ -303,19 +301,46 @@ function loggedError(error: unknown, depth: number): LoggedError {
 }
 
 /**
+ * The Todoist API's tag, code and retry delay. The API's fields are snake_case, and
+ * the SDK camel-cases a Sync command's: a `TodoistSyncError` keeps them per command
+ * in `syncStatus`, and `ActivityHistoryLimitError` copies the tag onto itself.
+ */
+function apiFailure(
+    name: string,
+    fields: Record<string, unknown>,
+): { tag?: unknown; code?: unknown; retryAfter?: unknown } {
+    const data = asRecord(fields.responseData)
+    const command =
+        name === 'TodoistSyncError'
+            ? asRecord(
+                  Object.values(asRecord(fields.syncStatus)).find(
+                      (status) => typeof status === 'object' && status !== null,
+                  ),
+              )
+            : {}
+    const extra = asRecord(data.error_extra ?? data.errorExtra ?? command.errorExtra)
+    return {
+        tag:
+            data.error_tag ??
+            data.errorTag ??
+            command.errorTag ??
+            (name === 'ActivityHistoryLimitError' ? fields.tag : undefined),
+        code: data.error_code ?? data.errorCode ?? command.errorCode,
+        retryAfter: extra.retry_after ?? extra.retryAfter ?? data.retry_after ?? data.retryAfter,
+    }
+}
+
+/**
  * The stack's first frames. A message can hold lines that look like frames, so
  * frames are read only after the header V8 writes from the error's own name and
- * message, or after a bare `Error` on an SDK error that borrows its stack.
+ * message, or after a bare `Error` on an SDK error that borrows its stack. An
+ * error with no name gets none: its header is its message alone.
  */
-function framesOf(error: Error): string[] {
-    // V8 keeps the stack behind its own accessor, so it is read once, as it is.
+function framesOf(error: Error, name: unknown, message: unknown): string[] {
+    if (typeof name !== 'string' || !name || typeof message !== 'string') return []
     const stack: unknown = error.stack
-    const name = dataField(error, 'name')
-    const message = dataField(error, 'message')
-    if (typeof stack !== 'string' || typeof name !== 'string' || typeof message !== 'string') {
-        return []
-    }
-    const header = !name ? message : message ? `${name}: ${message}` : name
+    if (typeof stack !== 'string') return []
+    const header = message ? `${name}: ${message}` : name
     let rest: string
     if (stack.startsWith(`${header}\n`)) rest = stack.slice(header.length + 1)
     else if (BORROWED_STACK_NAMES.has(name) && stack.startsWith('Error\n')) rest = stack.slice(6)
@@ -333,21 +358,8 @@ function framesOf(error: Error): string[] {
     return frames
 }
 
-/** A data property's value, never a getter's, which could change between reads or throw. */
-function dataField(object: unknown, key: string): unknown {
-    for (
-        let owner = object !== null && typeof object === 'object' ? object : null;
-        owner;
-        owner = Object.getPrototypeOf(owner) as object | null
-    ) {
-        const descriptor = Object.getOwnPropertyDescriptor(owner, key)
-        if (descriptor) return 'value' in descriptor ? descriptor.value : undefined
-    }
-    return undefined
-}
-
-function apiField(data: unknown, snakeCase: string, camelCase: string): unknown {
-    return dataField(data, snakeCase) ?? dataField(data, camelCase)
+function asRecord(value: unknown): Record<string, unknown> {
+    return value !== null && typeof value === 'object' ? (value as Record<string, unknown>) : {}
 }
 
 function isCount(value: unknown): value is number {
