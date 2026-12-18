@@ -21,7 +21,7 @@ import {
     NotesSchema,
     PageFields,
 } from '../utils/output-schemas.js'
-import { pageLimit } from '../utils/schema-helpers.js'
+import { isoDate, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const { FIND_ACTIVITY } = ToolNames
@@ -85,14 +85,12 @@ const ArgsSchema = {
         .describe(
             `"completion" finds tasks by when they were completed, "due" by when they were due. since to until spans at most ${MAX_RANGE_DAYS.completion} days for "completion" and ${MAX_RANGE_DAYS.due} for "due", both included.`,
         ),
-    since: z.iso
-        .date()
+    since: isoDate()
         .optional()
         .describe(
             'Optional start date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days before until (or today if until is omitted), resulting in a 7-day window.',
         ),
-    until: z.iso
-        .date()
+    until: isoDate()
         .optional()
         .describe(
             'Optional end date for completed tasks. Format: YYYY-MM-DD. Defaults to 6 days after since (or today if since is omitted), resulting in a 7-day window.',

@@ -107,6 +107,27 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
             expect(result.structuredContent.hasMore).toBe(false)
         })
 
+        it('should take timestamps in since and until as the dates they name', async () => {
+            mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
+                items: [],
+                nextCursor: null,
+            })
+
+            const args = z.object(findCompletedTasks.parameters).parse({
+                since: '2025-08-10T14:30:00Z',
+                until: '2025-08-15T09:00:00-05:00',
+            })
+            await findCompletedTasks.execute(args, mockTodoistApi)
+
+            expect(args).toMatchObject({ since: '2025-08-10', until: '2025-08-15' })
+            expect(mockTodoistApi.getCompletedTasksByCompletionDate).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    since: '2025-08-10T00:00:00.000Z',
+                    until: '2025-08-15T23:59:59.999999Z',
+                }),
+            )
+        })
+
         it('should handle explicit completion date query', async () => {
             mockTodoistApi.getCompletedTasksByCompletionDate.mockResolvedValue({
                 items: [],
@@ -1098,7 +1119,7 @@ describe(`${FIND_COMPLETED_TASKS} tool`, () => {
         it.each([
             ['since', '2025-02-29'],
             ['since', '2025-8-1'],
-            ['since', '2025-08-01T09:00:00Z'],
+            ['since', '2025-02-29T09:00:00Z'],
             ['until', '2025-02-30'],
             ['until', 'yesterday'],
         ])('should reject %s=%s', (field, value) => {

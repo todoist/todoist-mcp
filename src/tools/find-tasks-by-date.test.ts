@@ -78,6 +78,16 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
     })
 
     describe('listing tasks by date range', () => {
+        it('takes a timestamp in startDate as the date it names', () => {
+            const parameters = z.object(findTasksByDate.parameters)
+
+            expect(parameters.parse({ startDate: '2025-08-20T00:00:00Z' }).startDate).toBe(
+                '2025-08-20',
+            )
+            expect(parameters.parse({ startDate: 'today' }).startDate).toBe('today')
+            expect(parameters.safeParse({ startDate: '2025-08-20Tnoon' }).success).toBe(false)
+        })
+
         it('only returns tasks for the startDate when daysCount is 1', async () => {
             const mockTasks = [
                 createMappedTask({ content: 'Task for specific date', dueDate: '2025-08-20' }),
