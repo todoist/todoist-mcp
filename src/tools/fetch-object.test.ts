@@ -1,5 +1,6 @@
 import {
     type Comment,
+    getProjectCommentUrl,
     getProjectUrl,
     getSectionUrl,
     getTaskCommentUrl,
@@ -249,19 +250,28 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(result.structuredContent).toMatchObject({ type: 'project', id: 'project123' })
         })
 
-        it("should fetch the comment a URL points at, not the comment's task", async () => {
-            mockTodoistApi.getComment.mockResolvedValue(
-                createMockComment({ id: 'comment456', taskId: 'task123' }),
-            )
+        it.each([
+            { on: 'task', url: getTaskCommentUrl('task123', 'comment456', 'Buy milk') },
+            { on: 'project', url: getProjectCommentUrl('project123', 'comment456', 'Work') },
+        ])(
+            'should fetch the comment a $on comment link points at, not the $on',
+            async ({ url }) => {
+                mockTodoistApi.getComment.mockResolvedValue(
+                    createMockComment({ id: 'comment456', taskId: 'task123' }),
+                )
 
-            const result = await fetchObject.execute(
-                { type: 'comment', id: getTaskCommentUrl('task123', 'comment456', 'Buy milk') },
-                mockTodoistApi,
-            )
+                const result = await fetchObject.execute(
+                    { type: 'comment', id: url },
+                    mockTodoistApi,
+                )
 
-            expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment456')
-            expect(result.structuredContent).toMatchObject({ type: 'comment', id: 'comment456' })
-        })
+                expect(mockTodoistApi.getComment).toHaveBeenCalledWith('comment456')
+                expect(result.structuredContent).toMatchObject({
+                    type: 'comment',
+                    id: 'comment456',
+                })
+            },
+        )
 
         it('should follow the URL when a prefix in front of it disagrees', async () => {
             mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project123' }))
@@ -307,6 +317,11 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 message: 'not a task. Call fetch-object again with type "comment".',
             },
             {
+                type: 'project',
+                id: getProjectCommentUrl('project123', 'comment456', 'Work'),
+                message: 'not a project. Call fetch-object again with type "comment".',
+            },
+            {
                 type: 'template',
                 id: `comment:${getTaskCommentUrl('task123', 'comment456', 'Buy milk')}`,
                 message: 'not a template. Call fetch-object again with type "comment".',
@@ -333,6 +348,7 @@ describe(`${FETCH_OBJECT} tool`, () => {
             expect(mockTodoistApi.getTask).not.toHaveBeenCalled()
             expect(mockTodoistApi.getTemplate).not.toHaveBeenCalled()
             expect(mockTodoistApi.getTemplateContent).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
         })
 
         it.each(['task:', 'task: task123', ''])(
@@ -1003,6 +1019,8 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 ['task', '6X7rM8997g3RQmvh'],
                 ['task', 'task:6X7rM8997g3RQmvh'],
                 ['task', 'https://app.todoist.com/app/task/buy-milk-6X7rM8997g3RQmvh'],
+                ['comment', getTaskCommentUrl('6X7rM8997g3RQmvh', '6X7rfFVPjhvv84XG', 'Buy milk')],
+                ['comment', getProjectCommentUrl('6X7rfEVP8hvv25ZQ', '6X7rfFVPjhvv84XG', 'Work')],
                 ['template', 'product-launch'],
                 [
                     'template',
