@@ -32,28 +32,50 @@ export async function resolveResponsibleUser(
 /**
  * A filter as one query. An unescaped comma separates lists, and the API splits a
  * query at every one, parentheses or not, so a filter wrapped to combine with others
- * would break apart. Joined with `|`, the lists are searched at once. A list that
- * leaves a parenthesis open isn't one the API would accept either, and joining it
- * would change what the query means, so such a filter is left for the API to refuse.
+ * would break apart. Joined with `|`, the lists are searched at once.
+ *
+ * A list must close its own parentheses: wrapped or joined, one that doesn't could
+ * pair with another's and read as a different query, so it is refused here.
  */
 export function asSingleQuery(filter: string): string {
     const lists: string[] = []
     let list = ''
+    let depth = 0
+    let unbalanced = false
     let escaped = false
     for (const char of filter) {
-        if (char === ',' && !escaped) {
+        if (escaped) {
+            list += char
+            escaped = false
+            continue
+        }
+        if (char === ',') {
+            unbalanced ||= depth !== 0
             lists.push(list)
             list = ''
-        } else {
-            list += char
-            escaped = !escaped && char === '\\'
+            depth = 0
+            continue
         }
+        list += char
+        if (char === '\\') escaped = true
+        else if (char === '(') depth++
+        else if (char === ')') unbalanced ||= --depth < 0
     }
+    unbalanced ||= depth !== 0
     lists.push(list)
+    if (unbalanced) throw new Error(UNBALANCED_FILTER_MESSAGE)
     const kept = lists.map(trimUnescaped).filter(Boolean)
-    if (kept.length < 2) return kept[0] ?? ''
-    return kept.every(isBalanced) ? kept.map((part) => `(${part})`).join(' | ') : filter
+    if (kept.length === 0 && lists.length > 1) {
+        throw new Error(
+            'The filter has commas but no conditions. Give at least one, such as "today".',
+        )
+    }
+    return kept.length > 1 ? kept.map((part) => `(${part})`).join(' | ') : (kept[0] ?? '')
 }
+
+const UNBALANCED_FILTER_MESSAGE =
+    'Each comma-separated part of the filter must close its own parentheses, and a comma ends a part even inside them. ' +
+    'Join alternatives inside parentheses with | instead: "p1 & (today | overdue)", not "p1 & (today, overdue)". Fix the filter and retry.'
 
 /** Trims whitespace from both ends, but not a space a backslash escapes. */
 function trimUnescaped(text: string): string {
@@ -66,17 +88,6 @@ function isEscaped(text: string, index: number): boolean {
     let backslashes = 0
     while (text[index - 1 - backslashes] === '\\') backslashes++
     return backslashes % 2 === 1
-}
-
-/** Whether every unescaped parenthesis closes, and none closes before it opens. */
-function isBalanced(text: string): boolean {
-    let depth = 0
-    for (let i = 0; i < text.length; i++) {
-        if (isEscaped(text, i)) continue
-        if (text[i] === '(') depth++
-        if (text[i] === ')' && --depth < 0) return false
-    }
-    return depth === 0
 }
 
 /**

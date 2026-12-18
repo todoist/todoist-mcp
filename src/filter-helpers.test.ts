@@ -24,9 +24,6 @@ describe('filter helpers', () => {
             ['an escaped backslash before a comma', '#A\\\\, today', '(#A\\\\) | (today)'],
             ['empty lists', 'today,, ,overdue,', '(today) | (overdue)'],
             ['spaces alone', '   ', ''],
-            // A list that leaves a parenthesis open would change meaning once joined.
-            ['a comma inside parentheses', 'p1 & (today, overdue)', 'p1 & (today, overdue)'],
-            ['a comma inside a negation', '!(#Work, #Personal)', '!(#Work, #Personal)'],
             ['an escaped parenthesis', '#A\\(, today', '(#A\\() | (today)'],
             [
                 'an escaped space before a comma',
@@ -37,6 +34,31 @@ describe('filter helpers', () => {
             ['an escaped backslash and a space', '#A\\\\ , today', '(#A\\\\) | (today)'],
         ])('should read %s', (_, filter, expected) => {
             expect(asSingleQuery(filter)).toBe(expected)
+        })
+
+        // Wrapped or joined, a list that doesn't close its own parentheses could pair
+        // with another's and read as a different query.
+        it.each([
+            ['a comma inside parentheses', 'p1 & (today, overdue)'],
+            ['a comma inside a negation', '!(#Work, #Personal)'],
+            ['lists that close each other', 'p1), (p2'],
+            ['a parenthesis left open', '(today | overdue'],
+            ['one closed before it opens', 'today) | (p1'],
+        ])('should refuse %s', (_, filter) => {
+            expect(() => asSingleQuery(filter)).toThrow(
+                'Each comma-separated part of the filter must close its own parentheses',
+            )
+        })
+
+        it.each([[','], [', ,']])('should refuse %j, which has no conditions', (filter) => {
+            expect(() => asSingleQuery(filter)).toThrow('The filter has commas but no conditions')
+        })
+
+        it('should read a long run of backslashes in linear time', () => {
+            const filter = `#A${'\\\\'.repeat(50_000)}, today`
+            const started = performance.now()
+            asSingleQuery(filter)
+            expect(performance.now() - started).toBeLessThan(200)
         })
     })
 

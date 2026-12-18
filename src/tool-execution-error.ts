@@ -355,8 +355,9 @@ const TODOIST_ERROR_TAG_HINTS: Record<string, string> = {
     INVALID_SEARCH_QUERY:
         'Todoist could not parse the filter query. ' +
         'Join conditions with & (and), | (or) and ! (not), never the words AND, OR or NOT, and close every parenthesis. ' +
+        'Name a project with # and a label with @, as in "#Inbox" or "@urgent". ' +
         `A filter finds active tasks only, so there is no is:, status: or completed filter: use ${ToolNames.FIND_COMPLETED_TASKS} for finished tasks. ` +
-        'If it came from a saved filter, pass a corrected copy as `filter` with responsibleUserFiltering "all", so only its own assignee conditions apply. Fix the query and retry.',
+        'If it came from a saved filter, pass a corrected copy as `filter`, and unless the call set responsibleUser or responsibleUserFiltering, add responsibleUserFiltering "all" so only its own assignee conditions apply. Fix the query and retry.',
     USER_CANNOT_VIEW_TEMPLATE:
         'This template exists but belongs to another account. Personal templates are private to whoever saved them, and a link to one cannot be used by anyone else. ' +
         'Use a public gallery template instead, or ask the owner to export the project with export-project and share the CSV.',
