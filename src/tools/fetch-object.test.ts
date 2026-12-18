@@ -346,7 +346,8 @@ describe(`${FETCH_OBJECT} tool`, () => {
                 'http://app.todoist.com/app/task/buy-milk-task123',
                 'https://todoist.com/app/task/buy-milk-task123',
                 'https://unlisted.todoist.com/app/task/buy-milk-task123',
-                'https://app.todoist.com/application/task/buy-milk-task123',
+                // The SDK reads this one, so it fails only on the /app boundary.
+                'https://app.todoist.com/application#task/123',
                 // The SDK reads the path as sent, so dot segments don't leave /app.
                 'https://app.todoist.com/app/../showTask?id=123',
                 'https://app.todoist.com/app/%2e%2e/showTask?id=123',
