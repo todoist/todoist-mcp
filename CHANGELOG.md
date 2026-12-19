@@ -1,3 +1,9 @@
+## [26.1.0](https://github.com/todoist/todoist-mcp/compare/v26.0.1...v26.1.0) (2026-12-19)
+
+### Features
+
+* Let find-tasks search a filter inside a project, section or parent ([#893](https://github.com/todoist/todoist-mcp/issues/893)) ([dcbcf34](https://github.com/todoist/todoist-mcp/commit/dcbcf34299a077e4fb110ffd673d3520f4c39146)), closes [todoist/Todoist#33063](https://github.com/todoist/Todoist/issues/33063) [todoist/todoist-sdk-typescript#837](https://github.com/todoist/todoist-sdk-typescript/issues/837)
+
 ## [26.0.1](https://github.com/todoist/todoist-mcp/compare/v26.0.0...v26.0.1) (2026-12-19)
 
 ### Performance Improvements
