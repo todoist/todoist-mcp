@@ -1,3 +1,13 @@
+## [25.0.0](https://github.com/todoist/todoist-mcp/compare/v24.4.0...v25.0.0) (2026-12-19)
+
+### ⚠ BREAKING CHANGES
+
+* Move to @todoist/sdk 25 for exact activity IDs and guest workspaces (#890)
+
+### Bug Fixes
+
+* Move to @todoist/sdk 25 for exact activity IDs and guest workspaces ([#890](https://github.com/todoist/todoist-mcp/issues/890)) ([4f04d09](https://github.com/todoist/todoist-mcp/commit/4f04d0939cfbfff0322f561ffa9e62e9dbb5b21c))
+
 ## [24.4.0](https://github.com/todoist/todoist-mcp/compare/v24.3.7...v24.4.0) (2026-12-18)
 
 ### Features
