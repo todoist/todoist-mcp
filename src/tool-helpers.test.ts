@@ -4,6 +4,7 @@ import { formatToolExecutionError } from './tool-execution-error.js'
 import {
     compileWildcardQuery,
     createMoveTaskArgs,
+    FilterScopeError,
     fetchAllPages,
     getTasksByFilter,
     mapProject,
@@ -671,6 +672,8 @@ End of description.`)
                     savedFilterAssignees,
                 }).catch((caught: unknown) => caught)
 
+                // find-tasks adds a saved filter's query to this class of error only.
+                expect(error).toBeInstanceOf(FilterScopeError)
                 // The model gets all of it: the formatter cuts longer messages short.
                 expect(formatToolExecutionError(error)).toBe(
                     `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter, filterIdOrName and cursor, ${advice}, and apply the filter yourself.`,
