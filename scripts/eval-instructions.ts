@@ -365,6 +365,24 @@ const SCENARIOS: Scenario[] = [
         guards: 'input field description: join filter conditions with &, | and !',
     },
     {
+        // A name can match several projects; the ID can't, and find-tasks takes both.
+        id: 'filter-inside-project',
+        prompt: 'Find the priority 1 or priority 2 tasks in project 6XRoad0001.',
+        expect: [ToolNames.FIND_TASKS],
+        // Looking the project up first is reasonable; the stub gives its name.
+        context: EVAL_ROADMAP_LOOKUP,
+        check: (input) => {
+            if (input.projectId !== EVAL_ROADMAP_PROJECT_ID || input.filterIdOrName) {
+                return `projectId not passed alone: ${JSON.stringify(input)}`
+            }
+            // The judge knows no project syntax, so a name or ID left in the filter fails.
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            const wrong = judgeFilterFormula(filter, (task) => task.priority <= 2)
+            return wrong && `${wrong}: ${filter}`
+        },
+        guards: 'input field description: projectId takes the ID next to a filter',
+    },
+    {
         id: 'label-by-name',
         prompt: 'Show me my tasks labelled urgent.',
         expect: [ToolNames.FIND_TASKS, ToolNames.FIND_LABELS],

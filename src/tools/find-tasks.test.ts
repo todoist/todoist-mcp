@@ -3,7 +3,7 @@ import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
 import { formatToolExecutionError } from '../tool-execution-error.js'
-import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
+import { FilterScopeError, getTasksByFilter, MappedTask } from '../tool-helpers.js'
 import {
     createMappedTask,
     createMockApiResponse,
@@ -31,6 +31,7 @@ vi.mock('../tool-helpers', async () => {
         filterTasksByResponsibleUser: actual.filterTasksByResponsibleUser,
         RESPONSIBLE_USER_FILTERING: actual.RESPONSIBLE_USER_FILTERING,
         resolveInboxProjectId: actual.resolveInboxProjectId,
+        FilterScopeError: actual.FilterScopeError,
     }
 })
 
@@ -1704,26 +1705,93 @@ ${'Background notes. '.repeat(100)}`
             })
         })
 
-        it('should throw an error when filter is combined with projectId', async () => {
-            await expect(
-                findTasks.execute(
-                    { filter: 'today', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId.',
+        it('should search a filter inside a project, without looking the user up', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filter: 'today', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith({
+                client: mockTodoistApi,
+                query: '(today) & !assigned to: others',
+                cursor: undefined,
+                limit: 10,
+                scope: {
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    sectionId: undefined,
+                    parentId: undefined,
+                },
+            })
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getTasks).not.toHaveBeenCalled()
+        })
+
+        it('should search a filter inside the inbox by its ID', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filter: 'p1', projectId: 'inbox', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: {
+                        projectId: TEST_IDS.PROJECT_INBOX,
+                        sectionId: undefined,
+                        parentId: undefined,
+                    },
+                }),
             )
         })
 
-        it('should throw an error when filter is combined with sectionId', async () => {
-            await expect(
-                findTasks.execute(
-                    { filter: 'p1', sectionId: TEST_IDS.SECTION_1, limit: 10 },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId.',
+        it('should search a filter inside a section and parent, ignoring an empty project ID', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    filter: 'p1',
+                    projectId: '',
+                    sectionId: TEST_IDS.SECTION_1,
+                    parentId: TEST_IDS.TASK_1,
+                    limit: 10,
+                },
+                mockTodoistApi,
             )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: {
+                        projectId: undefined,
+                        sectionId: TEST_IDS.SECTION_1,
+                        parentId: TEST_IDS.TASK_1,
+                    },
+                }),
+            )
+        })
+
+        it('should page a filter inside a project with the API cursor, adding labels to the query', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    filter: 'today',
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    labels: ['Errands'],
+                    cursor: 'api-cursor',
+                    limit: 10,
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    query: '(today) & (@Errands) & !assigned to: others',
+                    cursor: 'api-cursor',
+                    scope: expect.objectContaining({ projectId: TEST_IDS.PROJECT_TEST }),
+                }),
+            )
+            expect(mockTodoistApi.getLabels).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getSharedLabels).not.toHaveBeenCalled()
         })
 
         it('should pass filter through without appending user filter when responsibleUserFiltering is "all"', async () => {
@@ -1792,6 +1860,40 @@ ${'Background notes. '.repeat(100)}`
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith(
                 expect.objectContaining({ query: '!assigned to: others' }),
+            )
+        })
+
+        it.each([
+            ['a blank saved filter', { filterIdOrName: 'My Filter' }],
+            ['a raw filter', { filter: 'p1' }],
+        ])('should keep the project when %s is searched for an assignee', async (_, filterArgs) => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: '  ',
+            })
+            mockResolveUserNameToId.mockResolvedValue({
+                userId: 'other-user',
+                displayName: 'Ada Other',
+                email: 'ada@example.com',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    ...filterArgs,
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    responsibleUser: 'Ada Other',
+                    limit: 10,
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTasksByFilter).not.toHaveBeenCalled()
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: expect.objectContaining({ projectId: TEST_IDS.PROJECT_TEST }),
+                }),
             )
         })
 
@@ -1912,18 +2014,87 @@ ${'Background notes. '.repeat(100)}`
             ).rejects.toThrow('Filter "nonexistent" not found.')
         })
 
-        it('should throw an error when filterIdOrName is combined with projectId', async () => {
-            await expect(
-                findTasks.execute(
+        it('should search a saved filter inside a project, keeping its own assignee rules', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'p1',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filterIdOrName: 'My Filter', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith({
+                client: mockTodoistApi,
+                query: '(p1)',
+                cursor: undefined,
+                limit: 10,
+                scope: {
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    sectionId: undefined,
+                    parentId: undefined,
+                },
+                savedFilterAssignees: true,
+            })
+        })
+
+        // Retry advice that widened to every assignee would undo an explicit choice.
+        it.each([
+            ['responsibleUserFiltering', { responsibleUserFiltering: 'unassignedOrMe' as const }],
+            ['responsibleUser', { responsibleUser: 'John Doe' }],
+        ])(
+            "should not mark the assignees as the saved filter's when the caller set %s",
+            async (_, assignees) => {
+                mockResolveFilter.mockResolvedValue({
+                    filterId: 'filter-1',
+                    filterName: 'My Filter',
+                    filterQuery: 'p1',
+                })
+                mockResolveUserNameToId.mockResolvedValue({
+                    userId: 'specific-user-id',
+                    displayName: 'John Doe',
+                    email: 'john@example.com',
+                })
+                mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+                await findTasks.execute(
                     {
                         filterIdOrName: 'My Filter',
                         projectId: TEST_IDS.PROJECT_TEST,
                         limit: 10,
+                        ...assignees,
                     },
                     mockTodoistApi,
-                ),
-            ).rejects.toThrow(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId.',
+                )
+
+                const call = mockGetTasksByFilter.mock.calls[0]?.[0]
+                expect(call).not.toHaveProperty('savedFilterAssignees')
+                // The caller's assignees narrow the query, so a retry that keeps them stays exact.
+                expect(call?.query).toMatch(/assigned to/)
+            },
+        )
+
+        // The scope guard says to apply the filter by hand, so the model needs the query.
+        it("should give the saved filter's query when Todoist returns tasks outside the project", async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'p1 & @waiting',
+            })
+            mockGetTasksByFilter.mockRejectedValue(new FilterScopeError('Outside the project.'))
+
+            const error = await findTasks
+                .execute(
+                    { filterIdOrName: 'My Filter', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                    mockTodoistApi,
+                )
+                .catch((caught: unknown) => caught)
+
+            expect(formatToolExecutionError(error)).toBe(
+                'Outside the project. The saved filter "My Filter" has the query "p1 & @waiting".',
             )
         })
 

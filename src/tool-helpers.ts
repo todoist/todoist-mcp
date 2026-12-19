@@ -6,6 +6,7 @@ import {
     type Comment,
     type CurrentUser,
     type GetLabelsArgs,
+    type GetTasksByFilterArgs,
     type GetLabelsResponse,
     type GetProjectsArgs,
     type GetProjectsResponse,
@@ -722,19 +723,69 @@ export function normalizePaginationCursor(cursor: string | undefined): string | 
     return normalizedCursor && normalizedCursor !== '0' ? cursor : undefined
 }
 
+/** The project, section or parent task a filter search keeps its matches inside. */
+type FilterScope = Pick<GetTasksByFilterArgs, 'projectId' | 'sectionId' | 'parentId'>
+
 async function getTasksByFilter({
     client,
     query,
     limit,
     cursor,
+    scope,
+    savedFilterAssignees = false,
 }: {
     client: TodoistApi
     query: string
     limit: number | undefined
     cursor: string | undefined
+    scope?: FilterScope
+    /** A saved filter chose the assignees, so a search without it must allow all of them. */
+    savedFilterAssignees?: boolean
 }) {
-    const { results, nextCursor } = await client.getTasksByFilter({ query, cursor, limit })
+    const { results, nextCursor } = await client.getTasksByFilter({
+        query,
+        cursor,
+        limit,
+        ...scope,
+    })
+    if (scope) assertWithinScope(results, scope, savedFilterAssignees)
     return { tasks: results.map(mapTask), nextCursor }
+}
+
+/** Todoist returned tasks outside the container a filter search was narrowed to. */
+export class FilterScopeError extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = 'FilterScopeError'
+    }
+}
+
+/**
+ * The API ignores query parameters it doesn't know, so one that can't narrow a filter
+ * would return matches from every project. Fail instead of passing those off as the
+ * container's.
+ */
+function assertWithinScope(
+    tasks: Task[],
+    { projectId, sectionId, parentId }: FilterScope,
+    savedFilterAssignees: boolean,
+) {
+    const outside = tasks.some(
+        (task) =>
+            (projectId !== undefined && task.projectId !== projectId) ||
+            (sectionId !== undefined && task.sectionId !== sectionId) ||
+            (parentId !== undefined && task.parentId !== parentId),
+    )
+    if (outside) {
+        // Any other search set its assignees in its arguments, which the retry keeps. The
+        // filter endpoint's cursor means nothing to a search without a filter.
+        const assignees = savedFilterAssignees
+            ? 'with responsibleUserFiltering "all" (the saved filter set assignees)'
+            : 'keeping the other arguments'
+        throw new FilterScopeError(
+            `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter, filterIdOrName and cursor, ${assignees}, and apply the filter yourself.`,
+        )
+    }
 }
 
 /**
