@@ -178,9 +178,7 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
     })
 
     it('passes a rate limit on the target project through rather than calling it a refusal', async () => {
-        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
-            error_extra: { retry_after: 60 },
-        })
+        const tooManyRequests = limitedFor(60)
         client.getProject.mockRejectedValue(tooManyRequests)
 
         await expect(
@@ -193,9 +191,7 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
     })
 
     it('reads no other project once the batch is rate limited', async () => {
-        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
-            error_extra: { retry_after: 60 },
-        })
+        const tooManyRequests = limitedFor(60)
         client.getProject.mockImplementation(async (id: string) => {
             throw id === TARGET_PROJECT_ID
                 ? tooManyRequests
@@ -223,13 +219,9 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
     })
 
     it('reports the longest wait when two projects are rate limited at once', async () => {
-        const limit = (retryAfter: number) =>
-            new TodoistRequestError('Too many requests', 429, {
-                error_extra: { retry_after: retryAfter },
-            })
-        const longer = limit(1280)
+        const longer = limitedFor(1280)
         client.getProject.mockImplementation(async (id: string) => {
-            throw id === TARGET_PROJECT_ID ? limit(60) : longer
+            throw id === TARGET_PROJECT_ID ? limitedFor(60) : longer
         })
 
         await expect(
@@ -241,9 +233,7 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
     })
 
     it('passes a rate limit on reading an updated task through, rather than calling it missing', async () => {
-        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
-            error_extra: { retry_after: 60 },
-        })
+        const tooManyRequests = limitedFor(60)
         client.getTask = vi.fn().mockRejectedValue(tooManyRequests)
 
         await expect(
@@ -290,9 +280,7 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
     })
 
     it("passes a rate limit on an updated task's project through", async () => {
-        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
-            error_extra: { retry_after: 60 },
-        })
+        const tooManyRequests = limitedFor(60)
         client.getTask = vi.fn().mockResolvedValue({ id: 't1', projectId: TARGET_PROJECT_ID })
         client.getProject.mockRejectedValue(tooManyRequests)
 

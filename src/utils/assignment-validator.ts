@@ -2,7 +2,7 @@ import { isPersonalProject, type Task, type TodoistApi } from '@todoist/sdk'
 import {
     AmbiguousUserError,
     getRateLimitDetails,
-    usableRetryAfter,
+    longerRateLimit,
 } from '../tool-execution-error.js'
 import { type Project } from '../tool-helpers.js'
 import { executeWithRetry } from './retry.js'
@@ -49,12 +49,6 @@ export type AssignmentLookups = {
     lookUpProject?: (projectId: string) => Promise<Project>
 }
 
-/** The rate limit with the longer usable wait, so the model isn't told to resume too early. */
-function longerRateLimit(current: unknown, next: unknown): unknown {
-    if (current === undefined) return next
-    return (usableRetryAfter(next) ?? -1) > (usableRetryAfter(current) ?? -1) ? next : current
-}
-
 /**
  * Reads each project at most once for a batch of assignments, retrying a passing
  * server failure so it doesn't fail every task in the project. Unlike
@@ -65,8 +59,8 @@ export function createAssignmentProjectLookup(
     client: TodoistApi,
 ): (id: string) => Promise<Project> {
     const projects = new Map<string, Promise<Project>>()
-    // Once the API rate limits the batch, no project is read or retried again:
-    // the call ends on that limit, and further requests would only extend it.
+    // Once the API rate limits a read, no project is read or retried again, and
+    // every lookup fails on that limit: further reads would only extend it.
     let rateLimit: unknown
     const read = async (id: string) => {
         if (rateLimit !== undefined) throw rateLimit

@@ -472,6 +472,12 @@ export function usableRetryAfter(error: unknown): number | undefined {
     return seconds !== undefined && seconds <= MAX_RATE_LIMIT_SECONDS ? seconds : undefined
 }
 
+/** The rate limit with the longer usable wait, so the model isn't told to resume too early. */
+export function longerRateLimit(current: unknown, next: unknown): unknown {
+    if (current === undefined) return next
+    return (usableRetryAfter(next) ?? -1) > (usableRetryAfter(current) ?? -1) ? next : current
+}
+
 /**
  * Every Todoist REST endpoint draws on one quota per user, so once it runs out
  * most other Todoist tools fail too until it refills. A model can't wait between
