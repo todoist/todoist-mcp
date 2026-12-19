@@ -277,8 +277,9 @@ const findTasks = {
         // When using a saved filter (filterIdOrName), skip the default assignee filtering
         // unless the caller explicitly provided responsibleUser or responsibleUserFiltering,
         // since the saved filter may already include its own assignment logic.
-        const skipDefaultAssigneeFilter =
-            filterIdOrName && resolvedFilter && !responsibleUser && !responsibleUserFiltering
+        const skipDefaultAssigneeFilter = Boolean(
+            filterIdOrName && resolvedFilter && !responsibleUser && !responsibleUserFiltering,
+        )
         if (!skipDefaultAssigneeFilter) {
             const responsibleUserFilter = buildResponsibleUserQueryFilter({
                 resolvedAssigneeId,
@@ -308,6 +309,7 @@ const findTasks = {
             cursor: normalizedCursor,
             limit: args.limit,
             scope,
+            ...(scope && skipDefaultAssigneeFilter && { savedFilterAssignees: true }),
         }).catch((error: unknown) => {
             throw isInvalidSearchQueryError(error) ? withSavedFilter(error) : error
         })

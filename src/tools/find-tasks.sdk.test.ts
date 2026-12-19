@@ -70,9 +70,10 @@ describe('A filter inside a project, through the real SDK', () => {
             .execute({ filter: 'today', projectId: 'project-1', limit: 10 }, client)
             .catch((caught: unknown) => caught)
 
-        // The model gets the whole advice, which keeps the IDs that make the search exact.
+        // The model gets the whole advice, which keeps the IDs that make the search exact,
+        // and the assignees this search set.
         expect(formatToolExecutionError(error)).toContain(
-            '(a saved filter also needs responsibleUserFiltering "all") and apply the filter yourself.',
+            'Retry without filter and filterIdOrName, keeping the other arguments, and apply the filter yourself.',
         )
     })
 })

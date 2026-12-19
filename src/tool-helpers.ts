@@ -732,12 +732,15 @@ async function getTasksByFilter({
     limit,
     cursor,
     scope,
+    savedFilterAssignees = false,
 }: {
     client: TodoistApi
     query: string
     limit: number | undefined
     cursor: string | undefined
     scope?: FilterScope
+    /** A saved filter chose the assignees, so a search without it must allow all of them. */
+    savedFilterAssignees?: boolean
 }) {
     const { results, nextCursor } = await client.getTasksByFilter({
         query,
@@ -745,7 +748,7 @@ async function getTasksByFilter({
         limit,
         ...scope,
     })
-    if (scope) assertWithinScope(results, scope)
+    if (scope) assertWithinScope(results, scope, savedFilterAssignees)
     return { tasks: results.map(mapTask), nextCursor }
 }
 
@@ -754,7 +757,11 @@ async function getTasksByFilter({
  * would return matches from every project. Fail instead of passing those off as the
  * container's.
  */
-function assertWithinScope(tasks: Task[], { projectId, sectionId, parentId }: FilterScope) {
+function assertWithinScope(
+    tasks: Task[],
+    { projectId, sectionId, parentId }: FilterScope,
+    savedFilterAssignees: boolean,
+) {
     const outside = tasks.some(
         (task) =>
             (projectId !== undefined && task.projectId !== projectId) ||
@@ -762,8 +769,12 @@ function assertWithinScope(tasks: Task[], { projectId, sectionId, parentId }: Fi
             (parentId !== undefined && task.parentId !== parentId),
     )
     if (outside) {
+        // Any other search set its assignees in its arguments, which the retry keeps.
+        const assignees = savedFilterAssignees
+            ? 'with responsibleUserFiltering "all", since the saved filter chose the assignees'
+            : 'keeping the other arguments'
         throw new Error(
-            'Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter and filterIdOrName (a saved filter also needs responsibleUserFiltering "all") and apply the filter yourself.',
+            `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter and filterIdOrName, ${assignees}, and apply the filter yourself.`,
         )
     }
 }

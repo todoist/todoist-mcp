@@ -2036,7 +2036,32 @@ ${'Background notes. '.repeat(100)}`
                     sectionId: undefined,
                     parentId: undefined,
                 },
+                savedFilterAssignees: true,
             })
+        })
+
+        // Retry advice that widened to every assignee would undo an explicit choice.
+        it("should not mark the assignees as the saved filter's when the caller set them", async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'p1',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    filterIdOrName: 'My Filter',
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    responsibleUserFiltering: 'unassignedOrMe',
+                    limit: 10,
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter.mock.calls[0]?.[0]).not.toHaveProperty(
+                'savedFilterAssignees',
+            )
         })
 
         it('should combine resolved filter query with searchText', async () => {

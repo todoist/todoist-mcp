@@ -651,6 +651,32 @@ End of description.`)
             ).rejects.toThrow('returned tasks outside the projectId, sectionId or parentId')
         })
 
+        it.each([
+            [false, 'Retry without filter and filterIdOrName, keeping the other arguments, and'],
+            [
+                true,
+                'Retry without filter and filterIdOrName, with responsibleUserFiltering "all", since the saved filter chose the assignees, and',
+            ],
+        ])(
+            'widens the assignees in its retry advice only for a saved filter that chose them (%s)',
+            async (savedFilterAssignees, advice) => {
+                const client = clientReturning([
+                    { ...inside, id: 'task-2', projectId: 'project-2' },
+                ])
+
+                await expect(
+                    getTasksByFilter({
+                        client,
+                        query: 'p1',
+                        limit: 10,
+                        cursor: undefined,
+                        scope,
+                        savedFilterAssignees,
+                    }),
+                ).rejects.toThrow(advice)
+            },
+        )
+
         it('checks only the IDs it was given', async () => {
             const client = clientReturning([{ ...inside, sectionId: null, parentId: null }])
 
