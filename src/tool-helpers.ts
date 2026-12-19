@@ -763,7 +763,7 @@ function assertWithinScope(tasks: Task[], { projectId, sectionId, parentId }: Fi
     )
     if (outside) {
         throw new Error(
-            "The Todoist API returned tasks outside the requested projectId, sectionId or parentId, so it can't narrow a filter to them. Search the container without filter and apply the conditions yourself.",
+            'Todoist could not narrow the filter: it returned tasks outside the projectId, sectionId or parentId. Search the container without filter, with responsibleUserFiltering "all", and apply the conditions yourself.',
         )
     }
 }

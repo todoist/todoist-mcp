@@ -648,9 +648,7 @@ End of description.`)
 
             await expect(
                 getTasksByFilter({ client, query: 'p1', limit: 10, cursor: undefined, scope }),
-            ).rejects.toThrow(
-                'returned tasks outside the requested projectId, sectionId or parentId',
-            )
+            ).rejects.toThrow('returned tasks outside the projectId, sectionId or parentId')
         })
 
         it('checks only the IDs it was given', async () => {

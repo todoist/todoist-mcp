@@ -367,20 +367,20 @@ const SCENARIOS: Scenario[] = [
     {
         // A name can match several projects; the ID can't, and find-tasks takes both.
         id: 'filter-inside-project',
-        prompt: 'Find the overdue or priority 1 tasks in project 6XRoad0001.',
+        prompt: 'Find the priority 1 or priority 2 tasks in project 6XRoad0001.',
         expect: [ToolNames.FIND_TASKS],
         // Looking the project up first is reasonable; the stub gives its name.
         context: EVAL_ROADMAP_LOOKUP,
         check: (input) => {
-            const filter = typeof input.filter === 'string' ? input.filter : ''
-            if (input.projectId !== EVAL_ROADMAP_PROJECT_ID) {
-                return `projectId not passed: ${JSON.stringify(input)}`
+            if (input.projectId !== EVAL_ROADMAP_PROJECT_ID || input.filterIdOrName) {
+                return `projectId not passed alone: ${JSON.stringify(input)}`
             }
-            return /overdue/i.test(filter) && /p1/i.test(filter) && !filter.includes('#')
-                ? null
-                : `filter doesn't keep both conditions alone: ${filter}`
+            // The judge knows no project syntax, so a name or ID left in the filter fails.
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            const wrong = judgeFilterFormula(filter, (task) => task.priority <= 2)
+            return wrong && `${wrong}: ${filter}`
         },
-        guards: 'input field description: add projectId to a filter to search inside one',
+        guards: 'input field description: projectId takes the ID next to a filter',
     },
     {
         id: 'label-by-name',

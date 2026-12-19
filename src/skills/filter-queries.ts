@@ -65,7 +65,7 @@ Names with spaces are written out in full: \`#Client Work\`, \`assigned to: Stev
 - \`/Meetings\`: tasks in a section of that name in any project. \`#Work & /Meetings\`. \`!/*\`: tasks in no section.
 - \`workspace: My projects\`, \`(workspace: Acme | workspace: My projects)\`.
 
-In **find-tasks**, when you have the ID of a project, section or parent task, pass it as projectId, sectionId or parentId next to the filter. Names can repeat; IDs can't.
+In **find-tasks**, to search one project, section or parent task whose ID you have, pass it as projectId, sectionId or parentId next to the filter: names can repeat, IDs can't. projectId leaves out sub-projects, so use \`##Name\` to include them.
 
 A saved filter refers to projects, sections and labels by name, so renaming one breaks the filters that use it. When you rename one, check **find-filters** for queries to update.
 
