@@ -744,6 +744,7 @@ const NO_RETRY = 'It is not a permission problem, and retrying will not help.'
 const INSIGHTS_PLAN_REFUSALS = {
     project: `The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
     health: `The workspace's plan does not include project health, which needs Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+    personal: `This is a personal project: health covers only workspace projects on a Business plan, and progress needs Pro (not Pro Legacy), which the user's plan does not include. ${NO_RETRY} Tell the user Pro adds progress, and health needs a Business workspace.`,
     workspace: `The workspace's plan does not include project insights, which need Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
 }
 

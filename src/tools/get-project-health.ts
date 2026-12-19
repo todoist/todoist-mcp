@@ -51,7 +51,7 @@ const OutputSchema = {
 const getProjectHealth = {
     name: ToolNames.GET_PROJECT_HEALTH,
     description:
-        "Get a project's completion progress and, for a workspace project (one with a workspaceId) on a Business plan, its health: a status and a written assessment. A personal project gets progress only, which needs Pro. It does not list the tasks themselves.",
+        "Get a project's completion progress and health (a status and a written assessment). A workspace project (one with a workspaceId) needs a Business plan with insights turned on for both; a personal project gets progress only, which needs Pro. It does not list the tasks themselves.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
@@ -73,7 +73,7 @@ const getProjectHealth = {
             throw explainProjectInsightsRefusal(error, 'health')
         })
         const progress = await progressRequest.catch((error: unknown) => {
-            throw explainProjectInsightsRefusal(error, 'project')
+            throw explainProjectInsightsRefusal(error, health ? 'project' : 'personal')
         })
         const projectName = `Project ${projectId}`
 

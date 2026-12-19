@@ -219,12 +219,12 @@ describe('get-project-health tool', () => {
             }
         })
 
-        it("should say which plans have progress when a personal project's is refused too", async () => {
+        it("should say Pro adds a personal project's progress but never its health", async () => {
             mockTodoistApi.getProjectHealth.mockRejectedValue(personalProjectRefusal)
             mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
 
             await expect(errorText()).resolves.toBe(
-                "The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+                "This is a personal project: health covers only workspace projects on a Business plan, and progress needs Pro (not Pro Legacy), which the user's plan does not include. It is not a permission problem, and retrying will not help. Tell the user Pro adds progress, and health needs a Business workspace.",
             )
         })
 

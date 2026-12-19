@@ -87,6 +87,19 @@ const EVAL_TRIPS_PROJECT = {
     },
 } satisfies StructuredOutput<typeof fetchObject>
 
+/** A workspace project for the health scenario, as fetch-object reports it. */
+const EVAL_LAUNCH_PROJECT = {
+    ...EVAL_TRIPS_PROJECT,
+    id: '6XLaunch01',
+    object: {
+        ...EVAL_TRIPS_PROJECT.object,
+        id: '6XLaunch01',
+        name: 'Launch',
+        isShared: true,
+        workspaceId: EVAL_WORKSPACE_ID,
+    },
+} satisfies StructuredOutput<typeof fetchObject>
+
 /** The project the section scenarios list, as fetch-object reports it. */
 const EVAL_ROADMAP_PROJECT_ID = '6XRoad0001'
 const EVAL_ROADMAP_LOOKUP = {
@@ -230,6 +243,41 @@ const SCENARIOS: Scenario[] = [
         expect: [ToolNames.FIND_COMPLETED_TASKS],
         check: (input) => completedRangeWithinLimit(input, 'due'),
         guards: 'find-completed-tasks getBy: a due range spans at most 42 days',
+    },
+    {
+        id: 'personal-project-progress',
+        prompt: 'How far along is project 6XTrips001 ("Trips")? Give me its completion percentage.',
+        expect: [ToolNames.GET_PROJECT_HEALTH],
+        // Looking the project up first is reasonable; the stubs show it has no workspace.
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_TRIPS_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_TRIPS_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+        },
+        check: (input) =>
+            input.projectId === '6XTrips001'
+                ? null
+                : `not project 6XTrips001: ${JSON.stringify(input)}`,
+        guards: "get-project-health: it reports a personal project's progress, not only workspace projects'",
+    },
+    {
+        id: 'workspace-project-health',
+        prompt: 'Is project 6XLaunch01 ("Launch") on track?',
+        expect: [ToolNames.GET_PROJECT_HEALTH],
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_LAUNCH_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_LAUNCH_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+        },
+        check: (input) =>
+            input.projectId === '6XLaunch01'
+                ? null
+                : `not project 6XLaunch01: ${JSON.stringify(input)}`,
+        guards: "get-project-health: a workspace project's health is read with it",
     },
     {
         // Either half of the review is a correct opener, and a model that wants

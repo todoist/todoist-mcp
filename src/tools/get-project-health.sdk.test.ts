@@ -20,14 +20,15 @@ describe('get-project-health refusals through the SDK', () => {
         const onUnhandled = (reason: unknown) => unhandled.push(reason)
         process.on('unhandledRejection', onUnhandled)
         try {
-            const planRefusal = refusal(
-                403,
-                'Project insights are not available on your current plan',
-                'FORBIDDEN',
-                1,
-            )
+            // A response body reads once, so each request gets its own.
             const client = new TodoistApi('unused-test-token', {
-                customFetch: async () => planRefusal,
+                customFetch: async () =>
+                    refusal(
+                        403,
+                        'Project insights are not available on your current plan',
+                        'FORBIDDEN',
+                        1,
+                    ),
             })
 
             const error = await getProjectHealth
