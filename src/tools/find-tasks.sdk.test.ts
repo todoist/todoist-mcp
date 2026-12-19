@@ -72,7 +72,7 @@ describe('A filter inside a project, through the real SDK', () => {
 
         // The model gets the whole advice, which keeps the IDs that make the search exact.
         expect(formatToolExecutionError(error)).toContain(
-            'Search the container without filter, with responsibleUserFiltering "all", and apply the conditions yourself.',
+            '(a saved filter also needs responsibleUserFiltering "all") and apply the filter yourself.',
         )
     })
 })
