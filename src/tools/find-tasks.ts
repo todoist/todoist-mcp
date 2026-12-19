@@ -13,11 +13,12 @@ import { ErrorWithContext, isInvalidSearchQueryError } from '../tool-execution-e
 import {
     fetchAllLabelNames,
     fetchAllSharedLabels,
+    FilterScopeError,
     getTasksByFilter,
     mapTask,
-    toListedTasks,
     normalizePaginationCursor,
     resolveInboxProjectId,
+    toListedTasks,
 } from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
 import { filterResolver } from '../utils/filter-resolver.js'
@@ -311,7 +312,15 @@ const findTasks = {
             scope,
             ...(scope && skipDefaultAssigneeFilter && { savedFilterAssignees: true }),
         }).catch((error: unknown) => {
-            throw isInvalidSearchQueryError(error) ? withSavedFilter(error) : error
+            if (isInvalidSearchQueryError(error)) throw withSavedFilter(error)
+            // Applying the filter by hand needs its query, which only this call has seen.
+            if (savedFilter && error instanceof FilterScopeError) {
+                throw new ErrorWithContext(
+                    error,
+                    `The saved filter "${savedFilter.name}" has the query "${savedFilter.query}".`,
+                )
+            }
+            throw error
         })
 
         const listed = toListedTasks(filteredTasks)

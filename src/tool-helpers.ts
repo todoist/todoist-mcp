@@ -752,6 +752,14 @@ async function getTasksByFilter({
     return { tasks: results.map(mapTask), nextCursor }
 }
 
+/** Todoist returned tasks outside the container a filter search was narrowed to. */
+export class FilterScopeError extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = 'FilterScopeError'
+    }
+}
+
 /**
  * The API ignores query parameters it doesn't know, so one that can't narrow a filter
  * would return matches from every project. Fail instead of passing those off as the
@@ -774,7 +782,7 @@ function assertWithinScope(
         const assignees = savedFilterAssignees
             ? 'with responsibleUserFiltering "all" (the saved filter set assignees)'
             : 'keeping the other arguments'
-        throw new Error(
+        throw new FilterScopeError(
             `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter, filterIdOrName and cursor, ${assignees}, and apply the filter yourself.`,
         )
     }

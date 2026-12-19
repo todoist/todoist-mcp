@@ -3,7 +3,7 @@ import type { TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
 import { formatToolExecutionError } from '../tool-execution-error.js'
-import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
+import { FilterScopeError, getTasksByFilter, MappedTask } from '../tool-helpers.js'
 import {
     createMappedTask,
     createMockApiResponse,
@@ -31,6 +31,7 @@ vi.mock('../tool-helpers', async () => {
         filterTasksByResponsibleUser: actual.filterTasksByResponsibleUser,
         RESPONSIBLE_USER_FILTERING: actual.RESPONSIBLE_USER_FILTERING,
         resolveInboxProjectId: actual.resolveInboxProjectId,
+        FilterScopeError: actual.FilterScopeError,
     }
 })
 
@@ -2075,6 +2076,27 @@ ${'Background notes. '.repeat(100)}`
                 expect(call?.query).toMatch(/assigned to/)
             },
         )
+
+        // The scope guard says to apply the filter by hand, so the model needs the query.
+        it("should give the saved filter's query when Todoist returns tasks outside the project", async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'p1 & @waiting',
+            })
+            mockGetTasksByFilter.mockRejectedValue(new FilterScopeError('Outside the project.'))
+
+            const error = await findTasks
+                .execute(
+                    { filterIdOrName: 'My Filter', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                    mockTodoistApi,
+                )
+                .catch((caught: unknown) => caught)
+
+            expect(formatToolExecutionError(error)).toBe(
+                'Outside the project. The saved filter "My Filter" has the query "p1 & @waiting".',
+            )
+        })
 
         it('should combine resolved filter query with searchText', async () => {
             mockResolveFilter.mockResolvedValue({
