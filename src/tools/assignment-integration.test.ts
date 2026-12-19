@@ -249,25 +249,6 @@ describe('Assignment Integration Tests', () => {
             expect(result.structuredContent.updatedTaskIds).toEqual(['task-123'])
         })
 
-        it('should share one project lookup across the tasks it assigns', async () => {
-            await updateTasks.execute(
-                {
-                    tasks: [
-                        { id: 'task-1', responsibleUser: 'jane@example.com' },
-                        { id: 'task-2', responsibleUser: 'jane@example.com' },
-                    ],
-                },
-                mockTodoistApi,
-            )
-
-            const lookups = vi
-                .mocked(assignmentValidator)
-                .validateTaskUpdateAssignment.mock.calls.map((call) => call[3]?.lookUpProject)
-            expect(lookups).toHaveLength(2)
-            expect(lookups[0]).toEqual(expect.any(Function))
-            expect(lookups[1]).toBe(lookups[0])
-        })
-
         it('should unassign task when responsibleUser is "unassign"', async () => {
             await updateTasks.execute(
                 {
@@ -630,6 +611,33 @@ describe('Assignment Integration Tests', () => {
                 'All 2 task(s) failed: "task-1": Too many requests',
             )
             expect(formatToolExecutionError(error)).toContain(stopHint)
+        })
+
+        it("should keep a task lookup's longer wait when a project lookup is rate limited too", async () => {
+            mockTodoistApi.getTask.mockImplementation(async (id) => {
+                if (id === 'task-1') throw tooManyRequests()
+                return { ...mockTask, id }
+            })
+            vi.mocked(assignmentValidator).validateBulkAssignment.mockRejectedValueOnce(
+                new TodoistRequestError('Too many requests', 429, {
+                    error_extra: { retry_after: 60 },
+                }),
+            )
+
+            const error = await manageAssignments
+                .execute(
+                    {
+                        operation: 'assign',
+                        taskIds: ['task-1', 'task-2'],
+                        responsibleUser: 'john@example.com',
+                        dryRun: true,
+                    },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect(formatToolExecutionError(error)).toContain(stopHint)
+            expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
         })
 
         it.each([

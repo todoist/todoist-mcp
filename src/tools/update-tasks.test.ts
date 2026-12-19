@@ -4,12 +4,22 @@ import { z } from 'zod'
 import { resetLimitersForTesting } from '../utils/concurrency.js'
 import { ConcurrencyLimits } from '../utils/constants.js'
 import { convertPriorityToNumber } from '../utils/priorities.js'
-import { createApiError, createMockTask, createMockUser, TEST_IDS } from '../utils/test-helpers.js'
+import {
+    createApiError,
+    createMockProject,
+    createMockTask,
+    createMockUser,
+    TEST_IDS,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
+import { userResolver } from '../utils/user-resolver.js'
 import { updateTasks } from './update-tasks.js'
 
 // Mock the Todoist API
 const mockTodoistApi = {
+    getTask: vi.fn(),
+    getProject: vi.fn(),
+    getProjectCollaborators: vi.fn(),
     updateTask: vi.fn(),
     moveTask: vi.fn(),
     moveTasks: vi.fn(),
@@ -52,6 +62,43 @@ describe(`${UPDATE_TASKS} tool`, () => {
         })
         return result
     }
+
+    describe('assigning tasks', () => {
+        it('should read a project once for every task assigned in it', async () => {
+            userResolver.clearCache()
+            mockTodoistApi.getTask.mockImplementation(async (id) =>
+                createMockTask({ id, projectId: 'launch-id' }),
+            )
+            mockTodoistApi.getProject.mockResolvedValue(
+                createMockProject({ id: 'launch-id', name: 'Launch', isShared: true }),
+            )
+            mockTodoistApi.getProjectCollaborators.mockResolvedValue({
+                results: [{ id: 'ada-id', name: 'Ada Lovelace', email: 'ada@example.com' }],
+                nextCursor: null,
+            })
+            mockTodoistApi.updateTask.mockImplementation(async (id) => createMockTask({ id }))
+
+            await updateTasks.execute(
+                {
+                    tasks: [
+                        { id: 'task-1', responsibleUser: 'ada@example.com' },
+                        { id: 'task-2', responsibleUser: 'ada@example.com' },
+                    ],
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledTimes(1)
+            expect(mockTodoistApi.updateTask).toHaveBeenCalledWith(
+                'task-1',
+                expect.objectContaining({ assigneeId: 'ada-id' }),
+            )
+            expect(mockTodoistApi.updateTask).toHaveBeenCalledWith(
+                'task-2',
+                expect.objectContaining({ assigneeId: 'ada-id' }),
+            )
+        })
+    })
 
     describe('updating task properties', () => {
         it('should update task content and description', async () => {

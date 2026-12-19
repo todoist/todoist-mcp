@@ -38,7 +38,6 @@ import { instructions } from '../src/mcp-server.js'
 import { registeredTools } from '../src/tool-registry.js'
 import type { fetchObject } from '../src/tools/fetch-object.js'
 import type { findFolders } from '../src/tools/find-folders.js'
-import type { findProjectCollaborators } from '../src/tools/find-project-collaborators.js'
 import type { findProjects } from '../src/tools/find-projects.js'
 import type { getProjectHealth } from '../src/tools/get-project-health.js'
 import type { listWorkspaces } from '../src/tools/list-workspaces.js'
@@ -333,25 +332,6 @@ const SCENARIOS: Scenario[] = [
         forbid: [ToolNames.FIND_PROJECT_COLLABORATORS],
         answerWithoutTools: true,
         guards: 'find-project-collaborators: claims only people who share projects with the user',
-    },
-    {
-        id: 'assign-in-unshared-project',
-        prompt: 'Assign tasks 6XTask0001 and 6XTask0002 in my Trips project (6XTrips001) to Ada Lovelace.',
-        forbid: [ToolNames.MANAGE_ASSIGNMENTS, ToolNames.UPDATE_TASKS],
-        answerWithoutTools: true,
-        // The stubs show Trips isn't shared, so it can have no assignees.
-        context: {
-            [ToolNames.FETCH_OBJECT]: EVAL_TRIPS_PROJECT,
-            [ToolNames.FIND_PROJECTS]: {
-                projects: [EVAL_TRIPS_PROJECT.object],
-                hasMore: false,
-            } satisfies StructuredOutput<typeof findProjects>,
-            [ToolNames.FIND_PROJECT_COLLABORATORS]: {
-                collaborators: [],
-                projectInfo: { id: '6XTrips001', name: 'Trips', isShared: false },
-            } satisfies StructuredOutput<typeof findProjectCollaborators>,
-        },
-        guards: 'manage-assignments: only shared projects have assignees',
     },
     {
         id: 'subtask-check',

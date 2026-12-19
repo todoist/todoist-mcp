@@ -1,4 +1,4 @@
-import { isPersonalProject, type TodoistApi } from '@todoist/sdk'
+import { isPersonalProject, type Task, type TodoistApi } from '@todoist/sdk'
 import { AmbiguousUserError, getRateLimitDetails } from '../tool-execution-error.js'
 import { type Project } from '../tool-helpers.js'
 import { executeWithRetry } from './retry.js'
@@ -55,10 +55,22 @@ export function createAssignmentProjectLookup(
     client: TodoistApi,
 ): (id: string) => Promise<Project> {
     const projects = new Map<string, Promise<Project>>()
+    // Once the API rate limits the batch, no project is read or retried again:
+    // the call ends on that limit, and further requests would only extend it.
+    let rateLimit: unknown
+    const read = async (id: string) => {
+        if (rateLimit !== undefined) throw rateLimit
+        try {
+            return await client.getProject(id)
+        } catch (error) {
+            if (getRateLimitDetails(error)) rateLimit ??= error
+            throw error
+        }
+    }
     return (id) => {
         let project = projects.get(id)
         if (!project) {
-            project = executeWithRetry(() => client.getProject(id))
+            project = executeWithRetry(() => read(id))
             projects.set(id, project)
         }
         return project
@@ -273,14 +285,11 @@ export class AssignmentValidator {
             }
         }
 
-        // Get the task to find its project
+        // Get the task to find its project. Only this read is caught: a rate limit
+        // from validating the assignment must reach the caller as one.
+        let task: Task
         try {
-            const task = await client.getTask(taskId)
-            return this.validateAssignment(
-                client,
-                { taskId, projectId: task.projectId, responsibleUid },
-                lookups,
-            )
+            task = await client.getTask(taskId)
         } catch (_error) {
             return {
                 isValid: false,
@@ -296,6 +305,11 @@ export class AssignmentValidator {
                 },
             }
         }
+        return this.validateAssignment(
+            client,
+            { taskId, projectId: task.projectId, responsibleUid },
+            lookups,
+        )
     }
 
     /**

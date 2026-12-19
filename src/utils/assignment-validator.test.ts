@@ -185,6 +185,46 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
                 { taskId: 't2', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
             ]),
         ).rejects.toBe(tooManyRequests)
+        expect(client.getProject).toHaveBeenCalledTimes(1)
+    })
+
+    it('reads no other project once the batch is rate limited', async () => {
+        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
+            error_extra: { retry_after: 60 },
+        })
+        client.getProject.mockImplementation(async (id: string) => {
+            throw id === TARGET_PROJECT_ID
+                ? tooManyRequests
+                : createApiError({ status: 503, error: 'Unavailable' })
+        })
+        vi.useFakeTimers()
+        try {
+            const pending = assignmentValidator
+                .validateBulkAssignment(client, [
+                    { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada-id' },
+                    { taskId: 't2', projectId: OTHER_PROJECT_ID, responsibleUid: 'ada-id' },
+                ])
+                .catch((error: unknown) => error)
+            await vi.runAllTimersAsync()
+
+            expect(await pending).toBe(tooManyRequests)
+            // One read each: the 503 on the other project is not retried after the 429.
+            expect(client.getProject).toHaveBeenCalledTimes(2)
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it("passes a rate limit on an updated task's project through", async () => {
+        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
+            error_extra: { retry_after: 60 },
+        })
+        client.getTask = vi.fn().mockResolvedValue({ id: 't1', projectId: TARGET_PROJECT_ID })
+        client.getProject.mockRejectedValue(tooManyRequests)
+
+        await expect(
+            assignmentValidator.validateTaskUpdateAssignment(client, 't1', 'ada-id'),
+        ).rejects.toBe(tooManyRequests)
     })
 
     it('retries a passing server failure on the target project rather than failing the batch', async () => {
@@ -202,6 +242,7 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
             await vi.runAllTimersAsync()
 
             expect((await pending).map((result) => result.isValid)).toEqual([true, true])
+            expect(client.getProject).toHaveBeenCalledTimes(2)
         } finally {
             vi.useRealTimers()
         }
@@ -226,6 +267,7 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
                     'Tasks in the Inbox cannot have assignees: the Inbox cannot be shared. Move the task to a shared project first.',
             },
         })
+        expect(result.error?.suggestions).toBeUndefined()
     })
 
     it("keeps a project name's own double quotes from closing its quotes", async () => {

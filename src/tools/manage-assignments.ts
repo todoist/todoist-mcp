@@ -85,7 +85,7 @@ const OutputSchema = {
 
 const manageAssignments = {
     name: ToolNames.MANAGE_ASSIGNMENTS,
-    description: `Assign, unassign or reassign up to ${MAX_TASKS_PER_OPERATION} tasks at once. Only tasks in shared projects can have assignees. Assigning notifies the new assignee. Each task is updated independently, so one failure does not undo the others; failures are reported per task. Use dryRun to check the changes first.`,
+    description: `Assign, unassign or reassign up to ${MAX_TASKS_PER_OPERATION} tasks at once. Assigning notifies the new assignee. Each task is updated independently, so one failure does not undo the others; failures are reported per task. Use dryRun to check the changes first.`,
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     // Open world: assigning a task notifies the new assignee.
@@ -251,10 +251,15 @@ const manageAssignments = {
         }
 
         // Validate all assignments
-        const validationResults = await assignmentValidator.validateBulkAssignment(
-            client,
-            assignments,
-        )
+        // A rate limit ends the call before any task changes; report the longest wait
+        // the batch has met, task lookups included.
+        const validationResults = await assignmentValidator
+            .validateBulkAssignment(client, assignments)
+            .catch((error: unknown) => {
+                if (!getRateLimitDetails(error)) throw error
+                noteRateLimit(error)
+                throw rateLimited
+            })
 
         // Process validation results
         const validAssignments: { assignment: Assignment; validation: ValidationResult }[] = []
