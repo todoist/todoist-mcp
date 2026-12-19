@@ -1,6 +1,10 @@
 import { type TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { AssignmentErrorType, assignmentValidator } from './assignment-validator.js'
+import {
+    AssignmentErrorType,
+    assignmentValidator,
+    createAssignmentProjectLookup,
+} from './assignment-validator.js'
 import { createApiError, createMockProject, createMockUser } from './test-helpers.js'
 import { userResolver } from './user-resolver.js'
 
@@ -247,6 +251,44 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
         ).rejects.toBe(tooManyRequests)
     })
 
+    it('passes a rate limit on checking the task through, rather than calling it missing', async () => {
+        const tooManyRequests = limitedFor(60)
+        client.getTask = vi.fn().mockRejectedValue(tooManyRequests)
+
+        await expect(
+            assignmentValidator.validateBulkAssignment(client, [
+                { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada-id' },
+            ]),
+        ).rejects.toBe(tooManyRequests)
+    })
+
+    it('passes a rate limit on re-reading an updated task through', async () => {
+        const tooManyRequests = limitedFor(60)
+        client.getTask = vi
+            .fn()
+            .mockResolvedValueOnce({ id: 't1', projectId: TARGET_PROJECT_ID })
+            .mockRejectedValueOnce(tooManyRequests)
+
+        await expect(
+            assignmentValidator.validateTaskUpdateAssignment(client, 't1', 'ada-id'),
+        ).rejects.toBe(tooManyRequests)
+    })
+
+    it('reads no collaborators for a project whose read lands after the rate limit', async () => {
+        client.getProject.mockImplementation(async (id: string) => {
+            if (id === TARGET_PROJECT_ID) throw limitedFor(60)
+            return createMockProject({ id, name: 'Other', isShared: true })
+        })
+
+        await expect(
+            assignmentValidator.validateBulkAssignment(client, [
+                { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada-id' },
+                { taskId: 't2', projectId: OTHER_PROJECT_ID, responsibleUid: 'grace-id' },
+            ]),
+        ).rejects.toMatchObject({ httpStatusCode: 429 })
+        expect(client.getProjectCollaborators).not.toHaveBeenCalled()
+    })
+
     it("passes a rate limit on an updated task's project through", async () => {
         const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
             error_extra: { retry_after: 60 },
@@ -438,4 +480,52 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
             resolvedUser: { userId: createMockUser().id, email: 'test@example.com' },
         })
     })
+})
+
+function limitedFor(retryAfter: number | undefined) {
+    return new TodoistRequestError('Too many requests', 429, {
+        error_extra: retryAfter === undefined ? {} : { retry_after: retryAfter },
+    })
+}
+
+describe('createAssignmentProjectLookup', () => {
+    it('rejects every lookup after a rate limit, a project already read included', async () => {
+        const tooManyRequests = limitedFor(60)
+        const client = {
+            getProject: vi.fn(async (id: string) => {
+                if (id === 'limited') throw tooManyRequests
+                return createMockProject({ id })
+            }),
+        } as unknown as Mocked<TodoistApi>
+        const lookUpProject = createAssignmentProjectLookup(client)
+
+        await expect(lookUpProject('read')).resolves.toMatchObject({ id: 'read' })
+        await expect(lookUpProject('limited')).rejects.toBe(tooManyRequests)
+        await expect(lookUpProject('read')).rejects.toBe(tooManyRequests)
+        await expect(lookUpProject('unread')).rejects.toBe(tooManyRequests)
+        expect(client.getProject).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+        [1280, 60, 1280],
+        [60, 1280, 1280],
+        [86_401, 60, 60],
+        [undefined, 60, 60],
+    ] as const)(
+        'keeps the longest usable wait of concurrent rate limits %s and %s',
+        async (first, second, kept) => {
+            const client = {
+                getProject: vi.fn(async (id: string) => {
+                    throw limitedFor(id === 'first' ? first : second)
+                }),
+            } as unknown as Mocked<TodoistApi>
+            const lookUpProject = createAssignmentProjectLookup(client)
+
+            await Promise.allSettled([lookUpProject('first'), lookUpProject('second')])
+
+            await expect(lookUpProject('later')).rejects.toMatchObject({
+                responseData: { error_extra: { retry_after: kept } },
+            })
+        },
+    )
 })

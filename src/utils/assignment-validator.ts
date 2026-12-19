@@ -70,13 +70,17 @@ export function createAssignmentProjectLookup(
     let rateLimit: unknown
     const read = async (id: string) => {
         if (rateLimit !== undefined) throw rateLimit
+        let project: Project
         try {
-            return await client.getProject(id)
+            project = await client.getProject(id)
         } catch (error) {
             if (getRateLimitDetails(error)) rateLimit = longerRateLimit(rateLimit, error)
             // A 503 that lands after the rate limit ends on it too, rather than backing off.
             throw rateLimit ?? error
         }
+        // Nor does a read that succeeds after it go on to read collaborators.
+        if (rateLimit !== undefined) throw rateLimit
+        return project
     }
     return (id) => {
         if (rateLimit !== undefined) return Promise.reject(rateLimit)
@@ -222,7 +226,8 @@ export class AssignmentValidator {
             if (taskId) {
                 try {
                     await client.getTask(taskId)
-                } catch (_error) {
+                } catch (error) {
+                    if (getRateLimitDetails(error)) throw error
                     return {
                         isValid: false,
                         taskId,
@@ -247,7 +252,8 @@ export class AssignmentValidator {
                 projectId,
                 resolvedUser,
             }
-        } catch (_error) {
+        } catch (error) {
+            if (getRateLimitDetails(error)) throw error
             return permissionDenied(resolvedUser)
         }
     }
