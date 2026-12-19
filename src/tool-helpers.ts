@@ -769,12 +769,13 @@ function assertWithinScope(
             (parentId !== undefined && task.parentId !== parentId),
     )
     if (outside) {
-        // Any other search set its assignees in its arguments, which the retry keeps.
+        // Any other search set its assignees in its arguments, which the retry keeps. The
+        // filter endpoint's cursor means nothing to a search without a filter.
         const assignees = savedFilterAssignees
-            ? 'with responsibleUserFiltering "all", since the saved filter chose the assignees'
+            ? 'with responsibleUserFiltering "all" (the saved filter set assignees)'
             : 'keeping the other arguments'
         throw new Error(
-            `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter and filterIdOrName, ${assignees}, and apply the filter yourself.`,
+            `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter, filterIdOrName and cursor, ${assignees}, and apply the filter yourself.`,
         )
     }
 }

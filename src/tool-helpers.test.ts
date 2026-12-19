@@ -1,5 +1,6 @@
 import type { PersonalProject, Section, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
+import { formatToolExecutionError } from './tool-execution-error.js'
 import {
     compileWildcardQuery,
     createMoveTaskArgs,
@@ -652,11 +653,8 @@ End of description.`)
         })
 
         it.each([
-            [false, 'Retry without filter and filterIdOrName, keeping the other arguments, and'],
-            [
-                true,
-                'Retry without filter and filterIdOrName, with responsibleUserFiltering "all", since the saved filter chose the assignees, and',
-            ],
+            [false, 'keeping the other arguments'],
+            [true, 'with responsibleUserFiltering "all" (the saved filter set assignees)'],
         ])(
             'widens the assignees in its retry advice only for a saved filter that chose them (%s)',
             async (savedFilterAssignees, advice) => {
@@ -664,16 +662,19 @@ End of description.`)
                     { ...inside, id: 'task-2', projectId: 'project-2' },
                 ])
 
-                await expect(
-                    getTasksByFilter({
-                        client,
-                        query: 'p1',
-                        limit: 10,
-                        cursor: undefined,
-                        scope,
-                        savedFilterAssignees,
-                    }),
-                ).rejects.toThrow(advice)
+                const error = await getTasksByFilter({
+                    client,
+                    query: 'p1',
+                    limit: 10,
+                    cursor: undefined,
+                    scope,
+                    savedFilterAssignees,
+                }).catch((caught: unknown) => caught)
+
+                // The model gets all of it: the formatter cuts longer messages short.
+                expect(formatToolExecutionError(error)).toBe(
+                    `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter, filterIdOrName and cursor, ${advice}, and apply the filter yourself.`,
+                )
             },
         )
 

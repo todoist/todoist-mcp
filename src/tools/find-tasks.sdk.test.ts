@@ -73,7 +73,7 @@ describe('A filter inside a project, through the real SDK', () => {
         // The model gets the whole advice, which keeps the IDs that make the search exact,
         // and the assignees this search set.
         expect(formatToolExecutionError(error)).toContain(
-            'Retry without filter and filterIdOrName, keeping the other arguments, and apply the filter yourself.',
+            'Retry without filter, filterIdOrName and cursor, keeping the other arguments, and apply the filter yourself.',
         )
     })
 })

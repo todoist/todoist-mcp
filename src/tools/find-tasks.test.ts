@@ -2041,28 +2041,40 @@ ${'Background notes. '.repeat(100)}`
         })
 
         // Retry advice that widened to every assignee would undo an explicit choice.
-        it("should not mark the assignees as the saved filter's when the caller set them", async () => {
-            mockResolveFilter.mockResolvedValue({
-                filterId: 'filter-1',
-                filterName: 'My Filter',
-                filterQuery: 'p1',
-            })
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+        it.each([
+            ['responsibleUserFiltering', { responsibleUserFiltering: 'unassignedOrMe' as const }],
+            ['responsibleUser', { responsibleUser: 'John Doe' }],
+        ])(
+            "should not mark the assignees as the saved filter's when the caller set %s",
+            async (_, assignees) => {
+                mockResolveFilter.mockResolvedValue({
+                    filterId: 'filter-1',
+                    filterName: 'My Filter',
+                    filterQuery: 'p1',
+                })
+                mockResolveUserNameToId.mockResolvedValue({
+                    userId: 'specific-user-id',
+                    displayName: 'John Doe',
+                    email: 'john@example.com',
+                })
+                mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
 
-            await findTasks.execute(
-                {
-                    filterIdOrName: 'My Filter',
-                    projectId: TEST_IDS.PROJECT_TEST,
-                    responsibleUserFiltering: 'unassignedOrMe',
-                    limit: 10,
-                },
-                mockTodoistApi,
-            )
+                await findTasks.execute(
+                    {
+                        filterIdOrName: 'My Filter',
+                        projectId: TEST_IDS.PROJECT_TEST,
+                        limit: 10,
+                        ...assignees,
+                    },
+                    mockTodoistApi,
+                )
 
-            expect(mockGetTasksByFilter.mock.calls[0]?.[0]).not.toHaveProperty(
-                'savedFilterAssignees',
-            )
-        })
+                const call = mockGetTasksByFilter.mock.calls[0]?.[0]
+                expect(call).not.toHaveProperty('savedFilterAssignees')
+                // The caller's assignees narrow the query, so a retry that keeps them stays exact.
+                expect(call?.query).toMatch(/assigned to/)
+            },
+        )
 
         it('should combine resolved filter query with searchText', async () => {
             mockResolveFilter.mockResolvedValue({
