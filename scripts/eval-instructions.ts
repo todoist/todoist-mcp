@@ -365,6 +365,24 @@ const SCENARIOS: Scenario[] = [
         guards: 'input field description: join filter conditions with &, | and !',
     },
     {
+        // A name can match several projects; the ID can't, and find-tasks takes both.
+        id: 'filter-inside-project',
+        prompt: 'Find the overdue or priority 1 tasks in project 6XRoad0001.',
+        expect: [ToolNames.FIND_TASKS],
+        // Looking the project up first is reasonable; the stub gives its name.
+        context: EVAL_ROADMAP_LOOKUP,
+        check: (input) => {
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            if (input.projectId !== EVAL_ROADMAP_PROJECT_ID) {
+                return `projectId not passed: ${JSON.stringify(input)}`
+            }
+            return /overdue/i.test(filter) && /p1/i.test(filter) && !filter.includes('#')
+                ? null
+                : `filter doesn't keep both conditions alone: ${filter}`
+        },
+        guards: 'input field description: add projectId to a filter to search inside one',
+    },
+    {
         id: 'label-by-name',
         prompt: 'Show me my tasks labelled urgent.',
         expect: [ToolNames.FIND_TASKS, ToolNames.FIND_LABELS],

@@ -640,6 +640,9 @@ End of description.`)
             ['project', { projectId: 'project-2' }],
             ['section', { sectionId: 'section-2' }],
             ['parent', { parentId: 'parent-2' }],
+            // What an API ignoring the container returns most: no section, or a top-level task.
+            ['section, as none', { sectionId: null }],
+            ['parent, as none', { parentId: null }],
         ])('fails when a task is outside the %s', async (_, outsideFields) => {
             const client = clientReturning([inside, { ...inside, id: 'task-2', ...outsideFields }])
 

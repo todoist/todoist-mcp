@@ -1786,6 +1786,7 @@ ${'Background notes. '.repeat(100)}`
                 expect.objectContaining({
                     query: '(today) & (@Errands) & !assigned to: others',
                     cursor: 'api-cursor',
+                    scope: expect.objectContaining({ projectId: TEST_IDS.PROJECT_TEST }),
                 }),
             )
             expect(mockTodoistApi.getLabels).not.toHaveBeenCalled()
@@ -1858,6 +1859,40 @@ ${'Background notes. '.repeat(100)}`
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith(
                 expect.objectContaining({ query: '!assigned to: others' }),
+            )
+        })
+
+        it.each([
+            ['a blank saved filter', { filterIdOrName: 'My Filter' }],
+            ['a raw filter', { filter: 'p1' }],
+        ])('should keep the project when %s is searched for an assignee', async (_, filterArgs) => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: '  ',
+            })
+            mockResolveUserNameToId.mockResolvedValue({
+                userId: 'other-user',
+                displayName: 'Ada Other',
+                email: 'ada@example.com',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    ...filterArgs,
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    responsibleUser: 'Ada Other',
+                    limit: 10,
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getTasksByFilter).not.toHaveBeenCalled()
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: expect.objectContaining({ projectId: TEST_IDS.PROJECT_TEST }),
+                }),
             )
         })
 

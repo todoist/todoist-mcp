@@ -48,7 +48,7 @@ const ArgsSchema = {
         .string()
         .optional()
         .describe(
-            'Find tasks in this project. Project ID should be an ID string, or the text "inbox", for inbox tasks.',
+            'Find tasks in this project. Project ID should be an ID string, or the text "inbox", for inbox tasks. With filter too: an ID goes here, never in the filter.',
         ),
     sectionId: z.string().optional().describe('Find tasks in this section.'),
     parentId: z.string().optional().describe('Find subtasks of this parent task.'),
@@ -78,7 +78,7 @@ const ArgsSchema = {
         .optional()
         .describe(
             'A raw Todoist filter query string (e.g. "today", "p1", "##Work", "(today | overdue) & p1"). ' +
-                'Join conditions with &, | and !. Add projectId, sectionId or parentId to search inside one. Cannot be used with filterIdOrName.',
+                'Join conditions with &, | and !. Cannot be used with filterIdOrName.',
         ),
     filterIdOrName: z
         .string()
@@ -234,7 +234,7 @@ const findTasks = {
         }
 
         // If only responsibleUid is provided (without containers or raw filter), use responsible user filtering
-        if (resolvedAssigneeId && !searchText && !hasLabels && !resolvedFilter) {
+        if (resolvedAssigneeId && !searchText && !hasLabels && !resolvedFilter && !hasContainer) {
             const responsibleUserFilter = buildResponsibleUserQueryFilter({
                 resolvedAssigneeId,
                 assigneeEmail,
