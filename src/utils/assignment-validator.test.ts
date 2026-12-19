@@ -1,4 +1,4 @@
-import type { TodoistApi } from '@todoist/sdk'
+import { type TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { AssignmentErrorType, assignmentValidator } from './assignment-validator.js'
 import { createMockProject, createMockUser } from './test-helpers.js'
@@ -156,6 +156,35 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
             error: { type: AssignmentErrorType.PERMISSION_DENIED },
         })
         expect(client.getProjectCollaborators).not.toHaveBeenCalled()
+    })
+
+    it('says permission was denied for every task in a project the batch cannot read, reading it once', async () => {
+        client.getProject.mockRejectedValue(new Error('Forbidden'))
+
+        const results = await assignmentValidator.validateBulkAssignment(client, [
+            { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
+            { taskId: 't2', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
+        ])
+
+        expect(results.map((result) => result.error?.type)).toEqual([
+            AssignmentErrorType.PERMISSION_DENIED,
+            AssignmentErrorType.PERMISSION_DENIED,
+        ])
+        expect(client.getProject).toHaveBeenCalledTimes(1)
+    })
+
+    it('passes a rate limit on the target project through rather than calling it a refusal', async () => {
+        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
+            error_extra: { retry_after: 60 },
+        })
+        client.getProject.mockRejectedValue(tooManyRequests)
+
+        await expect(
+            assignmentValidator.validateBulkAssignment(client, [
+                { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
+                { taskId: 't2', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
+            ]),
+        ).rejects.toBe(tooManyRequests)
     })
 
     it('prefers an exact name on another project over a partial match on the target', async () => {

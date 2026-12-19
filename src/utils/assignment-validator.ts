@@ -1,5 +1,5 @@
 import type { TodoistApi } from '@todoist/sdk'
-import { AmbiguousUserError } from '../tool-execution-error.js'
+import { AmbiguousUserError, getRateLimitDetails } from '../tool-execution-error.js'
 import { type Project } from '../tool-helpers.js'
 import { type ResolvedUser, userResolver } from './user-resolver.js'
 
@@ -75,7 +75,9 @@ export class AssignmentValidator {
         let targetProject: Project
         try {
             targetProject = await lookUpProject(projectId)
-        } catch (_error) {
+        } catch (error) {
+            // A rate limit is no verdict on the project: it ends the call, so the model waits.
+            if (getRateLimitDetails(error)) throw error
             return permissionDenied()
         }
         if (!targetProject.isShared) {
