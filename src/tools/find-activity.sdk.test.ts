@@ -9,11 +9,13 @@ describe('Activity priorities through the real SDK', () => {
             baseUrl: 'https://todoist.invalid',
             customFetch: async (url) => {
                 const path = new URL(url).pathname
-                if (path === '/api/v1/activities') {
+                // The SDK reads activity logs from API v1.12, which sends each event's ID as a string.
+                if (path === '/api/v1.12/activities') {
                     return toFetchResponse({
                         results: [
                             {
-                                id: 1,
+                                // Past Number.MAX_SAFE_INTEGER, so rounding would change it.
+                                id: '2173188152608242321713624147913927480',
                                 object_type: 'item',
                                 object_id: 'task-1',
                                 event_type: 'updated',
@@ -34,6 +36,7 @@ describe('Activity priorities through the real SDK', () => {
 
         const result = await findActivity.execute({ limit: 20 }, client)
 
+        expect(result.structuredContent.events[0]?.id).toBe('2173188152608242321713624147913927480')
         expect(result.structuredContent.events[0]?.extraData).toEqual({
             content: 'Ship it',
             priority: 'p1',
