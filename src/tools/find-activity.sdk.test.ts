@@ -9,11 +9,12 @@ describe('Activity priorities through the real SDK', () => {
             baseUrl: 'https://todoist.invalid',
             customFetch: async (url) => {
                 const path = new URL(url).pathname
-                if (path === '/api/v1/activities') {
+                // The SDK reads activity logs from API v1.12, which sends each event's ID as a string.
+                if (path === '/api/v1.12/activities') {
                     return toFetchResponse({
                         results: [
                             {
-                                id: 1,
+                                id: '1',
                                 object_type: 'item',
                                 object_id: 'task-1',
                                 event_type: 'updated',
