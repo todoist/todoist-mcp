@@ -748,6 +748,19 @@ const INSIGHTS_PLAN_REFUSALS = {
 }
 
 /**
+ * Whether project health refused a project for not being in a workspace: a personal
+ * project, or an ID that matches none. Progress tells the two apart.
+ */
+export function isPersonalProjectHealthRefusal(error: unknown): boolean {
+    const info = extractApiErrorInfo(error)
+    return (
+        info?.statusCode === 400 &&
+        info.tag?.toUpperCase() === 'BAD_REQUEST' &&
+        /only available for workspace projects/i.test(info.message ?? '')
+    )
+}
+
+/**
  * Explains project insights' refusals of a project's kind or plan, so the model stops
  * and tells the user rather than retrying. Project health covers only workspace
  * projects; the rest needs Pro for a personal project and Business for a workspace.
@@ -762,14 +775,9 @@ export function explainProjectInsightsRefusal(
     const info = extractApiErrorInfo(error)
     const tag = info?.tag?.toUpperCase()
     const says = (explanation: RegExp) => explanation.test(info?.message ?? '')
-    if (
-        scope === 'health' &&
-        info?.statusCode === 400 &&
-        tag === 'BAD_REQUEST' &&
-        says(/only available for workspace projects/i)
-    ) {
+    if (scope === 'health' && isPersonalProjectHealthRefusal(error)) {
         return new ProjectInsightsUnavailableError(
-            `Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, ${ToolNames.GET_PROJECT_ACTIVITY_STATS} gives completion counts on Pro (not Pro Legacy).`,
+            'Project health only covers workspace projects on a Business plan, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help.',
             error,
         )
     }

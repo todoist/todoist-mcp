@@ -91,7 +91,7 @@ describe('analyze-project-health tool', () => {
             .catch((caught: unknown) => caught)
 
         expect(formatToolExecutionError(error)).toBe(
-            'Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, get-project-activity-stats gives completion counts on Pro (not Pro Legacy).',
+            'Project health only covers workspace projects on a Business plan, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help.',
         )
     })
 })
