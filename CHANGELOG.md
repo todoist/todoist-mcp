@@ -1,3 +1,13 @@
+## [26.0.0](https://github.com/todoist/todoist-mcp/compare/v25.0.0...v26.0.0) (2026-12-19)
+
+### ⚠ BREAKING CHANGES
+
+* Answer project health with progress for personal projects (#891)
+
+### Features
+
+* Answer project health with progress for personal projects ([#891](https://github.com/todoist/todoist-mcp/issues/891)) ([b2fc9be](https://github.com/todoist/todoist-mcp/commit/b2fc9beaf8787510e7f42aec009b94e1adc002e2))
+
 ## [25.0.0](https://github.com/todoist/todoist-mcp/compare/v24.4.0...v25.0.0) (2026-12-19)
 
 ### ⚠ BREAKING CHANGES
