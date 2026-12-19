@@ -6,6 +6,7 @@ import {
     type Comment,
     type CurrentUser,
     type GetLabelsArgs,
+    type GetTasksByFilterArgs,
     type GetLabelsResponse,
     type GetProjectsArgs,
     type GetProjectsResponse,
@@ -722,19 +723,49 @@ export function normalizePaginationCursor(cursor: string | undefined): string | 
     return normalizedCursor && normalizedCursor !== '0' ? cursor : undefined
 }
 
+/** The project, section or parent task a filter search keeps its matches inside. */
+type FilterScope = Pick<GetTasksByFilterArgs, 'projectId' | 'sectionId' | 'parentId'>
+
 async function getTasksByFilter({
     client,
     query,
     limit,
     cursor,
+    scope,
 }: {
     client: TodoistApi
     query: string
     limit: number | undefined
     cursor: string | undefined
+    scope?: FilterScope
 }) {
-    const { results, nextCursor } = await client.getTasksByFilter({ query, cursor, limit })
+    const { results, nextCursor } = await client.getTasksByFilter({
+        query,
+        cursor,
+        limit,
+        ...scope,
+    })
+    if (scope) assertWithinScope(results, scope)
     return { tasks: results.map(mapTask), nextCursor }
+}
+
+/**
+ * The API ignores query parameters it doesn't know, so one that can't narrow a filter
+ * would return matches from every project. Fail instead of passing those off as the
+ * container's.
+ */
+function assertWithinScope(tasks: Task[], { projectId, sectionId, parentId }: FilterScope) {
+    const outside = tasks.some(
+        (task) =>
+            (projectId !== undefined && task.projectId !== projectId) ||
+            (sectionId !== undefined && task.sectionId !== sectionId) ||
+            (parentId !== undefined && task.parentId !== parentId),
+    )
+    if (outside) {
+        throw new Error(
+            'The Todoist API returned tasks outside the requested projectId, sectionId or parentId, so it could not narrow the filter. Retry without them, and name the project or section in the filter instead, such as "##ProjectName" or "/SectionName".',
+        )
+    }
 }
 
 /**

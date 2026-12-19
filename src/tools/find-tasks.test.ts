@@ -1704,26 +1704,92 @@ ${'Background notes. '.repeat(100)}`
             })
         })
 
-        it('should throw an error when filter is combined with projectId', async () => {
-            await expect(
-                findTasks.execute(
-                    { filter: 'today', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId.',
+        it('should search a filter inside a project, without looking the user up', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filter: 'today', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith({
+                client: mockTodoistApi,
+                query: '(today) & !assigned to: others',
+                cursor: undefined,
+                limit: 10,
+                scope: {
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    sectionId: undefined,
+                    parentId: undefined,
+                },
+            })
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getTasks).not.toHaveBeenCalled()
+        })
+
+        it('should search a filter inside the inbox by its ID', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute({ filter: 'p1', projectId: 'inbox', limit: 10 }, mockTodoistApi)
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: {
+                        projectId: TEST_IDS.PROJECT_INBOX,
+                        sectionId: undefined,
+                        parentId: undefined,
+                    },
+                }),
             )
         })
 
-        it('should throw an error when filter is combined with sectionId', async () => {
-            await expect(
-                findTasks.execute(
-                    { filter: 'p1', sectionId: TEST_IDS.SECTION_1, limit: 10 },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId.',
+        it('should search a filter inside a section and parent, ignoring an empty project ID', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    filter: 'p1',
+                    projectId: '',
+                    sectionId: TEST_IDS.SECTION_1,
+                    parentId: TEST_IDS.TASK_1,
+                    limit: 10,
+                },
+                mockTodoistApi,
             )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    scope: {
+                        projectId: undefined,
+                        sectionId: TEST_IDS.SECTION_1,
+                        parentId: TEST_IDS.TASK_1,
+                    },
+                }),
+            )
+        })
+
+        it('should page a filter inside a project with the API cursor, adding labels to the query', async () => {
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                {
+                    filter: 'today',
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    labels: ['Errands'],
+                    cursor: 'api-cursor',
+                    limit: 10,
+                },
+                mockTodoistApi,
+            )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    query: '(today) & (@Errands) & !assigned to: others',
+                    cursor: 'api-cursor',
+                }),
+            )
+            expect(mockTodoistApi.getLabels).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getSharedLabels).not.toHaveBeenCalled()
         })
 
         it('should pass filter through without appending user filter when responsibleUserFiltering is "all"', async () => {
@@ -1912,19 +1978,30 @@ ${'Background notes. '.repeat(100)}`
             ).rejects.toThrow('Filter "nonexistent" not found.')
         })
 
-        it('should throw an error when filterIdOrName is combined with projectId', async () => {
-            await expect(
-                findTasks.execute(
-                    {
-                        filterIdOrName: 'My Filter',
-                        projectId: TEST_IDS.PROJECT_TEST,
-                        limit: 10,
-                    },
-                    mockTodoistApi,
-                ),
-            ).rejects.toThrow(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId.',
+        it('should search a saved filter inside a project, keeping its own assignee rules', async () => {
+            mockResolveFilter.mockResolvedValue({
+                filterId: 'filter-1',
+                filterName: 'My Filter',
+                filterQuery: 'p1',
+            })
+            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+
+            await findTasks.execute(
+                { filterIdOrName: 'My Filter', projectId: TEST_IDS.PROJECT_TEST, limit: 10 },
+                mockTodoistApi,
             )
+
+            expect(mockGetTasksByFilter).toHaveBeenCalledWith({
+                client: mockTodoistApi,
+                query: '(p1)',
+                cursor: undefined,
+                limit: 10,
+                scope: {
+                    projectId: TEST_IDS.PROJECT_TEST,
+                    sectionId: undefined,
+                    parentId: undefined,
+                },
+            })
         })
 
         it('should combine resolved filter query with searchText', async () => {

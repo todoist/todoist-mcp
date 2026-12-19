@@ -4,6 +4,7 @@ import {
     compileWildcardQuery,
     createMoveTaskArgs,
     fetchAllPages,
+    getTasksByFilter,
     mapProject,
     mapTask,
     matchesWildcardQuery,
@@ -595,6 +596,85 @@ End of description.`)
             })
             expect(result).toHaveLength(1)
             expect(result[0]?.id).toBe('sect-1')
+        })
+    })
+
+    describe('getTasksByFilter inside a container', () => {
+        const scope = { projectId: 'project-1', sectionId: 'section-1', parentId: 'parent-1' }
+        const inside = createMockTask({
+            id: 'task-1',
+            projectId: 'project-1',
+            sectionId: 'section-1',
+            parentId: 'parent-1',
+        })
+
+        function clientReturning(tasks: ReturnType<typeof createMockTask>[]) {
+            return {
+                getTasksByFilter: vi.fn().mockResolvedValue({ results: tasks, nextCursor: 'next' }),
+            } as unknown as Mocked<TodoistApi>
+        }
+
+        it('sends the container and returns tasks inside it', async () => {
+            const client = clientReturning([inside])
+
+            const result = await getTasksByFilter({
+                client,
+                query: 'p1',
+                limit: 10,
+                cursor: undefined,
+                scope,
+            })
+
+            expect(client.getTasksByFilter).toHaveBeenCalledWith({
+                query: 'p1',
+                cursor: undefined,
+                limit: 10,
+                ...scope,
+            })
+            expect(result.tasks.map((task) => task.id)).toEqual(['task-1'])
+            expect(result.nextCursor).toBe('next')
+        })
+
+        // An API that ignores the container returns matches from every project.
+        it.each([
+            ['project', { projectId: 'project-2' }],
+            ['section', { sectionId: 'section-2' }],
+            ['parent', { parentId: 'parent-2' }],
+        ])('fails when a task is outside the %s', async (_, outsideFields) => {
+            const client = clientReturning([inside, { ...inside, id: 'task-2', ...outsideFields }])
+
+            await expect(
+                getTasksByFilter({ client, query: 'p1', limit: 10, cursor: undefined, scope }),
+            ).rejects.toThrow(
+                'returned tasks outside the requested projectId, sectionId or parentId',
+            )
+        })
+
+        it('checks only the IDs it was given', async () => {
+            const client = clientReturning([{ ...inside, sectionId: null, parentId: null }])
+
+            const result = await getTasksByFilter({
+                client,
+                query: 'p1',
+                limit: 10,
+                cursor: undefined,
+                scope: { projectId: 'project-1' },
+            })
+
+            expect(result.tasks).toHaveLength(1)
+        })
+
+        it('checks nothing without a container', async () => {
+            const client = clientReturning([{ ...inside, projectId: 'project-2' }])
+
+            const result = await getTasksByFilter({
+                client,
+                query: 'p1',
+                limit: 10,
+                cursor: undefined,
+            })
+
+            expect(result.tasks).toHaveLength(1)
         })
     })
 })

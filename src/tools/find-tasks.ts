@@ -78,14 +78,14 @@ const ArgsSchema = {
         .optional()
         .describe(
             'A raw Todoist filter query string (e.g. "today", "p1", "##Work", "(today | overdue) & p1"). ' +
-                'Join conditions with &, | and !. Cannot be used with projectId, sectionId, parentId, or filterIdOrName.',
+                'Join conditions with &, | and !. Add projectId, sectionId or parentId to search inside one. Cannot be used with filterIdOrName.',
         ),
     filterIdOrName: z
         .string()
         .optional()
         .describe(
             "The ID or name of a saved Todoist filter. The filter's query will be fetched and used to find tasks. " +
-                'Cannot be used with the `filter` parameter, projectId, sectionId, or parentId.',
+                'Add projectId, sectionId or parentId to search inside one. Cannot be used with the `filter` parameter.',
         ),
     ...LabelsSchema,
 }
@@ -128,12 +128,9 @@ const findTasks = {
             )
         }
 
-        const isContainerSearch = Boolean(projectId || sectionId || parentId)
-        if ((filter || filterIdOrName) && isContainerSearch) {
-            throw new Error(
-                'The `filter`/`filterIdOrName` parameter cannot be combined with projectId, sectionId, or parentId. Use filter syntax instead (e.g. "##ProjectName").',
-            )
-        }
+        const hasContainer = Boolean(projectId || sectionId || parentId)
+        // A filter inside a container goes to the filter endpoint, which narrows to it.
+        const isContainerSearch = hasContainer && !filter && !filterIdOrName
 
         // A container search resumes from where its cursor says, with the API label it
         // started with; only a new search looks the label up, alongside the user.
@@ -292,12 +289,25 @@ const findTasks = {
             query = appendToQuery(query, responsibleUserFilter)
         }
 
+        // An empty ID narrows nothing, as on the container path. Only the inbox alias needs
+        // the user, to find the inbox's ID.
+        const scope = hasContainer
+            ? {
+                  projectId: projectId
+                      ? await resolveInboxProjectId({ projectId, user: currentUser, client })
+                      : undefined,
+                  sectionId: sectionId || undefined,
+                  parentId: parentId || undefined,
+              }
+            : undefined
+
         // Execute filter query
         const { tasks: filteredTasks, nextCursor } = await getTasksByFilter({
             client,
             query: query || 'all',
             cursor: normalizedCursor,
             limit: args.limit,
+            scope,
         }).catch((error: unknown) => {
             throw isInvalidSearchQueryError(error) ? withSavedFilter(error) : error
         })
