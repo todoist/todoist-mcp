@@ -1,3 +1,9 @@
+## [26.0.1](https://github.com/todoist/todoist-mcp/compare/v26.0.0...v26.0.1) (2026-12-19)
+
+### Performance Improvements
+
+* Check a project is shared before resolving its assignee ([#892](https://github.com/todoist/todoist-mcp/issues/892)) ([194876e](https://github.com/todoist/todoist-mcp/commit/194876eb3caa89ae8f9d7f2dab7f08d924a66949))
+
 ## [26.0.0](https://github.com/todoist/todoist-mcp/compare/v25.0.0...v26.0.0) (2026-12-19)
 
 ### ⚠ BREAKING CHANGES
