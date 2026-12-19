@@ -1,7 +1,12 @@
-import type { TodoistApi } from '@todoist/sdk'
-import { AmbiguousUserError } from '../tool-execution-error.js'
+import { isPersonalProject, type Task, type TodoistApi } from '@todoist/sdk'
+import {
+    AmbiguousUserError,
+    getRateLimitDetails,
+    longerRateLimit,
+} from '../tool-execution-error.js'
 import { type Project } from '../tool-helpers.js'
-import { type ResolvedUser, userResolver } from './user-resolver.js'
+import { executeWithRetry } from './retry.js'
+import { quote, type ResolvedUser, userResolver } from './user-resolver.js'
 
 export const AssignmentErrorType = {
     USER_NOT_FOUND: 'USER_NOT_FOUND',
@@ -44,6 +49,44 @@ export type AssignmentLookups = {
     lookUpProject?: (projectId: string) => Promise<Project>
 }
 
+/**
+ * Reads each project at most once for a batch of assignments, retrying a passing
+ * server failure so it doesn't fail every task in the project. Unlike
+ * `createProjectLookup`, it skips the explanation of a missing project, which
+ * the validator reports as denied either way.
+ */
+export function createAssignmentProjectLookup(
+    client: TodoistApi,
+): (id: string) => Promise<Project> {
+    const projects = new Map<string, Promise<Project>>()
+    // Once the API rate limits a read, no project is read or retried again, and
+    // every lookup fails on that limit: further reads would only extend it.
+    let rateLimit: unknown
+    const read = async (id: string) => {
+        if (rateLimit !== undefined) throw rateLimit
+        let project: Project
+        try {
+            project = await client.getProject(id)
+        } catch (error) {
+            if (getRateLimitDetails(error)) rateLimit = longerRateLimit(rateLimit, error)
+            // A 503 that lands after the rate limit ends on it too, rather than backing off.
+            throw rateLimit ?? error
+        }
+        // Nor does a read that succeeds after it go on to read collaborators.
+        if (rateLimit !== undefined) throw rateLimit
+        return project
+    }
+    return (id) => {
+        if (rateLimit !== undefined) return Promise.reject(rateLimit)
+        let project = projects.get(id)
+        if (!project) {
+            project = executeWithRetry(() => read(id))
+            projects.set(id, project)
+        }
+        return project
+    }
+}
+
 export class AssignmentValidator {
     /**
      * Validate a single assignment operation
@@ -54,6 +97,59 @@ export class AssignmentValidator {
         { lookUpProject = (id) => client.getProject(id) }: AssignmentLookups = {},
     ): Promise<ValidationResult> {
         const { taskId, projectId, responsibleUid } = assignment
+        const permissionDenied = (resolvedUser?: ResolvedUser): ValidationResult => ({
+            isValid: false,
+            taskId,
+            projectId,
+            resolvedUser,
+            error: {
+                type: AssignmentErrorType.PERMISSION_DENIED,
+                message: 'Permission denied or API error occurred',
+                suggestions: [
+                    'Check your API permissions',
+                    'Verify you have access to the project',
+                    'Try again later if this is a temporary API issue',
+                ],
+            },
+        })
+
+        // Only a shared project has assignees, so settle that before resolving the
+        // person, which can read the collaborators of every shared project.
+        let targetProject: Project
+        try {
+            targetProject = await lookUpProject(projectId)
+        } catch (error) {
+            // A rate limit is no verdict on the project: it ends the call, so the model waits.
+            if (getRateLimitDetails(error)) throw error
+            return permissionDenied()
+        }
+        if (isPersonalProject(targetProject) && targetProject.inboxProject) {
+            return {
+                isValid: false,
+                taskId,
+                projectId,
+                error: {
+                    type: AssignmentErrorType.PROJECT_NOT_SHARED,
+                    message:
+                        'Tasks in the Inbox cannot have assignees: the Inbox cannot be shared. Move the task to a shared project first.',
+                },
+            }
+        }
+        if (!targetProject.isShared) {
+            return {
+                isValid: false,
+                taskId,
+                projectId,
+                error: {
+                    type: AssignmentErrorType.PROJECT_NOT_SHARED,
+                    message: `Project ${quote(targetProject.name)} is not shared. Task assignments require a shared project with collaborators. Share the project with at least one other person to enable assignments.`,
+                    suggestions: [
+                        'Share the project with at least one collaborator to enable assignments',
+                        'Use find-project-collaborators to check project sharing status',
+                    ],
+                },
+            }
+        }
 
         // The assignee has to be a collaborator on this project, so look there first.
         // The account-wide lookup reads the collaborators of every shared project, one
@@ -94,28 +190,7 @@ export class AssignmentValidator {
             }
         }
 
-        // Validate the project exists and is accessible
         try {
-            const targetProject = await lookUpProject(projectId)
-
-            // Check if project is shared (required for assignments)
-            if (!targetProject.isShared) {
-                return {
-                    isValid: false,
-                    taskId,
-                    projectId,
-                    resolvedUser,
-                    error: {
-                        type: AssignmentErrorType.PROJECT_NOT_SHARED,
-                        message: `Project "${targetProject.name}" is not shared. Task assignments require a shared project with collaborators. Share the project with at least one other person to enable assignments.`,
-                        suggestions: [
-                            'Share the project with at least one collaborator to enable assignments',
-                            'Use find-project-collaborators to check project sharing status',
-                        ],
-                    },
-                }
-            }
-
             // Validate the user is a collaborator on this specific project
             const isCollaborator = await userResolver.validateProjectCollaborator(
                 client,
@@ -131,7 +206,7 @@ export class AssignmentValidator {
                     resolvedUser,
                     error: {
                         type: AssignmentErrorType.USER_NOT_COLLABORATOR,
-                        message: `User "${resolvedUser.displayName}" is not a collaborator on project "${targetProject.name}"`,
+                        message: `User ${quote(resolvedUser.displayName)} is not a collaborator on project ${quote(targetProject.name)}`,
                         suggestions: [
                             'Invite the user to collaborate on this project first',
                             'Check if the user has been removed from the project',
@@ -145,7 +220,8 @@ export class AssignmentValidator {
             if (taskId) {
                 try {
                     await client.getTask(taskId)
-                } catch (_error) {
+                } catch (error) {
+                    if (getRateLimitDetails(error)) throw error
                     return {
                         isValid: false,
                         taskId,
@@ -170,22 +246,9 @@ export class AssignmentValidator {
                 projectId,
                 resolvedUser,
             }
-        } catch (_error) {
-            return {
-                isValid: false,
-                taskId,
-                projectId,
-                resolvedUser,
-                error: {
-                    type: AssignmentErrorType.PERMISSION_DENIED,
-                    message: 'Permission denied or API error occurred',
-                    suggestions: [
-                        'Check your API permissions',
-                        'Verify you have access to the project',
-                        'Try again later if this is a temporary API issue',
-                    ],
-                },
-            }
+        } catch (error) {
+            if (getRateLimitDetails(error)) throw error
+            return permissionDenied(resolvedUser)
         }
     }
 
@@ -196,12 +259,23 @@ export class AssignmentValidator {
         client: TodoistApi,
         assignments: Assignment[],
     ): Promise<ValidationResult[]> {
-        // Process assignments in parallel for better performance
-        const validationPromises = assignments.map((assignment) =>
-            this.validateAssignment(client, assignment),
+        // Process assignments in parallel, reading each project once for the batch.
+        const lookUpProject = createAssignmentProjectLookup(client)
+        const settled = await Promise.allSettled(
+            assignments.map((assignment) =>
+                this.validateAssignment(client, assignment, { lookUpProject }),
+            ),
         )
-
-        return Promise.all(validationPromises)
+        // Every validation has settled, so the longest rate limit among them is known.
+        const rejections = settled.flatMap((result) =>
+            result.status === 'rejected' ? [result.reason] : [],
+        )
+        const rateLimit = rejections
+            .filter((reason) => getRateLimitDetails(reason))
+            .reduce<unknown>(longerRateLimit, undefined)
+        if (rateLimit !== undefined) throw rateLimit
+        if (rejections.length > 0) throw rejections[0]
+        return settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
     }
 
     /**
@@ -223,6 +297,7 @@ export class AssignmentValidator {
         client: TodoistApi,
         taskId: string,
         responsibleUid: string | null,
+        lookups: AssignmentLookups = {},
     ): Promise<ValidationResult> {
         // If responsibleUid is null, it's an unassignment - always valid
         if (responsibleUid === null) {
@@ -232,15 +307,13 @@ export class AssignmentValidator {
             }
         }
 
-        // Get the task to find its project
+        // Get the task to find its project. Only this read is caught: a rate limit
+        // from validating the assignment must reach the caller as one.
+        let task: Task
         try {
-            const task = await client.getTask(taskId)
-            return this.validateAssignment(client, {
-                taskId,
-                projectId: task.projectId,
-                responsibleUid,
-            })
-        } catch (_error) {
+            task = await client.getTask(taskId)
+        } catch (error) {
+            if (getRateLimitDetails(error)) throw error
             return {
                 isValid: false,
                 taskId,
@@ -255,6 +328,11 @@ export class AssignmentValidator {
                 },
             }
         }
+        return this.validateAssignment(
+            client,
+            { taskId, projectId: task.projectId, responsibleUid },
+            lookups,
+        )
     }
 
     /**

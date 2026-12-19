@@ -1,7 +1,7 @@
 import type { Task } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ErrorWithContext, getRateLimitDetails, usableRetryAfter } from '../tool-execution-error.js'
+import { ErrorWithContext, getRateLimitDetails, longerRateLimit } from '../tool-execution-error.js'
 import {
     type Assignment,
     assignmentValidator,
@@ -102,11 +102,7 @@ const manageAssignments = {
         // The one with the longest delay, so the model isn't told to resume too early.
         let rateLimited: unknown
         const noteRateLimit = (error: unknown) => {
-            if (!getRateLimitDetails(error)) return
-            const delay = usableRetryAfter(error) ?? -1
-            if (rateLimited === undefined || delay > (usableRetryAfter(rateLimited) ?? -1)) {
-                rateLimited = error
-            }
+            if (getRateLimitDetails(error)) rateLimited = longerRateLimit(rateLimited, error)
         }
         const allFailed = (message: string) =>
             rateLimited === undefined
@@ -251,10 +247,15 @@ const manageAssignments = {
         }
 
         // Validate all assignments
-        const validationResults = await assignmentValidator.validateBulkAssignment(
-            client,
-            assignments,
-        )
+        // A rate limit ends the call before any task changes; report the longest wait
+        // the batch has met, task lookups included.
+        const validationResults = await assignmentValidator
+            .validateBulkAssignment(client, assignments)
+            .catch((error: unknown) => {
+                if (!getRateLimitDetails(error)) throw error
+                noteRateLimit(error)
+                throw rateLimited
+            })
 
         // Process validation results
         const validAssignments: { assignment: Assignment; validation: ValidationResult }[] = []

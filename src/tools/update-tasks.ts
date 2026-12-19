@@ -6,8 +6,12 @@ import {
     formatBatchItemError,
     getRateLimitDetails,
 } from '../tool-execution-error.js'
-import { isInboxProjectId, mapTask } from '../tool-helpers.js'
-import { AssignmentErrorType, assignmentValidator } from '../utils/assignment-validator.js'
+import { isInboxProjectId, mapTask, type Project } from '../tool-helpers.js'
+import {
+    AssignmentErrorType,
+    assignmentValidator,
+    createAssignmentProjectLookup,
+} from '../utils/assignment-validator.js'
 import { logBatchFailures } from '../utils/batch-failures.js'
 import { getMoveLimiter, getWriteLimiter } from '../utils/concurrency.js'
 import { BatchLimits } from '../utils/constants.js'
@@ -249,8 +253,12 @@ const updateTasks = {
             client,
         )
 
+        // Assignees in the same project share one read of it.
+        const lookUpProject = createAssignmentProjectLookup(client)
         const prepared = await Promise.allSettled(
-            actionable.map(({ task, index }) => prepareTaskUpdate({ task, index, client, inbox })),
+            actionable.map(({ task, index }) =>
+                prepareTaskUpdate({ task, index, client, inbox, lookUpProject }),
+            ),
         )
 
         const ready: PreparedTask[] = []
@@ -757,11 +765,13 @@ async function prepareTaskUpdate({
     index,
     client,
     inbox,
+    lookUpProject,
 }: {
     task: TaskUpdate
     index: number
     client: TodoistApi
     inbox: { projectId?: string; error?: unknown }
+    lookUpProject: (projectId: string) => Promise<Project>
 }): Promise<PreparedTask> {
     const {
         id,
@@ -819,7 +829,7 @@ async function prepareTaskUpdate({
     if (responsibleUser !== undefined) {
         updateArgs = {
             ...updateArgs,
-            assigneeId: await resolveAssigneeId(client, id, responsibleUser),
+            assigneeId: await resolveAssigneeId(client, id, responsibleUser, lookUpProject),
         }
     }
 
@@ -850,6 +860,7 @@ async function resolveAssigneeId(
     client: TodoistApi,
     id: string,
     responsibleUser: string | null,
+    lookUpProject: (projectId: string) => Promise<Project>,
 ): Promise<string | null | undefined> {
     if (responsibleUser === null || responsibleUser === 'unassign') {
         return null
@@ -859,6 +870,7 @@ async function resolveAssigneeId(
         client,
         id,
         responsibleUser,
+        { lookUpProject },
     )
 
     if (!validation.isValid) {
