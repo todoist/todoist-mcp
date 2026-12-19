@@ -249,6 +249,25 @@ describe('Assignment Integration Tests', () => {
             expect(result.structuredContent.updatedTaskIds).toEqual(['task-123'])
         })
 
+        it('should share one project lookup across the tasks it assigns', async () => {
+            await updateTasks.execute(
+                {
+                    tasks: [
+                        { id: 'task-1', responsibleUser: 'jane@example.com' },
+                        { id: 'task-2', responsibleUser: 'jane@example.com' },
+                    ],
+                },
+                mockTodoistApi,
+            )
+
+            const lookups = vi
+                .mocked(assignmentValidator)
+                .validateTaskUpdateAssignment.mock.calls.map((call) => call[3]?.lookUpProject)
+            expect(lookups).toHaveLength(2)
+            expect(lookups[0]).toEqual(expect.any(Function))
+            expect(lookups[1]).toBe(lookups[0])
+        })
+
         it('should unassign task when responsibleUser is "unassign"', async () => {
             await updateTasks.execute(
                 {

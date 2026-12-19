@@ -1,7 +1,8 @@
-import type { TodoistApi } from '@todoist/sdk'
+import { isPersonalProject, type TodoistApi } from '@todoist/sdk'
 import { AmbiguousUserError, getRateLimitDetails } from '../tool-execution-error.js'
 import { type Project } from '../tool-helpers.js'
-import { type ResolvedUser, userResolver } from './user-resolver.js'
+import { executeWithRetry } from './retry.js'
+import { quote, type ResolvedUser, userResolver } from './user-resolver.js'
 
 export const AssignmentErrorType = {
     USER_NOT_FOUND: 'USER_NOT_FOUND',
@@ -44,6 +45,26 @@ export type AssignmentLookups = {
     lookUpProject?: (projectId: string) => Promise<Project>
 }
 
+/**
+ * Reads each project at most once for a batch of assignments, retrying a passing
+ * server failure so it doesn't fail every task in the project. Unlike
+ * `createProjectLookup`, it skips the explanation of a missing project, which
+ * the validator reports as denied either way.
+ */
+export function createAssignmentProjectLookup(
+    client: TodoistApi,
+): (id: string) => Promise<Project> {
+    const projects = new Map<string, Promise<Project>>()
+    return (id) => {
+        let project = projects.get(id)
+        if (!project) {
+            project = executeWithRetry(() => client.getProject(id))
+            projects.set(id, project)
+        }
+        return project
+    }
+}
+
 export class AssignmentValidator {
     /**
      * Validate a single assignment operation
@@ -80,6 +101,18 @@ export class AssignmentValidator {
             if (getRateLimitDetails(error)) throw error
             return permissionDenied()
         }
+        if (isPersonalProject(targetProject) && targetProject.inboxProject) {
+            return {
+                isValid: false,
+                taskId,
+                projectId,
+                error: {
+                    type: AssignmentErrorType.PROJECT_NOT_SHARED,
+                    message:
+                        'Tasks in the Inbox cannot have assignees: the Inbox cannot be shared. Move the task to a shared project first.',
+                },
+            }
+        }
         if (!targetProject.isShared) {
             return {
                 isValid: false,
@@ -87,7 +120,7 @@ export class AssignmentValidator {
                 projectId,
                 error: {
                     type: AssignmentErrorType.PROJECT_NOT_SHARED,
-                    message: `Project "${targetProject.name}" is not shared. Task assignments require a shared project with collaborators. Share the project with at least one other person to enable assignments.`,
+                    message: `Project ${quote(targetProject.name)} is not shared. Task assignments require a shared project with collaborators. Share the project with at least one other person to enable assignments.`,
                     suggestions: [
                         'Share the project with at least one collaborator to enable assignments',
                         'Use find-project-collaborators to check project sharing status',
@@ -151,7 +184,7 @@ export class AssignmentValidator {
                     resolvedUser,
                     error: {
                         type: AssignmentErrorType.USER_NOT_COLLABORATOR,
-                        message: `User "${resolvedUser.displayName}" is not a collaborator on project "${targetProject.name}"`,
+                        message: `User ${quote(resolvedUser.displayName)} is not a collaborator on project ${quote(targetProject.name)}`,
                         suggestions: [
                             'Invite the user to collaborate on this project first',
                             'Check if the user has been removed from the project',
@@ -203,15 +236,7 @@ export class AssignmentValidator {
         assignments: Assignment[],
     ): Promise<ValidationResult[]> {
         // Process assignments in parallel, reading each project once for the batch.
-        const projects = new Map<string, Promise<Project>>()
-        const lookUpProject = (id: string) => {
-            let project = projects.get(id)
-            if (!project) {
-                project = client.getProject(id)
-                projects.set(id, project)
-            }
-            return project
-        }
+        const lookUpProject = createAssignmentProjectLookup(client)
         const validationPromises = assignments.map((assignment) =>
             this.validateAssignment(client, assignment, { lookUpProject }),
         )
@@ -238,6 +263,7 @@ export class AssignmentValidator {
         client: TodoistApi,
         taskId: string,
         responsibleUid: string | null,
+        lookups: AssignmentLookups = {},
     ): Promise<ValidationResult> {
         // If responsibleUid is null, it's an unassignment - always valid
         if (responsibleUid === null) {
@@ -250,11 +276,11 @@ export class AssignmentValidator {
         // Get the task to find its project
         try {
             const task = await client.getTask(taskId)
-            return this.validateAssignment(client, {
-                taskId,
-                projectId: task.projectId,
-                responsibleUid,
-            })
+            return this.validateAssignment(
+                client,
+                { taskId, projectId: task.projectId, responsibleUid },
+                lookups,
+            )
         } catch (_error) {
             return {
                 isValid: false,

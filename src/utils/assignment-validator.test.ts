@@ -1,7 +1,7 @@
 import { type TodoistApi, TodoistRequestError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
 import { AssignmentErrorType, assignmentValidator } from './assignment-validator.js'
-import { createMockProject, createMockUser } from './test-helpers.js'
+import { createApiError, createMockProject, createMockUser } from './test-helpers.js'
 import { userResolver } from './user-resolver.js'
 
 const TARGET_PROJECT_ID = 'target-project'
@@ -185,6 +185,81 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
                 { taskId: 't2', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
             ]),
         ).rejects.toBe(tooManyRequests)
+    })
+
+    it('retries a passing server failure on the target project rather than failing the batch', async () => {
+        client.getProject
+            .mockRejectedValueOnce(createApiError({ status: 503, error: 'Unavailable' }))
+            .mockResolvedValue(
+                createMockProject({ id: TARGET_PROJECT_ID, name: 'Launch', isShared: true }),
+            )
+        vi.useFakeTimers()
+        try {
+            const pending = assignmentValidator.validateBulkAssignment(client, [
+                { taskId: undefined, projectId: TARGET_PROJECT_ID, responsibleUid: 'ada-id' },
+                { taskId: undefined, projectId: TARGET_PROJECT_ID, responsibleUid: 'ada-id' },
+            ])
+            await vi.runAllTimersAsync()
+
+            expect((await pending).map((result) => result.isValid)).toEqual([true, true])
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    it('tells an Inbox task to move to a shared project, since the Inbox cannot be shared', async () => {
+        client.getProject.mockResolvedValue(
+            createMockProject({ id: TARGET_PROJECT_ID, name: 'Inbox', inboxProject: true }),
+        )
+
+        const result = await assignmentValidator.validateTaskCreationAssignment(
+            client,
+            TARGET_PROJECT_ID,
+            'ada@example.com',
+        )
+
+        expect(result).toMatchObject({
+            isValid: false,
+            error: {
+                type: AssignmentErrorType.PROJECT_NOT_SHARED,
+                message:
+                    'Tasks in the Inbox cannot have assignees: the Inbox cannot be shared. Move the task to a shared project first.',
+            },
+        })
+    })
+
+    it("keeps a project name's own double quotes from closing its quotes", async () => {
+        client.getProject.mockResolvedValue(
+            createMockProject({ id: TARGET_PROJECT_ID, name: 'Test "Example"', isShared: false }),
+        )
+
+        const result = await assignmentValidator.validateTaskCreationAssignment(
+            client,
+            TARGET_PROJECT_ID,
+            'ada@example.com',
+        )
+
+        expect(result.error?.message).toMatch(/^Project "Test 'Example'" is not shared\./)
+    })
+
+    it("reads an updated task's project through the lookup it is given", async () => {
+        client.getTask = vi.fn().mockResolvedValue({ id: 't1', projectId: TARGET_PROJECT_ID })
+        const lookUpProject = vi
+            .fn()
+            .mockResolvedValue(
+                createMockProject({ id: TARGET_PROJECT_ID, name: 'Launch', isShared: true }),
+            )
+
+        const result = await assignmentValidator.validateTaskUpdateAssignment(
+            client,
+            't1',
+            'ada-id',
+            { lookUpProject },
+        )
+
+        expect(result.isValid).toBe(true)
+        expect(lookUpProject).toHaveBeenCalledWith(TARGET_PROJECT_ID)
+        expect(client.getProject).not.toHaveBeenCalled()
     })
 
     it('prefers an exact name on another project over a partial match on the target', async () => {
