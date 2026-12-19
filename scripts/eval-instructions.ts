@@ -246,7 +246,7 @@ const SCENARIOS: Scenario[] = [
     },
     {
         id: 'personal-project-progress',
-        prompt: 'How far along is project 6XTrips001 ("Trips")? Give me its completion percentage.',
+        prompt: 'How far along is my personal project 6XTrips001 ("Trips")? Give me its completion percentage.',
         expect: [ToolNames.GET_PROJECT_HEALTH],
         // Looking the project up first is reasonable; the stubs show it has no workspace.
         context: {
