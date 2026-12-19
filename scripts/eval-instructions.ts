@@ -39,6 +39,7 @@ import { registeredTools } from '../src/tool-registry.js'
 import type { fetchObject } from '../src/tools/fetch-object.js'
 import type { findFolders } from '../src/tools/find-folders.js'
 import type { findProjects } from '../src/tools/find-projects.js'
+import type { getProjectHealth } from '../src/tools/get-project-health.js'
 import type { listWorkspaces } from '../src/tools/list-workspaces.js'
 import type { UserInfoStructured } from '../src/tools/user-info.js'
 import { createLimiter } from '../src/utils/concurrency.js'
@@ -278,6 +279,35 @@ const SCENARIOS: Scenario[] = [
                 ? null
                 : `not project 6XLaunch01: ${JSON.stringify(input)}`,
         guards: "get-project-health: a workspace project's health is read with it",
+    },
+    {
+        id: 'refresh-workspace-project-health',
+        prompt: 'Refresh the health analysis of workspace project 6XLaunch01 ("Launch").',
+        expect: [ToolNames.ANALYZE_PROJECT_HEALTH],
+        // Reading the current health first is reasonable; the stub says it is stale.
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_LAUNCH_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_LAUNCH_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+            [ToolNames.GET_PROJECT_HEALTH]: {
+                projectId: '6XLaunch01',
+                projectName: 'Project 6XLaunch01',
+                progress: { completedCount: 12, activeCount: 8, progressPercent: 60 },
+                health: {
+                    status: 'ON_TRACK',
+                    isStale: true,
+                    updateInProgress: false,
+                    updatedAt: '2026-07-01T09:00:00.000Z',
+                },
+            } satisfies StructuredOutput<typeof getProjectHealth>,
+        },
+        check: (input) =>
+            input.projectId === '6XLaunch01'
+                ? null
+                : `not project 6XLaunch01: ${JSON.stringify(input)}`,
+        guards: "analyze-project-health: its Business limit doesn't keep a workspace project's refresh away",
     },
     {
         // Either half of the review is a correct opener, and a model that wants
