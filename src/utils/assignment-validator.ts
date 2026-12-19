@@ -54,6 +54,45 @@ export class AssignmentValidator {
         { lookUpProject = (id) => client.getProject(id) }: AssignmentLookups = {},
     ): Promise<ValidationResult> {
         const { taskId, projectId, responsibleUid } = assignment
+        const permissionDenied = (resolvedUser?: ResolvedUser): ValidationResult => ({
+            isValid: false,
+            taskId,
+            projectId,
+            resolvedUser,
+            error: {
+                type: AssignmentErrorType.PERMISSION_DENIED,
+                message: 'Permission denied or API error occurred',
+                suggestions: [
+                    'Check your API permissions',
+                    'Verify you have access to the project',
+                    'Try again later if this is a temporary API issue',
+                ],
+            },
+        })
+
+        // Only a shared project has assignees, so settle that before resolving the
+        // person, which can read the collaborators of every shared project.
+        let targetProject: Project
+        try {
+            targetProject = await lookUpProject(projectId)
+        } catch (_error) {
+            return permissionDenied()
+        }
+        if (!targetProject.isShared) {
+            return {
+                isValid: false,
+                taskId,
+                projectId,
+                error: {
+                    type: AssignmentErrorType.PROJECT_NOT_SHARED,
+                    message: `Project "${targetProject.name}" is not shared. Task assignments require a shared project with collaborators. Share the project with at least one other person to enable assignments.`,
+                    suggestions: [
+                        'Share the project with at least one collaborator to enable assignments',
+                        'Use find-project-collaborators to check project sharing status',
+                    ],
+                },
+            }
+        }
 
         // The assignee has to be a collaborator on this project, so look there first.
         // The account-wide lookup reads the collaborators of every shared project, one
@@ -94,28 +133,7 @@ export class AssignmentValidator {
             }
         }
 
-        // Validate the project exists and is accessible
         try {
-            const targetProject = await lookUpProject(projectId)
-
-            // Check if project is shared (required for assignments)
-            if (!targetProject.isShared) {
-                return {
-                    isValid: false,
-                    taskId,
-                    projectId,
-                    resolvedUser,
-                    error: {
-                        type: AssignmentErrorType.PROJECT_NOT_SHARED,
-                        message: `Project "${targetProject.name}" is not shared. Task assignments require a shared project with collaborators. Share the project with at least one other person to enable assignments.`,
-                        suggestions: [
-                            'Share the project with at least one collaborator to enable assignments',
-                            'Use find-project-collaborators to check project sharing status',
-                        ],
-                    },
-                }
-            }
-
             // Validate the user is a collaborator on this specific project
             const isCollaborator = await userResolver.validateProjectCollaborator(
                 client,
@@ -171,21 +189,7 @@ export class AssignmentValidator {
                 resolvedUser,
             }
         } catch (_error) {
-            return {
-                isValid: false,
-                taskId,
-                projectId,
-                resolvedUser,
-                error: {
-                    type: AssignmentErrorType.PERMISSION_DENIED,
-                    message: 'Permission denied or API error occurred',
-                    suggestions: [
-                        'Check your API permissions',
-                        'Verify you have access to the project',
-                        'Try again later if this is a temporary API issue',
-                    ],
-                },
-            }
+            return permissionDenied(resolvedUser)
         }
     }
 
@@ -196,9 +200,18 @@ export class AssignmentValidator {
         client: TodoistApi,
         assignments: Assignment[],
     ): Promise<ValidationResult[]> {
-        // Process assignments in parallel for better performance
+        // Process assignments in parallel, reading each project once for the batch.
+        const projects = new Map<string, Promise<Project>>()
+        const lookUpProject = (id: string) => {
+            let project = projects.get(id)
+            if (!project) {
+                project = client.getProject(id)
+                projects.set(id, project)
+            }
+            return project
+        }
         const validationPromises = assignments.map((assignment) =>
-            this.validateAssignment(client, assignment),
+            this.validateAssignment(client, assignment, { lookUpProject }),
         )
 
         return Promise.all(validationPromises)

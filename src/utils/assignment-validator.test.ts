@@ -106,6 +106,58 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
         expect(client.getProjectCollaborators).toHaveBeenCalledTimes(1)
     })
 
+    it("says an unshared project has no assignees without reading anyone's collaborators", async () => {
+        client.getProject.mockResolvedValue(
+            createMockProject({ id: TARGET_PROJECT_ID, name: 'Launch', isShared: false }),
+        )
+
+        const results = await assignmentValidator.validateBulkAssignment(client, [
+            { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'Somebody Unknown' },
+            { taskId: 't2', projectId: TARGET_PROJECT_ID, responsibleUid: 'Somebody Unknown' },
+        ])
+
+        expect(results).toEqual([
+            expect.objectContaining({
+                isValid: false,
+                error: expect.objectContaining({
+                    type: AssignmentErrorType.PROJECT_NOT_SHARED,
+                    message: expect.stringContaining('Project "Launch" is not shared'),
+                }),
+            }),
+            expect.objectContaining({
+                error: expect.objectContaining({ type: AssignmentErrorType.PROJECT_NOT_SHARED }),
+            }),
+        ])
+        expect(client.getProjectCollaborators).not.toHaveBeenCalled()
+        expect(client.getProjects).not.toHaveBeenCalled()
+    })
+
+    it('reads each target project once for a batch', async () => {
+        await assignmentValidator.validateBulkAssignment(client, [
+            { taskId: undefined, projectId: TARGET_PROJECT_ID, responsibleUid: 'ada@example.com' },
+            { taskId: undefined, projectId: TARGET_PROJECT_ID, responsibleUid: 'Ada Lovelace' },
+            { taskId: undefined, projectId: OTHER_PROJECT_ID, responsibleUid: 'grace-id' },
+        ])
+
+        expect(client.getProject).toHaveBeenCalledTimes(2)
+    })
+
+    it('says permission was denied when the target project cannot be read', async () => {
+        client.getProject.mockRejectedValue(new Error('Forbidden'))
+
+        const result = await assignmentValidator.validateTaskCreationAssignment(
+            client,
+            TARGET_PROJECT_ID,
+            'ada@example.com',
+        )
+
+        expect(result).toMatchObject({
+            isValid: false,
+            error: { type: AssignmentErrorType.PERMISSION_DENIED },
+        })
+        expect(client.getProjectCollaborators).not.toHaveBeenCalled()
+    })
+
     it('prefers an exact name on another project over a partial match on the target', async () => {
         client.getProjectCollaborators.mockImplementation(async (projectId: string) =>
             page(
