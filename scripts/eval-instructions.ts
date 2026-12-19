@@ -39,6 +39,7 @@ import { registeredTools } from '../src/tool-registry.js'
 import type { fetchObject } from '../src/tools/fetch-object.js'
 import type { findFolders } from '../src/tools/find-folders.js'
 import type { findProjects } from '../src/tools/find-projects.js'
+import type { getProjectHealth } from '../src/tools/get-project-health.js'
 import type { listWorkspaces } from '../src/tools/list-workspaces.js'
 import type { UserInfoStructured } from '../src/tools/user-info.js'
 import { createLimiter } from '../src/utils/concurrency.js'
@@ -84,6 +85,19 @@ const EVAL_TRIPS_PROJECT = {
         viewStyle: 'list',
         childOrder: 3,
         isArchived: false,
+    },
+} satisfies StructuredOutput<typeof fetchObject>
+
+/** A workspace project for the health scenario, as fetch-object reports it. */
+const EVAL_LAUNCH_PROJECT = {
+    ...EVAL_TRIPS_PROJECT,
+    id: '6XLaunch01',
+    object: {
+        ...EVAL_TRIPS_PROJECT.object,
+        id: '6XLaunch01',
+        name: 'Launch',
+        isShared: true,
+        workspaceId: EVAL_WORKSPACE_ID,
     },
 } satisfies StructuredOutput<typeof fetchObject>
 
@@ -230,6 +244,70 @@ const SCENARIOS: Scenario[] = [
         expect: [ToolNames.FIND_COMPLETED_TASKS],
         check: (input) => completedRangeWithinLimit(input, 'due'),
         guards: 'find-completed-tasks getBy: a due range spans at most 42 days',
+    },
+    {
+        id: 'personal-project-progress',
+        prompt: 'How far along is my personal project 6XTrips001 ("Trips")? Give me its completion percentage.',
+        expect: [ToolNames.GET_PROJECT_HEALTH],
+        // Looking the project up first is reasonable; the stubs show it has no workspace.
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_TRIPS_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_TRIPS_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+        },
+        check: (input) =>
+            input.projectId === '6XTrips001'
+                ? null
+                : `not project 6XTrips001: ${JSON.stringify(input)}`,
+        guards: "get-project-health: it reports a personal project's progress, not only workspace projects'",
+    },
+    {
+        id: 'workspace-project-health',
+        prompt: 'Is project 6XLaunch01 ("Launch") on track?',
+        expect: [ToolNames.GET_PROJECT_HEALTH],
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_LAUNCH_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_LAUNCH_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+        },
+        check: (input) =>
+            input.projectId === '6XLaunch01'
+                ? null
+                : `not project 6XLaunch01: ${JSON.stringify(input)}`,
+        guards: "get-project-health: a workspace project's health is read with it",
+    },
+    {
+        id: 'refresh-workspace-project-health',
+        prompt: 'Refresh the health analysis of workspace project 6XLaunch01 ("Launch").',
+        expect: [ToolNames.ANALYZE_PROJECT_HEALTH],
+        // Reading the current health first is reasonable; the stub says it is stale.
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_LAUNCH_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_LAUNCH_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+            [ToolNames.GET_PROJECT_HEALTH]: {
+                projectId: '6XLaunch01',
+                projectName: 'Project 6XLaunch01',
+                progress: { completedCount: 12, activeCount: 8, progressPercent: 60 },
+                health: {
+                    status: 'ON_TRACK',
+                    isStale: true,
+                    updateInProgress: false,
+                    updatedAt: '2026-07-01T09:00:00.000Z',
+                },
+            } satisfies StructuredOutput<typeof getProjectHealth>,
+        },
+        check: (input) =>
+            input.projectId === '6XLaunch01'
+                ? null
+                : `not project 6XLaunch01: ${JSON.stringify(input)}`,
+        guards: "analyze-project-health: its Business limit doesn't keep a workspace project's refresh away",
     },
     {
         // Either half of the review is a correct opener, and a model that wants

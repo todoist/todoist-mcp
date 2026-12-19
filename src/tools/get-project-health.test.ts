@@ -184,20 +184,63 @@ describe('get-project-health tool', () => {
             code: 1,
         })
 
-        it('should say health covers only workspace projects, whatever progress says', async () => {
-            mockTodoistApi.getProjectHealth.mockRejectedValue(
-                createApiError({
-                    status: 400,
-                    error: 'Project Health is only available for workspace projects',
-                    tag: 'BAD_REQUEST',
-                    code: 42,
-                }),
-            )
+        const personalProjectRefusal = createApiError({
+            status: 400,
+            error: 'Project Health is only available for workspace projects',
+            tag: 'BAD_REQUEST',
+            code: 42,
+        })
+
+        it('should answer a personal project with its progress, saying why health is missing', async () => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(personalProjectRefusal)
+            mockTodoistApi.getProjectProgress.mockResolvedValue(createMockProgress())
+            const server = new McpServer({ name: 'test', version: '0.0.0' })
+            registerTools({ tools: [getProjectHealth], server, client: mockTodoistApi })
+            const client = new Client({ name: 'test-client', version: '0.0.0' })
+            const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair()
+            await Promise.all([server.connect(serverTransport), client.connect(clientTransport)])
+            try {
+                const result = await client.callTool({
+                    name: GET_PROJECT_HEALTH,
+                    arguments: { projectId: 'proj-123' },
+                })
+
+                expect(result.isError).toBeFalsy()
+                expect(result.structuredContent).toEqual({
+                    projectId: 'proj-123',
+                    projectName: 'Project proj-123',
+                    progress: { completedCount: 15, activeCount: 10, progressPercent: 60 },
+                    healthUnavailable:
+                        'Project health covers only workspace projects on a Business plan, and this is a personal project.',
+                })
+            } finally {
+                await client.close()
+                await server.close()
+            }
+        })
+
+        it("should say Pro adds a personal project's progress but never its health", async () => {
+            mockTodoistApi.getProjectHealth.mockRejectedValue(personalProjectRefusal)
             mockTodoistApi.getProjectProgress.mockRejectedValue(planRefusal)
 
             await expect(errorText()).resolves.toBe(
-                'Project health only covers workspace projects, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help. For a personal project, get-project-activity-stats gives completion counts on Pro (not Pro Legacy).',
+                "This is a personal project: health covers only workspace projects on a Business plan, and progress needs Pro (not Pro Legacy), which the user's plan does not include. It is not a permission problem, and retrying will not help. Tell the user Pro adds progress, and health needs a Business workspace.",
             )
+        })
+
+        it('should say an ID that matches no project is not found', async () => {
+            const notFound = createApiError({
+                status: 404,
+                error: 'Project not found',
+                tag: 'NOT_FOUND',
+                code: 478,
+            })
+            mockTodoistApi.getProjectHealth.mockRejectedValue(personalProjectRefusal)
+            mockTodoistApi.getProjectProgress.mockRejectedValue(notFound)
+
+            await expect(
+                getProjectHealth.execute({ projectId: 'proj-123' }, mockTodoistApi),
+            ).rejects.toBe(notFound)
         })
 
         it("should say the workspace's plan leaves out health", async () => {
@@ -286,31 +329,19 @@ describe('get-project-health tool', () => {
 
             const text = errorText()
             await new Promise((resolve) => setTimeout(resolve, 0))
-            refuseHealth(
-                createApiError({
-                    status: 400,
-                    error: 'Project Health is only available for workspace projects',
-                    tag: 'BAD_REQUEST',
-                    code: 42,
-                }),
-            )
+            refuseHealth(planRefusal)
 
-            await expect(text).resolves.toContain('Project health only covers workspace projects')
+            await expect(text).resolves.toContain(
+                "The workspace's plan does not include project health",
+            )
         })
 
         it("should not wait for progress to explain health's refusal", async () => {
-            mockTodoistApi.getProjectHealth.mockRejectedValue(
-                createApiError({
-                    status: 400,
-                    error: 'Project Health is only available for workspace projects',
-                    tag: 'BAD_REQUEST',
-                    code: 42,
-                }),
-            )
+            mockTodoistApi.getProjectHealth.mockRejectedValue(planRefusal)
             mockTodoistApi.getProjectProgress.mockReturnValue(new Promise(() => {}))
 
             await expect(errorText()).resolves.toContain(
-                'Project health only covers workspace projects',
+                "The workspace's plan does not include project health",
             )
         })
 

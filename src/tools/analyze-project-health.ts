@@ -34,7 +34,7 @@ const OutputSchema = {
 const analyzeProjectHealth = {
     name: ToolNames.ANALYZE_PROJECT_HEALTH,
     description:
-        "Trigger a new health analysis for a project. Use this when the health data is stale or you want a fresh assessment. The analysis may take time to complete: read the project's health again afterwards to see the updated results.",
+        "Trigger a new health analysis for a project. Use this when the health data is stale or you want a fresh assessment. The analysis may take time to complete: read the project's health again afterwards to see the updated results. Only for workspace projects (ones with a workspaceId) on a Business plan.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
