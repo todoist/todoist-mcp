@@ -205,14 +205,46 @@ describe('assignmentValidator.validateTaskCreationAssignment', () => {
                     { taskId: 't2', projectId: OTHER_PROJECT_ID, responsibleUid: 'ada-id' },
                 ])
                 .catch((error: unknown) => error)
-            await vi.runAllTimersAsync()
+            // No time passes, so a 503 backoff would leave the batch unsettled.
+            await vi.advanceTimersByTimeAsync(0)
 
-            expect(await pending).toBe(tooManyRequests)
+            expect(await Promise.race([pending, Promise.resolve('unsettled')])).toBe(
+                tooManyRequests,
+            )
             // One read each: the 503 on the other project is not retried after the 429.
             expect(client.getProject).toHaveBeenCalledTimes(2)
         } finally {
             vi.useRealTimers()
         }
+    })
+
+    it('reports the longest wait when two projects are rate limited at once', async () => {
+        const limit = (retryAfter: number) =>
+            new TodoistRequestError('Too many requests', 429, {
+                error_extra: { retry_after: retryAfter },
+            })
+        const longer = limit(1280)
+        client.getProject.mockImplementation(async (id: string) => {
+            throw id === TARGET_PROJECT_ID ? limit(60) : longer
+        })
+
+        await expect(
+            assignmentValidator.validateBulkAssignment(client, [
+                { taskId: 't1', projectId: TARGET_PROJECT_ID, responsibleUid: 'ada-id' },
+                { taskId: 't2', projectId: OTHER_PROJECT_ID, responsibleUid: 'ada-id' },
+            ]),
+        ).rejects.toBe(longer)
+    })
+
+    it('passes a rate limit on reading an updated task through, rather than calling it missing', async () => {
+        const tooManyRequests = new TodoistRequestError('Too many requests', 429, {
+            error_extra: { retry_after: 60 },
+        })
+        client.getTask = vi.fn().mockRejectedValue(tooManyRequests)
+
+        await expect(
+            assignmentValidator.validateTaskUpdateAssignment(client, 't1', 'ada-id'),
+        ).rejects.toBe(tooManyRequests)
     })
 
     it("passes a rate limit on an updated task's project through", async () => {

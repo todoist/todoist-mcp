@@ -640,6 +640,35 @@ describe('Assignment Integration Tests', () => {
             expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
         })
 
+        it("should keep a project lookup's longer wait, writing nothing", async () => {
+            mockTodoistApi.getTask.mockImplementation(async (id) => {
+                if (id === 'task-1') {
+                    throw new TodoistRequestError('Too many requests', 429, {
+                        error_extra: { retry_after: 60 },
+                    })
+                }
+                return { ...mockTask, id }
+            })
+            vi.mocked(assignmentValidator).validateBulkAssignment.mockRejectedValueOnce(
+                tooManyRequests(),
+            )
+
+            const error = await manageAssignments
+                .execute(
+                    {
+                        operation: 'assign',
+                        taskIds: ['task-1', 'task-2'],
+                        responsibleUser: 'john@example.com',
+                        dryRun: false,
+                    },
+                    mockTodoistApi,
+                )
+                .catch((thrown: unknown) => thrown)
+
+            expect(formatToolExecutionError(error)).toContain(stopHint)
+            expect(mockTodoistApi.updateTask).not.toHaveBeenCalled()
+        })
+
         it.each([
             [[1280, undefined], 'this user for about 22 minutes'],
             [[undefined, 1280], 'this user for about 22 minutes'],

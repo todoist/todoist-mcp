@@ -1,5 +1,9 @@
 import { isPersonalProject, type Task, type TodoistApi } from '@todoist/sdk'
-import { AmbiguousUserError, getRateLimitDetails } from '../tool-execution-error.js'
+import {
+    AmbiguousUserError,
+    getRateLimitDetails,
+    usableRetryAfter,
+} from '../tool-execution-error.js'
 import { type Project } from '../tool-helpers.js'
 import { executeWithRetry } from './retry.js'
 import { quote, type ResolvedUser, userResolver } from './user-resolver.js'
@@ -45,6 +49,12 @@ export type AssignmentLookups = {
     lookUpProject?: (projectId: string) => Promise<Project>
 }
 
+/** The rate limit with the longer usable wait, so the model isn't told to resume too early. */
+function longerRateLimit(current: unknown, next: unknown): unknown {
+    if (current === undefined) return next
+    return (usableRetryAfter(next) ?? -1) > (usableRetryAfter(current) ?? -1) ? next : current
+}
+
 /**
  * Reads each project at most once for a batch of assignments, retrying a passing
  * server failure so it doesn't fail every task in the project. Unlike
@@ -63,11 +73,13 @@ export function createAssignmentProjectLookup(
         try {
             return await client.getProject(id)
         } catch (error) {
-            if (getRateLimitDetails(error)) rateLimit ??= error
-            throw error
+            if (getRateLimitDetails(error)) rateLimit = longerRateLimit(rateLimit, error)
+            // A 503 that lands after the rate limit ends on it too, rather than backing off.
+            throw rateLimit ?? error
         }
     }
     return (id) => {
+        if (rateLimit !== undefined) return Promise.reject(rateLimit)
         let project = projects.get(id)
         if (!project) {
             project = executeWithRetry(() => read(id))
@@ -249,11 +261,21 @@ export class AssignmentValidator {
     ): Promise<ValidationResult[]> {
         // Process assignments in parallel, reading each project once for the batch.
         const lookUpProject = createAssignmentProjectLookup(client)
-        const validationPromises = assignments.map((assignment) =>
-            this.validateAssignment(client, assignment, { lookUpProject }),
+        const settled = await Promise.allSettled(
+            assignments.map((assignment) =>
+                this.validateAssignment(client, assignment, { lookUpProject }),
+            ),
         )
-
-        return Promise.all(validationPromises)
+        // Every validation has settled, so the longest rate limit among them is known.
+        const rejections = settled.flatMap((result) =>
+            result.status === 'rejected' ? [result.reason] : [],
+        )
+        const rateLimit = rejections
+            .filter((reason) => getRateLimitDetails(reason))
+            .reduce<unknown>(longerRateLimit, undefined)
+        if (rateLimit !== undefined) throw rateLimit
+        if (rejections.length > 0) throw rejections[0]
+        return settled.flatMap((result) => (result.status === 'fulfilled' ? [result.value] : []))
     }
 
     /**
@@ -290,7 +312,8 @@ export class AssignmentValidator {
         let task: Task
         try {
             task = await client.getTask(taskId)
-        } catch (_error) {
+        } catch (error) {
+            if (getRateLimitDetails(error)) throw error
             return {
                 isValid: false,
                 taskId,
