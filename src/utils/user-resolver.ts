@@ -53,7 +53,7 @@ function describeAmbiguousReference(reference: string, { named, total }: Ambiguo
  * stray double quote would pair the log redactor's delimiters wrongly and leave
  * the names between them readable.
  */
-function quote(text: string): string {
+export function quote(text: string): string {
     return `"${text.replaceAll('"', "'")}"`
 }
 

@@ -1,5 +1,6 @@
 import type { TodoistApi, Workspace } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
+import { z } from 'zod'
 import { TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { listWorkspaces } from './list-workspaces.js'
@@ -88,6 +89,18 @@ describe(`${LIST_WORKSPACES} tool`, () => {
         })
     })
 
+    it("omits link sharing for a workspace the user is a guest of, which the API doesn't tell", async () => {
+        mockTodoistApi.getWorkspaces.mockResolvedValue([
+            createMockWorkspace({ role: 'GUEST', inviteCode: null, isLinkSharingEnabled: null }),
+        ])
+
+        const result = await listWorkspaces.execute({}, mockTodoistApi)
+
+        const output = z.object(listWorkspaces.outputSchema).parse(result.structuredContent)
+        expect(output.workspaces[0]?.isLinkSharingEnabled).toBeUndefined()
+        expect(output.workspaces[0]?.role).toBe('GUEST')
+    })
+
     it('should return empty array when user has no workspaces', async () => {
         mockTodoistApi.getWorkspaces.mockResolvedValue([])
 
@@ -110,9 +123,6 @@ describe(`${LIST_WORKSPACES} tool`, () => {
                 id: 'ws-guest',
                 name: 'External Project',
                 role: 'GUEST',
-                // A guest isn't sent the invite code or the link sharing setting.
-                inviteCode: null,
-                isLinkSharingEnabled: null,
             }),
         ]
 
@@ -122,7 +132,6 @@ describe(`${LIST_WORKSPACES} tool`, () => {
 
         const structuredContent = result.structuredContent
         expect(structuredContent.workspaces[0]?.role).toBe('GUEST')
-        expect(structuredContent.workspaces[0]?.isLinkSharingEnabled).toBeUndefined()
     })
 
     it('should propagate API errors', async () => {

@@ -1,7 +1,10 @@
+import { TodoistRequestError } from '@todoist/sdk'
+import { afterEach, beforeEach, vi } from 'vitest'
 import z from 'zod'
 import {
     AmbiguousUserError,
     DueStringParseError,
+    ErrorWithContext,
     formatBatchItemError,
     formatDueStringParseError,
     formatToolExecutionError,
@@ -99,6 +102,231 @@ describe('formatToolExecutionError', () => {
         expect(output).toContain('Message: Invalid due date format')
         expect(output).toContain('Field hints: dueString')
         expect(output).toContain('Try next: Fix the field hints above and retry.')
+    })
+
+    it.each([
+        [403, false],
+        [400, false],
+        [429, true],
+        [503, true],
+        // A locked sync group answers 409 until the lock clears.
+        [409, true],
+    ])('shows the retry delay of an HTTP %i only when waiting can help', (status, shown) => {
+        const output = formatToolExecutionError({
+            responseData: {
+                error: 'Refused',
+                error_code: 1,
+                error_tag: 'FORBIDDEN',
+                http_code: status,
+                error_extra: { event_id: 'abc123', retry_after: 7 },
+            },
+        })
+
+        expect(output).toContain('event_id: abc123')
+        expect(output.includes('retry_after: 7')).toBe(shown)
+    })
+
+    describe('rate limits', () => {
+        beforeEach(() => {
+            vi.useFakeTimers({ now: new Date('2026-12-18T15:25:00Z') })
+        })
+        afterEach(() => {
+            vi.useRealTimers()
+        })
+
+        const limited = (extra: Record<string, unknown>) => ({
+            responseData: {
+                error: 'Too many requests',
+                error_code: 35,
+                error_tag: 'LIMITS_REACHED',
+                http_code: 429,
+                error_extra: extra,
+            },
+        })
+        const STOP =
+            "don't retry, and don't switch to other Todoist tools, since most of them share this limit. Tell the user what is unfinished and when to try again."
+
+        it.each([
+            [1280, 'about 22 minutes, until 15:47 UTC'],
+            [90, 'about 2 minutes, until 15:27 UTC'],
+            [89.2, 'about 2 minutes, until 15:27 UTC'],
+            [60, '60 seconds, until 15:26 UTC'],
+            [59, '59 seconds, until 15:26 UTC'],
+            [1, '1 second, until 15:26 UTC'],
+            [0, '1 second, until 15:26 UTC'],
+        ])('says to stop calling tools until a %s-second limit lifts', (retryAfter, when) => {
+            expect(formatToolExecutionError(limited({ retry_after: retryAfter }))).toContain(
+                `Try next: Todoist is rate limiting this user for ${when}. Stop calling Todoist tools until then: ${STOP}`,
+            )
+        })
+
+        it("names the next day's time across midnight", () => {
+            vi.setSystemTime(new Date('2026-12-18T23:50:30Z'))
+
+            expect(formatToolExecutionError(limited({ retry_after: 1200 }))).toContain(
+                'until 00:11 UTC',
+            )
+        })
+
+        it.each([
+            ['no delay', {}],
+            ['a delay no real limit has', { retry_after: 1e13 }],
+        ])('says to stop for a few minutes given %s', (_, extra) => {
+            expect(formatToolExecutionError(limited(extra))).toContain(
+                `Try next: Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes: ${STOP}`,
+            )
+        })
+
+        const wrappedLimit = (depth: number) => {
+            let error: unknown = new TodoistRequestError('Too many requests', 429, {
+                error_extra: { retry_after: 1280 },
+            })
+            for (let level = 0; level < depth; level++) {
+                error = new Error(`Failed to fetch task with id ${level}`, { cause: error })
+            }
+            return error
+        }
+
+        it('reads the limit through a wrapper without the status in its message', () => {
+            const output = formatToolExecutionError(wrappedLimit(1))
+
+            expect(output).toContain('Todoist API request failed (HTTP 429)')
+            expect(output).toContain('until 15:47 UTC')
+        })
+
+        it('reads the limit through wrappers it cannot parse, keeping their message', () => {
+            const output = formatToolExecutionError(wrappedLimit(2))
+
+            expect(output).toContain('Failed to fetch task with id 1')
+            expect(output).toContain(
+                'Try next: Todoist is rate limiting this user for about 22 minutes',
+            )
+        })
+
+        it.each([
+            [4, { code: 'RATE_LIMITED', retryAfterSeconds: 1280 }],
+            [5, undefined],
+        ])(
+            'reads the limit under %i wrappers, as long as there are at most four',
+            (depth, expected) => {
+                expect(getRateLimitDetails(wrappedLimit(depth))).toEqual(expected)
+            },
+        )
+
+        it('keeps the delay under an ErrorWithContext that copied the status', () => {
+            const error = new ErrorWithContext(wrappedLimit(0), 'Task ID: 1.')
+
+            expect(error.httpStatusCode).toBe(429)
+            expect(getRateLimitDetails(error)).toEqual({
+                code: 'RATE_LIMITED',
+                retryAfterSeconds: 1280,
+            })
+        })
+
+        it("shows a wrapped failure with its cause's status, not its body's", () => {
+            const unavailable = new TodoistRequestError('Service unavailable', 503, {
+                http_code: 429,
+                retry_after: 60,
+            })
+            const output = formatToolExecutionError(
+                new Error('Failed to fetch task with id 1', { cause: unavailable }),
+            )
+
+            expect(output).toContain('HTTP 503')
+            expect(output).not.toContain('rate limit')
+        })
+
+        it("keeps a known tag's hint when a 429 is only in the message text", () => {
+            const output = formatToolExecutionError(
+                new Error(
+                    'All 1 task(s) failed to create: "Fix HTTP 429": Maximum number of items exceeded (HTTP 403, code 49, tag MAX_ITEMS_LIMIT_REACHED)',
+                ),
+            )
+
+            expect(output).toContain('maximum number of active tasks per project')
+            expect(output).not.toContain('rate limited')
+            expect(output).not.toContain('Stop calling Todoist tools')
+        })
+
+        it.each([
+            ['httpStatusCode', { httpStatusCode: 503 }],
+            ['statusCode', { statusCode: 503, data: { http_code: 429, retry_after: 60 } }],
+            ['status', { status: 503, responseData: { http_code: 429, retry_after: 60 } }],
+        ])("shows a wrapped failure's own %s before its body's", (_, cause) => {
+            const output = formatToolExecutionError(
+                new Error('Failed', {
+                    cause: { responseData: { http_code: 429, retry_after: 60 }, ...cause },
+                }),
+            )
+
+            expect(output).toContain('HTTP 503')
+            expect(output).not.toContain('rate limit')
+        })
+
+        it('redacts secrets in the context it adds', () => {
+            const output = formatToolExecutionError(
+                new ErrorWithContext(wrappedLimit(0), 'Project "a?token=abc123secret" failed.'),
+            )
+
+            expect(output).not.toContain('abc123secret')
+            expect(output).toContain('[REDACTED] failed.')
+        })
+
+        it("reads each error's own fields, not its cause's", () => {
+            const inner = Object.assign(new Error('Unavailable'), {
+                httpStatusCode: 503,
+                responseData: { http_code: 429, retry_after: 60 },
+            })
+            const mixed = Object.assign(new Error('wrapper'), {
+                responseData: { retry_after: 1 },
+                cause: { response: { status: 429, data: { retry_after: 1280 } } },
+            })
+
+            expect(getRateLimitDetails(new Error('Failed', { cause: inner }))).toBeUndefined()
+            expect(getRateLimitDetails(new Error('Failed', { cause: mixed }))).toEqual({
+                code: 'RATE_LIMITED',
+                retryAfterSeconds: 1280,
+            })
+        })
+
+        it.each([
+            [86_400, 'about 1440 minutes'],
+            [86_401, 'for a few minutes'],
+        ])('takes a delay of %i seconds as given only up to a day', (retryAfter, shown) => {
+            expect(formatToolExecutionError(limited({ retry_after: retryAfter }))).toContain(shown)
+        })
+
+        it.each(['Filter "HTTP 429" was not found', 'HTTP 429: Too Many Requests'])(
+            'does not tell the model to stop over a 429 in message text alone: %j',
+            (message) => {
+                const output = formatToolExecutionError(new Error(message))
+
+                expect(output).not.toContain('Stop calling Todoist tools')
+                expect(output).toContain(
+                    'Try next: The request may have been rate limited. Do not retry it right away.',
+                )
+            },
+        )
+
+        it('does not take a status of its own from the limit it wraps', () => {
+            const error = Object.assign(
+                new Error('Unavailable', {
+                    cause: new TodoistRequestError('Too many requests', 429, {}),
+                }),
+                { httpStatusCode: 503 },
+            )
+
+            expect(getRateLimitDetails(error)).toBeUndefined()
+        })
+
+        it('stops at a cause that loops back', () => {
+            const outer = new Error('outer')
+            const inner = new Error('inner', { cause: outer })
+            Object.assign(outer, { cause: inner })
+
+            expect(getRateLimitDetails(outer)).toBeUndefined()
+            expect(() => formatToolExecutionError(outer)).not.toThrow()
+        })
     })
 
     it('supports canonical Todoist snake_case error payloads', () => {
@@ -346,6 +574,30 @@ describe('formatToolExecutionError', () => {
                 'Ask the user to verify the email address on their Todoist account',
             )
             expect(output).not.toContain('use a token or account with the required access')
+        })
+    })
+
+    describe('unparseable filter queries (INVALID_SEARCH_QUERY)', () => {
+        // The shape the SDK throws for a filter query Todoist cannot parse.
+        const invalidQuery = Object.assign(new Error('HTTP 400: Bad Request'), {
+            httpStatusCode: 400,
+            responseData: {
+                error: 'The search query is incorrect',
+                error_code: 55,
+                error_tag: 'INVALID_SEARCH_QUERY',
+                http_code: 400,
+            },
+        })
+
+        it('says how to write the query instead of the generic 400 hint', () => {
+            const output = formatToolExecutionError(invalidQuery)
+
+            expect(output).toContain(
+                'Try next: Todoist could not parse the filter query. Join conditions with & (and), | (or) and ! (not), never the words AND, OR or NOT',
+            )
+            expect(output).toContain('use find-completed-tasks for finished tasks')
+            expect(output).toContain('Name a project with # and a label with @')
+            expect(output).not.toContain('Check parameter values and formats')
         })
     })
 

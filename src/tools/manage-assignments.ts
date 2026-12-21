@@ -1,6 +1,7 @@
 import type { Task } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { ErrorWithContext, getRateLimitDetails, longerRateLimit } from '../tool-execution-error.js'
 import {
     type Assignment,
     assignmentValidator,
@@ -96,6 +97,17 @@ const manageAssignments = {
     },
     async execute(args, client) {
         const { operation, taskIds, responsibleUser, fromAssigneeUser, dryRun } = args
+        // When every operation fails, a rate limit among them leads the error, so the model is
+        // told to stop, and the per-task failures follow it.
+        // The one with the longest delay, so the model isn't told to resume too early.
+        let rateLimited: unknown
+        const noteRateLimit = (error: unknown) => {
+            if (getRateLimitDetails(error)) rateLimited = longerRateLimit(rateLimited, error)
+        }
+        const allFailed = (message: string) =>
+            rateLimited === undefined
+                ? new Error(message)
+                : new ErrorWithContext(rateLimited, message)
 
         // Validate required parameters based on operation
         if ((operation === 'assign' || operation === 'reassign') && !responsibleUser) {
@@ -107,7 +119,11 @@ const manageAssignments = {
             taskIds.map(async (taskId) => {
                 try {
                     return await client.getTask(taskId)
-                } catch (_error) {
+                } catch (error) {
+                    if (getRateLimitDetails(error)) {
+                        noteRateLimit(error)
+                        throw error
+                    }
                     throw new Error(`Task ${taskId} not found or not accessible`)
                 }
             }),
@@ -137,7 +153,7 @@ const manageAssignments = {
 
         if (validTasks.length === 0) {
             const details = taskErrors.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-            throw new Error(`All ${taskErrors.length} task(s) failed: ${details}`)
+            throw allFailed(`All ${taskErrors.length} task(s) failed: ${details}`)
         }
 
         // Pre-resolve fromAssigneeUser once for reassign operations
@@ -198,6 +214,7 @@ const manageAssignments = {
                         newAssigneeId: undefined,
                     }
                 } catch (error) {
+                    noteRateLimit(error)
                     return {
                         taskId: task.id,
                         success: false,
@@ -214,7 +231,7 @@ const manageAssignments = {
             // Guard against empty allResults (e.g. reassign filtered out all tasks via fromAssigneeUser)
             if (allResults.length > 0 && allResults.every((r) => !r.success)) {
                 const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-                throw new Error(`All ${allResults.length} unassign operation(s) failed: ${details}`)
+                throw allFailed(`All ${allResults.length} unassign operation(s) failed: ${details}`)
             }
 
             return {
@@ -230,10 +247,15 @@ const manageAssignments = {
         }
 
         // Validate all assignments
-        const validationResults = await assignmentValidator.validateBulkAssignment(
-            client,
-            assignments,
-        )
+        // A rate limit ends the call before any task changes; report the longest wait
+        // the batch has met, task lookups included.
+        const validationResults = await assignmentValidator
+            .validateBulkAssignment(client, assignments)
+            .catch((error: unknown) => {
+                if (!getRateLimitDetails(error)) throw error
+                noteRateLimit(error)
+                throw rateLimited
+            })
 
         // Process validation results
         const validAssignments: { assignment: Assignment; validation: ValidationResult }[] = []
@@ -308,6 +330,7 @@ const manageAssignments = {
                             newAssigneeId: validation.resolvedUser.userId,
                         }
                     } catch (error) {
+                        noteRateLimit(error)
                         return {
                             taskId: assignment.taskId,
                             success: false,
@@ -329,7 +352,7 @@ const manageAssignments = {
         // Guard against empty allResults (e.g. reassign filtered out all tasks via fromAssigneeUser)
         if (allResults.length > 0 && allResults.every((r) => !r.success)) {
             const details = allResults.map((r) => `"${r.taskId}": ${r.error}`).join('; ')
-            throw new Error(`All ${allResults.length} ${operation} operation(s) failed: ${details}`)
+            throw allFailed(`All ${allResults.length} ${operation} operation(s) failed: ${details}`)
         }
 
         return {

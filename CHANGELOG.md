@@ -1,3 +1,84 @@
+## [26.1.0](https://github.com/todoist/todoist-mcp/compare/v26.0.1...v26.1.0) (2026-12-19)
+
+### Features
+
+* Let find-tasks search a filter inside a project, section or parent ([#893](https://github.com/todoist/todoist-mcp/issues/893)) ([dcbcf34](https://github.com/todoist/todoist-mcp/commit/dcbcf34299a077e4fb110ffd673d3520f4c39146)), closes [todoist/Todoist#33063](https://github.com/todoist/Todoist/issues/33063) [todoist/todoist-sdk-typescript#837](https://github.com/todoist/todoist-sdk-typescript/issues/837)
+
+## [26.0.1](https://github.com/todoist/todoist-mcp/compare/v26.0.0...v26.0.1) (2026-12-19)
+
+### Performance Improvements
+
+* Check a project is shared before resolving its assignee ([#892](https://github.com/todoist/todoist-mcp/issues/892)) ([194876e](https://github.com/todoist/todoist-mcp/commit/194876eb3caa89ae8f9d7f2dab7f08d924a66949))
+
+## [26.0.0](https://github.com/todoist/todoist-mcp/compare/v25.0.0...v26.0.0) (2026-12-19)
+
+### ⚠ BREAKING CHANGES
+
+* Answer project health with progress for personal projects (#891)
+
+### Features
+
+* Answer project health with progress for personal projects ([#891](https://github.com/todoist/todoist-mcp/issues/891)) ([b2fc9be](https://github.com/todoist/todoist-mcp/commit/b2fc9beaf8787510e7f42aec009b94e1adc002e2))
+
+## [25.0.0](https://github.com/todoist/todoist-mcp/compare/v24.4.0...v25.0.0) (2026-12-19)
+
+### ⚠ BREAKING CHANGES
+
+* Move to @todoist/sdk 25 for exact activity IDs and guest workspaces (#890)
+
+### Bug Fixes
+
+* Move to @todoist/sdk 25 for exact activity IDs and guest workspaces ([#890](https://github.com/todoist/todoist-mcp/issues/890)) ([4f04d09](https://github.com/todoist/todoist-mcp/commit/4f04d0939cfbfff0322f561ffa9e62e9dbb5b21c))
+
+## [24.4.0](https://github.com/todoist/todoist-mcp/compare/v24.3.7...v24.4.0) (2026-12-18)
+
+### Features
+
+* Mark a rate-limited tool call's error result for hosts ([#888](https://github.com/todoist/todoist-mcp/issues/888)) ([e3b226d](https://github.com/todoist/todoist-mcp/commit/e3b226dcacaaa30b0b195c91f1d6ef25fc7d0430)), closes [todoist/mcp-core#45](https://github.com/todoist/mcp-core/issues/45)
+
+## [24.3.7](https://github.com/todoist/todoist-mcp/compare/v24.3.6...v24.3.7) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-activity read a same-date range as that whole day ([#887](https://github.com/todoist/todoist-mcp/issues/887)) ([ec168fc](https://github.com/todoist/todoist-mcp/commit/ec168fc976665143143419fc7d0f2b00007b7fbe))
+
+## [24.3.6](https://github.com/todoist/todoist-mcp/compare/v24.3.5...v24.3.6) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-tasks run comma-separated filters and explain refused queries ([#886](https://github.com/todoist/todoist-mcp/issues/886)) ([6af3e6a](https://github.com/todoist/todoist-mcp/commit/6af3e6a4808df14085eddfc7261534a5808b3465))
+
+## [24.3.5](https://github.com/todoist/todoist-mcp/compare/v24.3.4...v24.3.5) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-comments read prefixed IDs and recover from the wrong type ([#885](https://github.com/todoist/todoist-mcp/issues/885)) ([1a02dfb](https://github.com/todoist/todoist-mcp/commit/1a02dfbf62f0ae397b57230ee57ef5428bb4d25f)), closes [#882](https://github.com/todoist/todoist-mcp/issues/882) [#881](https://github.com/todoist/todoist-mcp/issues/881) [#884](https://github.com/todoist/todoist-mcp/issues/884) [#881](https://github.com/todoist/todoist-mcp/issues/881) [#882](https://github.com/todoist/todoist-mcp/issues/882) [#884](https://github.com/todoist/todoist-mcp/issues/884)
+
+## [24.3.4](https://github.com/todoist/todoist-mcp/compare/v24.3.3...v24.3.4) (2026-12-18)
+
+### Bug Fixes
+
+* Let find-completed-tasks take date-times and search long ranges in part ([#883](https://github.com/todoist/todoist-mcp/issues/883)) ([2072c95](https://github.com/todoist/todoist-mcp/commit/2072c95ab838c9256a018549b785c40b5ea96a53))
+
+## [24.3.3](https://github.com/todoist/todoist-mcp/compare/v24.3.2...v24.3.3) (2026-12-18)
+
+### Bug Fixes
+
+* Let fetch take a bare ID and recover from a wrong type prefix ([#884](https://github.com/todoist/todoist-mcp/issues/884)) ([dd7bdee](https://github.com/todoist/todoist-mcp/commit/dd7bdee98943c2a3c40c507b34e1f9f686d12b48)), closes [#881](https://github.com/todoist/todoist-mcp/issues/881)
+
+## [24.3.2](https://github.com/todoist/todoist-mcp/compare/v24.3.1...v24.3.2) (2026-12-18)
+
+### Bug Fixes
+
+* Return what a bare ID names when fetch-object's type is wrong ([#881](https://github.com/todoist/todoist-mcp/issues/881)) ([1819163](https://github.com/todoist/todoist-mcp/commit/181916305628654d727294d405c84887961f2c0c))
+* Tell the model to stop calling tools while Todoist rate limits the user ([#882](https://github.com/todoist/todoist-mcp/issues/882)) ([3f0af58](https://github.com/todoist/todoist-mcp/commit/3f0af584c4a625d19f4dc7f3ffff6da0e707bcd3))
+
+## [24.3.1](https://github.com/todoist/todoist-mcp/compare/v24.3.0...v24.3.1) (2026-12-18)
+
+### Bug Fixes
+
+* Say when project insights need a workspace project or another plan ([#880](https://github.com/todoist/todoist-mcp/issues/880)) ([d6b1086](https://github.com/todoist/todoist-mcp/commit/d6b1086fe6c55d5db055975860013a43d80ef784)), closes [#877](https://github.com/todoist/todoist-mcp/issues/877) [#878](https://github.com/todoist/todoist-mcp/issues/878)
+
 ## [24.3.0](https://github.com/todoist/todoist-mcp/compare/v24.2.11...v24.3.0) (2026-12-18)
 
 ### Features

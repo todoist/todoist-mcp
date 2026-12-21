@@ -1,6 +1,7 @@
 import { HEALTH_STATUSES } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { explainProjectInsightsRefusal } from '../tool-execution-error.js'
 import { ApiLimits } from '../utils/constants.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { workspaceResolver } from '../utils/workspace-resolver.js'
@@ -53,7 +54,7 @@ const OutputSchema = {
 const getWorkspaceInsights = {
     name: ToolNames.GET_WORKSPACE_INSIGHTS,
     description:
-        'Get aggregated health and progress insights across all projects in a workspace. Accepts workspace name or ID, with optional project ID filtering. Useful for a cross-project health overview.',
+        'Get aggregated health and progress insights across all projects in a workspace. Accepts workspace name or ID, with optional project ID filtering. Useful for a cross-project health overview. Needs a Business plan.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
@@ -65,7 +66,11 @@ const getWorkspaceInsights = {
         const { workspaceIdOrName, projectIds } = args
 
         const resolved = await workspaceResolver.resolveWorkspace(client, workspaceIdOrName)
-        const insights = await client.getWorkspaceInsights(resolved.workspaceId, { projectIds })
+        const insights = await client
+            .getWorkspaceInsights(resolved.workspaceId, { projectIds })
+            .catch((error: unknown) => {
+                throw explainProjectInsightsRefusal(error, 'workspace')
+            })
 
         const projectInsights = insights.projectInsights.map((p) => ({
             projectId: p.projectId,

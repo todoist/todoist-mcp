@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { explainProjectInsightsRefusal } from '../tool-execution-error.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -42,7 +43,7 @@ const OutputSchema = {
 const getProjectActivityStats = {
     name: ToolNames.GET_PROJECT_ACTIVITY_STATS,
     description:
-        'Get daily and optional weekly task completion counts for a project over a configurable time window (1-12 weeks). Useful for identifying completion trends and patterns.',
+        'Get daily and optional weekly task completion counts for a project over a configurable time window (1-12 weeks). Useful for identifying completion trends and patterns. Needs Pro for a personal project, or Business for a workspace project.',
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
@@ -53,10 +54,11 @@ const getProjectActivityStats = {
     async execute(args, client) {
         const { projectId, weeks, includeWeeklyCounts } = args
 
-        const stats = await client.getProjectActivityStats(projectId, {
-            weeks,
-            includeWeeklyCounts,
-        })
+        const stats = await client
+            .getProjectActivityStats(projectId, { weeks, includeWeeklyCounts })
+            .catch((error: unknown) => {
+                throw explainProjectInsightsRefusal(error, 'project')
+            })
 
         return {
             structuredContent: {

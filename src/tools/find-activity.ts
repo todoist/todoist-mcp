@@ -9,6 +9,7 @@ import type { TodoistTool } from '../todoist-tool.js'
 import { ActivityHistoryLimitError, isActivityHistoryLimitError } from '../tool-execution-error.js'
 import { mapActivityEvent } from '../tool-helpers.js'
 import { ApiLimits, FREE_PLAN_ACTIVITY_DAYS } from '../utils/constants.js'
+import { shiftDateStringByDays } from '../utils/date.js'
 import {
     ActivityEventSchema,
     LegacyFiltersSchema,
@@ -16,7 +17,7 @@ import {
     PageFields,
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
-import { optionalString, pageLimit } from '../utils/schema-helpers.js'
+import { isDateOnly, optionalString, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const IsoDateOrDateTime = z.union([z.iso.date(), z.iso.datetime({ offset: true })])
@@ -47,7 +48,7 @@ const ArgsSchema = {
         ),
 
     dateFrom: optionalIsoDateOrDateTime(
-        'Inclusive start of the activity range, as an ISO 8601 date or date-time. For all events on one local calendar day, use that day\'s start, for example "2026-08-02T00:00:00-04:00". Natural-language dates such as "tomorrow" are not supported.',
+        'Inclusive start of the activity range, as an ISO 8601 date or date-time. For all events on one local calendar day, use that day\'s start, for example "2026-08-02T00:00:00-04:00". A range spans at most 365 days. Natural-language dates such as "tomorrow" are not supported.',
     ),
 
     dateTo: optionalIsoDateOrDateTime(
@@ -113,7 +114,12 @@ const findActivity = {
         if (projectId) apiArgs.parentProjectId = projectId
         if (taskId) apiArgs.parentItemId = taskId
         if (initiatorId) apiArgs.initiatorId = initiatorId
-        if (dateTo) apiArgs.dateTo = dateTo
+        // dateTo is exclusive, but the same date at both ends, as in "2026-08-02" to
+        // "2026-08-02", means that whole day. The API refuses it as an empty range. Only
+        // date-only bounds: a date-time start has an offset a bare end date can't match.
+        const wholeDay = Boolean(dateFrom && isDateOnly(dateFrom) && dateTo === dateFrom)
+        const end = wholeDay && dateTo ? shiftDateStringByDays(dateTo, 1) : dateTo
+        if (end) apiArgs.dateTo = end
 
         const tooOld = (error: unknown) => {
             if (!isActivityHistoryLimitError(error)) throw error
@@ -147,9 +153,14 @@ const findActivity = {
                 nextCursor: nextCursor ?? undefined,
                 hasMore: Boolean(nextCursor),
                 notes: [
+                    ...(wholeDay
+                        ? [
+                              `dateTo is exclusive, so the search ended at the start of ${end} to cover all of ${dateTo}.`,
+                          ]
+                        : []),
                     ...(startsLater
                         ? [
-                              `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so only the part of the range it keeps was searched.${nextCursor ? ' Leave out dateFrom when fetching the next page.' : ''} Tell the user that older activity needs a plan upgrade.`,
+                              `dateFrom is older than the user's plan keeps activity (${FREE_PLAN_ACTIVITY_DAYS} days on the free plan), so only the part of the range it keeps was searched.${nextCursor ? ` Leave out dateFrom${wholeDay ? ` and pass dateTo "${end}"` : ''} when fetching the next page.` : ''} Tell the user that older activity needs a plan upgrade.`,
                           ]
                         : []),
                     events.length

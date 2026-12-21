@@ -297,6 +297,48 @@ describe(`${FIND_ACTIVITY} tool`, () => {
         })
 
         it.each([
+            ['the same date', '2026-08-02', '2026-08-02', '2026-08-03'],
+            ['the last day of a year', '2026-12-31', '2026-12-31', '2027-01-01'],
+        ])(
+            'should search the whole day when a date-only dateTo is on %s',
+            async (_, dateFrom, dateTo, searchedTo) => {
+                mockTodoistApi.getActivityLogs.mockResolvedValue({ results: [], nextCursor: null })
+
+                const result = await findActivity.execute(
+                    { dateFrom, dateTo, limit: 20 },
+                    mockTodoistApi,
+                )
+
+                expect(mockTodoistApi.getActivityLogs).toHaveBeenCalledWith(
+                    expect.objectContaining({ dateFrom, dateTo: searchedTo }),
+                )
+                expect(result.structuredContent.notes).toContain(
+                    `dateTo is exclusive, so the search ended at the start of ${searchedTo} to cover all of ${dateTo}.`,
+                )
+            },
+        )
+
+        it.each([
+            ['a later date', '2026-08-02', '2026-08-05'],
+            ['an earlier date', '2026-08-02', '2026-08-01'],
+            ['the same date-time', '2026-08-02T00:00:00Z', '2026-08-02T00:00:00Z'],
+            ['the day of a date-time start', '2026-08-02T09:00:00-04:00', '2026-08-02'],
+            ['no start', undefined, '2026-08-02'],
+        ])('should pass dateTo through when it is %s', async (_, dateFrom, dateTo) => {
+            mockTodoistApi.getActivityLogs.mockResolvedValue({ results: [], nextCursor: null })
+
+            const result = await findActivity.execute(
+                { dateFrom, dateTo, limit: 20 },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getActivityLogs).toHaveBeenCalledWith(
+                expect.objectContaining({ dateTo }),
+            )
+            expect(result.structuredContent.notes.join(' ')).not.toContain('dateTo is exclusive')
+        })
+
+        it.each([
             ['task', 'added'],
             ['project', 'updated'],
             ['comment', 'deleted'],
@@ -468,6 +510,32 @@ describe(`${FIND_ACTIVITY} tool`, () => {
                 ...overrides,
             })
         }
+
+        it('should keep a same-day range whole after dropping dateFrom, and say how to page it', async () => {
+            const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+            mockTodoistApi.getActivityLogs
+                .mockRejectedValueOnce(historyLimitError())
+                .mockResolvedValueOnce({ results: [createMockActivityEvent()], nextCursor: 'next' })
+
+            const result = await findActivity.execute(
+                { dateFrom: '2026-12-11', dateTo: '2026-12-11', limit: 20 },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getActivityLogs).toHaveBeenNthCalledWith(
+                1,
+                expect.objectContaining({ dateFrom: '2026-12-11', dateTo: '2026-12-12' }),
+            )
+            expect(mockTodoistApi.getActivityLogs).toHaveBeenNthCalledWith(2, {
+                dateTo: '2026-12-12',
+                cursor: null,
+                limit: 20,
+            })
+            expect(result.structuredContent.notes.join(' ')).toContain(
+                'Leave out dateFrom and pass dateTo "2026-12-12" when fetching the next page.',
+            )
+            warn.mockRestore()
+        })
 
         it('should start at the oldest activity the plan keeps when dateFrom is older, and say so', async () => {
             const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})

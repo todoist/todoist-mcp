@@ -6,6 +6,7 @@ import {
     type Comment,
     type CurrentUser,
     type GetLabelsArgs,
+    type GetTasksByFilterArgs,
     type GetLabelsResponse,
     type GetProjectsArgs,
     type GetProjectsResponse,
@@ -21,8 +22,11 @@ import {
     type WorkspaceProject,
     type WorkspaceProjectSummary,
 } from '@todoist/sdk'
-import z from 'zod'
-import { ProjectAccessError } from './tool-execution-error.js'
+import {
+    getRateLimitDetails,
+    ObjectNotFoundError,
+    ProjectAccessError,
+} from './tool-execution-error.js'
 import { ApiLimits, OutputLimits } from './utils/constants.js'
 import { countGraphemes, previewDescription } from './utils/description-preview.js'
 import { formatDuration } from './utils/duration-parser.js'
@@ -273,9 +277,13 @@ export async function explainMissingProject(
     let unjoined: WorkspaceProjectSummary | undefined
     try {
         unjoined = (await listUnjoined()).find((project) => project.id === id)
-    } catch {
+    } catch (error) {
+        // A rate limit says to stop, which a hedged miss would hide.
+        if (getRateLimitDetails(error)) throw error
         return new ProjectAccessError(
             `Project ${id} was not found or the user can't access it. If it's a workspace project they haven't joined, ${ToolNames.FIND_PROJECTS} with includeUnjoined lists the ones they can join.`,
+            false,
+            true,
         )
     }
 
@@ -288,6 +296,27 @@ export async function explainMissingProject(
 
     return new ProjectAccessError(
         `Project ${id} was not found. It isn't one of the user's projects or a workspace project they can join: the ID may be wrong, the project may have been archived or deleted, or it may be restricted to people who were invited.`,
+    )
+}
+
+/**
+ * The error for an ID no lookup found, naming the `kinds` looked for. The project
+ * lookup misses a workspace project the user hasn't joined, which they can join, so
+ * one is looked for among those: the scan costs requests only once nothing was found.
+ */
+export async function missingObjectError(
+    client: TodoistApi,
+    id: string,
+    { kinds, miss, suffix = '' }: { kinds: string; miss: unknown; suffix?: string },
+): Promise<Error> {
+    const missing = await explainMissingProject(id, () => fetchUnjoinedWorkspaceProjects(client))
+    if (missing.unjoined) return missing
+    const unjoined = missing.scanFailed
+        ? ` It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`
+        : ''
+    return new ObjectNotFoundError(
+        `No ${kinds} the user can see has the ID ${id}.${unjoined}${suffix}`,
+        miss,
     )
 }
 
@@ -686,15 +715,6 @@ function mapActivityExtraData(extraData: ActivityEvent['extraData']) {
     return mapped
 }
 
-const ErrorSchema = z.object({
-    httpStatusCode: z.number(),
-    responseData: z.object({
-        error: z.string(),
-        errorCode: z.number(),
-        errorTag: z.string(),
-    }),
-})
-
 /**
  * Normalize first-page cursor values commonly emitted by schema-driven clients.
  */
@@ -703,32 +723,67 @@ export function normalizePaginationCursor(cursor: string | undefined): string | 
     return normalizedCursor && normalizedCursor !== '0' ? cursor : undefined
 }
 
+/** The project, section or parent task a filter search keeps its matches inside. */
+type FilterScope = Pick<GetTasksByFilterArgs, 'projectId' | 'sectionId' | 'parentId'>
+
 async function getTasksByFilter({
     client,
     query,
     limit,
     cursor,
+    scope,
+    savedFilterAssignees = false,
 }: {
     client: TodoistApi
     query: string
     limit: number | undefined
     cursor: string | undefined
+    scope?: FilterScope
+    /** A saved filter chose the assignees, so a search without it must allow all of them. */
+    savedFilterAssignees?: boolean
 }) {
-    try {
-        const { results, nextCursor } = await client.getTasksByFilter({ query, cursor, limit })
-        const tasks = results.map(mapTask)
-        return { tasks, nextCursor }
-    } catch (error) {
-        const parsedError = ErrorSchema.safeParse(error)
-        if (!parsedError.success) {
-            throw error
-        }
-        const { responseData } = parsedError.data
-        if (responseData.errorTag === 'INVALID_SEARCH_QUERY') {
-            throw new Error(`Invalid filter query: ${query}`)
-        }
-        throw new Error(
-            `${responseData.error} (tag: ${responseData.errorTag}, code: ${responseData.errorCode})`,
+    const { results, nextCursor } = await client.getTasksByFilter({
+        query,
+        cursor,
+        limit,
+        ...scope,
+    })
+    if (scope) assertWithinScope(results, scope, savedFilterAssignees)
+    return { tasks: results.map(mapTask), nextCursor }
+}
+
+/** Todoist returned tasks outside the container a filter search was narrowed to. */
+export class FilterScopeError extends Error {
+    constructor(message: string) {
+        super(message)
+        this.name = 'FilterScopeError'
+    }
+}
+
+/**
+ * The API ignores query parameters it doesn't know, so one that can't narrow a filter
+ * would return matches from every project. Fail instead of passing those off as the
+ * container's.
+ */
+function assertWithinScope(
+    tasks: Task[],
+    { projectId, sectionId, parentId }: FilterScope,
+    savedFilterAssignees: boolean,
+) {
+    const outside = tasks.some(
+        (task) =>
+            (projectId !== undefined && task.projectId !== projectId) ||
+            (sectionId !== undefined && task.sectionId !== sectionId) ||
+            (parentId !== undefined && task.parentId !== parentId),
+    )
+    if (outside) {
+        // Any other search set its assignees in its arguments, which the retry keeps. The
+        // filter endpoint's cursor means nothing to a search without a filter.
+        const assignees = savedFilterAssignees
+            ? 'with responsibleUserFiltering "all" (the saved filter set assignees)'
+            : 'keeping the other arguments'
+        throw new FilterScopeError(
+            `Todoist returned tasks outside the projectId, sectionId or parentId. Retry without filter, filterIdOrName and cursor, ${assignees}, and apply the filter yourself.`,
         )
     }
 }

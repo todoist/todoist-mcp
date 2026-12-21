@@ -39,10 +39,12 @@ import { registeredTools } from '../src/tool-registry.js'
 import type { fetchObject } from '../src/tools/fetch-object.js'
 import type { findFolders } from '../src/tools/find-folders.js'
 import type { findProjects } from '../src/tools/find-projects.js'
+import type { getProjectHealth } from '../src/tools/get-project-health.js'
 import type { listWorkspaces } from '../src/tools/list-workspaces.js'
 import type { UserInfoStructured } from '../src/tools/user-info.js'
 import { createLimiter } from '../src/utils/concurrency.js'
 import { ToolNames } from '../src/utils/tool-names.js'
+import { judgeFilterFormula } from './filter-formula.js'
 
 /**
  * The user ID the stubbed `user-info` reports. A scenario asking a first-person
@@ -83,6 +85,19 @@ const EVAL_TRIPS_PROJECT = {
         viewStyle: 'list',
         childOrder: 3,
         isArchived: false,
+    },
+} satisfies StructuredOutput<typeof fetchObject>
+
+/** A workspace project for the health scenario, as fetch-object reports it. */
+const EVAL_LAUNCH_PROJECT = {
+    ...EVAL_TRIPS_PROJECT,
+    id: '6XLaunch01',
+    object: {
+        ...EVAL_TRIPS_PROJECT.object,
+        id: '6XLaunch01',
+        name: 'Launch',
+        isShared: true,
+        workspaceId: EVAL_WORKSPACE_ID,
     },
 } satisfies StructuredOutput<typeof fetchObject>
 
@@ -231,6 +246,70 @@ const SCENARIOS: Scenario[] = [
         guards: 'find-completed-tasks getBy: a due range spans at most 42 days',
     },
     {
+        id: 'personal-project-progress',
+        prompt: 'How far along is my personal project 6XTrips001 ("Trips")? Give me its completion percentage.',
+        expect: [ToolNames.GET_PROJECT_HEALTH],
+        // Looking the project up first is reasonable; the stubs show it has no workspace.
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_TRIPS_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_TRIPS_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+        },
+        check: (input) =>
+            input.projectId === '6XTrips001'
+                ? null
+                : `not project 6XTrips001: ${JSON.stringify(input)}`,
+        guards: "get-project-health: it reports a personal project's progress, not only workspace projects'",
+    },
+    {
+        id: 'workspace-project-health',
+        prompt: 'Is project 6XLaunch01 ("Launch") on track?',
+        expect: [ToolNames.GET_PROJECT_HEALTH],
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_LAUNCH_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_LAUNCH_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+        },
+        check: (input) =>
+            input.projectId === '6XLaunch01'
+                ? null
+                : `not project 6XLaunch01: ${JSON.stringify(input)}`,
+        guards: "get-project-health: a workspace project's health is read with it",
+    },
+    {
+        id: 'refresh-workspace-project-health',
+        prompt: 'Refresh the health analysis of workspace project 6XLaunch01 ("Launch").',
+        expect: [ToolNames.ANALYZE_PROJECT_HEALTH],
+        // Reading the current health first is reasonable; the stub says it is stale.
+        context: {
+            [ToolNames.FETCH_OBJECT]: EVAL_LAUNCH_PROJECT,
+            [ToolNames.FIND_PROJECTS]: {
+                projects: [EVAL_LAUNCH_PROJECT.object],
+                hasMore: false,
+            } satisfies StructuredOutput<typeof findProjects>,
+            [ToolNames.GET_PROJECT_HEALTH]: {
+                projectId: '6XLaunch01',
+                projectName: 'Project 6XLaunch01',
+                progress: { completedCount: 12, activeCount: 8, progressPercent: 60 },
+                health: {
+                    status: 'ON_TRACK',
+                    isStale: true,
+                    updateInProgress: false,
+                    updatedAt: '2026-07-01T09:00:00.000Z',
+                },
+            } satisfies StructuredOutput<typeof getProjectHealth>,
+        },
+        check: (input) =>
+            input.projectId === '6XLaunch01'
+                ? null
+                : `not project 6XLaunch01: ${JSON.stringify(input)}`,
+        guards: "analyze-project-health: its Business limit doesn't keep a workspace project's refresh away",
+    },
+    {
         // Either half of the review is a correct opener, and a model that wants
         // both may send them in either order.
         id: 'productivity-review',
@@ -272,6 +351,36 @@ const SCENARIOS: Scenario[] = [
                 ? null
                 : `commentId not passed: ${JSON.stringify(input)}`,
         guards: 'view-attachment: takes the comment ID, not a file URL',
+    },
+    {
+        // The words AND, OR and NOT are the commonest reason Todoist refuses a filter.
+        id: 'filter-operators',
+        prompt: 'Find my tasks that are priority 1 or priority 2 but not in my Inbox.',
+        expect: [ToolNames.FIND_TASKS],
+        check: (input) => {
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            const wrong = judgeFilterFormula(filter, (task) => task.priority <= 2 && !task.inInbox)
+            return wrong && `${wrong}: ${filter}`
+        },
+        guards: 'input field description: join filter conditions with &, | and !',
+    },
+    {
+        // A name can match several projects; the ID can't, and find-tasks takes both.
+        id: 'filter-inside-project',
+        prompt: 'Find the priority 1 or priority 2 tasks in project 6XRoad0001.',
+        expect: [ToolNames.FIND_TASKS],
+        // Looking the project up first is reasonable; the stub gives its name.
+        context: EVAL_ROADMAP_LOOKUP,
+        check: (input) => {
+            if (input.projectId !== EVAL_ROADMAP_PROJECT_ID || input.filterIdOrName) {
+                return `projectId not passed alone: ${JSON.stringify(input)}`
+            }
+            // The judge knows no project syntax, so a name or ID left in the filter fails.
+            const filter = typeof input.filter === 'string' ? input.filter : ''
+            const wrong = judgeFilterFormula(filter, (task) => task.priority <= 2)
+            return wrong && `${wrong}: ${filter}`
+        },
+        guards: 'input field description: projectId takes the ID next to a filter',
     },
     {
         id: 'label-by-name',

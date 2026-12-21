@@ -2,7 +2,11 @@ import type { QuestionContext } from '@todoist/mcp-core'
 import type { ImportTemplateResponse, TodoistApi } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
-import { ErrorWithContext, ProjectAccessError } from '../tool-execution-error.js'
+import {
+    ErrorWithContext,
+    getRateLimitDetails,
+    ProjectAccessError,
+} from '../tool-execution-error.js'
 import { getProjectOrExplain, mapComment, mapTask } from '../tool-helpers.js'
 import {
     CommentSchema,
@@ -67,7 +71,9 @@ async function describeImport(
 ): Promise<string> {
     const [project, template] = await Promise.all([
         lookUp('project', () => getProjectOrExplain(client, projectId), {
-            fatal: (error) => error instanceof ProjectAccessError,
+            // A rate limit fails the import too, so the user isn't asked first.
+            fatal: (error) =>
+                error instanceof ProjectAccessError || getRateLimitDetails(error) !== undefined,
         }),
         templateId
             ? lookUp('template', () =>

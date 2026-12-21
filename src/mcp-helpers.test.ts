@@ -4,7 +4,11 @@ import { type TodoistApi, TodoistRequestError, TodoistSyncError } from '@todoist
 import { afterEach, describe, expect, it, type Mocked, onTestFinished, vi } from 'vitest'
 import { z } from 'zod'
 import { registerTools, stripEmailsFromObject, stripEmailsFromText } from './mcp-helpers.js'
-import { ActivityHistoryLimitError } from './tool-execution-error.js'
+import {
+    ActivityHistoryLimitError,
+    ObjectNotFoundError,
+    ProjectInsightsUnavailableError,
+} from './tool-execution-error.js'
 import { addTasks } from './tools/add-tasks.js'
 import { ColorSchema } from './utils/colors.js'
 import { type LoggedError, loggedAsUserText, loggedFailure } from './utils/logged-failure.js'
@@ -699,21 +703,26 @@ describe('registerTools error path', () => {
         expect(logged.cause).toEqual({ name: 'object' })
     })
 
-    it('keeps why the API refused an activity query', async () => {
-        const apiError = Object.assign(new Error('Activity older than the limit'), {
+    it.each([
+        ['an activity query', ActivityHistoryLimitError, 403, 'PREMIUM_ONLY', 32],
+        ['project insights', ProjectInsightsUnavailableError, 403, 'FORBIDDEN', 1],
+        ['an ID no type has', ObjectNotFoundError, 404, 'NOT_FOUND', 478],
+    ])('keeps why the API refused %s', async (_, Refusal, status, tag, code) => {
+        const apiError = Object.assign(new Error('Refused'), {
             name: 'TodoistRequestError',
-            httpStatusCode: 403,
-            responseData: { error_tag: 'PREMIUM_ONLY', error_code: 32 },
+            httpStatusCode: status,
+            responseData: { error_tag: tag, error_code: code },
         })
-        const refusal = new ActivityHistoryLimitError('Too old', apiError)
+        const refusal = new Refusal('Explained', apiError)
 
         const { logged } = await loggedFailureOf({}, {}, refusal)
 
         expect(logged.error).toMatchObject({
-            name: 'ActivityHistoryLimitError',
-            tag: 'PREMIUM_ONLY',
-            code: 32,
-            cause: { name: 'TodoistRequestError', httpStatusCode: 403, errorCode: 32 },
+            name: Refusal.name,
+            httpStatusCode: status,
+            tag,
+            code,
+            cause: { name: 'TodoistRequestError', httpStatusCode: status, errorCode: code },
         })
     })
 

@@ -1,6 +1,7 @@
 import type { ProjectActivityStats, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { TEST_ERRORS } from '../utils/test-helpers.js'
+import { formatToolExecutionError } from '../tool-execution-error.js'
+import { createApiError, TEST_ERRORS } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { getProjectActivityStats } from './get-project-activity-stats.js'
 
@@ -120,5 +121,38 @@ describe('get-project-activity-stats tool', () => {
         await expect(
             getProjectActivityStats.execute({ projectId: 'proj-123' }, mockTodoistApi),
         ).rejects.toThrow(TEST_ERRORS.API_RATE_LIMIT)
+    })
+
+    it('should say which plans include project insights when the plan leaves them out', async () => {
+        mockTodoistApi.getProjectActivityStats.mockRejectedValue(
+            createApiError({
+                status: 403,
+                error: 'Project insights are not available on your current plan',
+                tag: 'FORBIDDEN',
+                code: 1,
+            }),
+        )
+
+        const error = await getProjectActivityStats
+            .execute({ projectId: 'proj-123' }, mockTodoistApi)
+            .catch((caught: unknown) => caught)
+
+        expect(formatToolExecutionError(error)).toBe(
+            "The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. It is not a permission problem, and retrying will not help. Tell the user it needs a plan upgrade.",
+        )
+    })
+
+    it('should leave a bad request as it is, since only health is limited to workspace projects', async () => {
+        const failure = createApiError({
+            status: 400,
+            error: 'Project Health is only available for workspace projects',
+            tag: 'BAD_REQUEST',
+            code: 42,
+        })
+        mockTodoistApi.getProjectActivityStats.mockRejectedValue(failure)
+
+        await expect(
+            getProjectActivityStats.execute({ projectId: 'proj-123' }, mockTodoistApi),
+        ).rejects.toBe(failure)
     })
 })

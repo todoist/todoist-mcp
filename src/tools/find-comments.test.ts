@@ -1,6 +1,12 @@
 import type { Comment, TodoistApi } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { createMockUser } from '../utils/test-helpers.js'
+import { formatToolExecutionError, ObjectNotFoundError } from '../tool-execution-error.js'
+import {
+    createApiError,
+    createMockUser,
+    createMockWorkspaceProjectSummary,
+    mockUnjoinedWorkspaceProject,
+} from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { findComments } from './find-comments.js'
 
@@ -8,7 +14,10 @@ import { findComments } from './find-comments.js'
 const mockTodoistApi = {
     getComment: vi.fn(),
     getComments: vi.fn(),
+    getProject: vi.fn(),
     getUser: vi.fn(),
+    getWorkspaces: vi.fn(),
+    getWorkspaceActiveProjects: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
 const { FIND_COMMENTS } = ToolNames
@@ -31,7 +40,7 @@ function createMockComment(overrides: Partial<Comment> = {}): Comment {
 
 describe(`${FIND_COMMENTS} tool`, () => {
     beforeEach(() => {
-        vi.clearAllMocks()
+        vi.resetAllMocks()
         mockTodoistApi.getUser.mockResolvedValue(createMockUser())
     })
 
@@ -274,6 +283,259 @@ describe(`${FIND_COMMENTS} tool`, () => {
                     mockTodoistApi,
                 ),
             ).rejects.toThrow('Cannot provide multiple search parameters.')
+        })
+    })
+
+    describe('IDs of another type or form', () => {
+        const ID = '6cfCcrrCFg2xP94Q'
+        const page = { results: [createMockComment({ id: 'c1' })], nextCursor: null }
+        const empty = { results: [], nextCursor: null }
+        const taskMiss = createApiError({ status: 404, error: 'Task not found' })
+        const projectMiss = createApiError({ status: 404, error: 'Project not found' })
+
+        it.each([
+            ['a task: prefix', { taskId: `task:${ID}` }, { taskId: ID }, 'task'],
+            ['spaces around the ID', { taskId: `  ${ID} ` }, { taskId: ID }, 'task'],
+            [
+                'a project: prefix on a task ID',
+                { taskId: `project:${ID}` },
+                { projectId: ID },
+                'project',
+            ],
+        ])('should read %s', async (_, args, sent, searchType) => {
+            mockTodoistApi.getComments.mockResolvedValue(page)
+
+            const result = await findComments.execute(args, mockTodoistApi)
+
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledWith(expect.objectContaining(sent))
+            expect(result.structuredContent).toMatchObject({ searchType, searchId: ID })
+        })
+
+        it.each([['a whitespace-only ID', { taskId: '   ' }]])(
+            'should refuse %s as no ID',
+            async (_, args) => {
+                await expect(findComments.execute(args, mockTodoistApi)).rejects.toThrow(
+                    'Provide exactly one of taskId, projectId or commentId',
+                )
+                expect(mockTodoistApi.getComments).not.toHaveBeenCalled()
+            },
+        )
+
+        it('should not count a whitespace-only ID beside a real one', async () => {
+            mockTodoistApi.getComments.mockResolvedValue(page)
+
+            const result = await findComments.execute(
+                { taskId: ' ', projectId: ID },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toMatchObject({ searchType: 'project', searchId: ID })
+        })
+
+        it('should get the comment a comment: prefix names', async () => {
+            mockTodoistApi.getComment.mockResolvedValue(createMockComment({ id: 'c1' }))
+
+            const result = await findComments.execute(
+                { commentId: `comment:${ID}` },
+                mockTodoistApi,
+            )
+
+            expect(mockTodoistApi.getComment).toHaveBeenCalledWith(ID)
+            expect(result.structuredContent.searchType).toBe('single')
+        })
+
+        it('should list the project a task ID names when no task has it', async () => {
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(page)
+            mockTodoistApi.getProject.mockResolvedValue({ id: ID } as never)
+
+            const result = await findComments.execute({ taskId: ID }, mockTodoistApi)
+
+            expect(mockTodoistApi.getComments).toHaveBeenNthCalledWith(
+                1,
+                expect.objectContaining({ taskId: ID }),
+            )
+            expect(mockTodoistApi.getComments).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({ projectId: ID }),
+            )
+            expect(result.structuredContent).toMatchObject({
+                searchType: 'project',
+                searchId: ID,
+                comments: [expect.objectContaining({ id: 'c1' })],
+            })
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
+        })
+
+        // The API lists no comments, with a 200, for a project ID that names no project.
+        it('should list the task a project ID names when no project has it', async () => {
+            mockTodoistApi.getComments.mockResolvedValueOnce(empty).mockResolvedValueOnce(page)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+
+            const result = await findComments.execute({ projectId: ID }, mockTodoistApi)
+
+            expect(mockTodoistApi.getComments).toHaveBeenNthCalledWith(
+                2,
+                expect.objectContaining({ taskId: ID }),
+            )
+            expect(result.structuredContent).toMatchObject({
+                searchType: 'task',
+                searchId: ID,
+                comments: [expect.objectContaining({ id: 'c1' })],
+            })
+        })
+
+        it('should say nothing has the ID when neither a task nor a project does', async () => {
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(empty)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockResolvedValue([])
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBeInstanceOf(ObjectNotFoundError)
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}.`,
+            )
+            expect((error as Error).cause).toBe(taskMiss)
+        })
+
+        it('should name both types the same way when the project was asked for first', async () => {
+            mockTodoistApi.getComments.mockResolvedValueOnce(empty).mockRejectedValueOnce(taskMiss)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockResolvedValue([])
+
+            const error = await findComments
+                .execute({ projectId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}.`,
+            )
+            expect((error as Error).cause).toBe(projectMiss)
+        })
+
+        it('should list an empty project that exists', async () => {
+            mockTodoistApi.getComments.mockResolvedValue(empty)
+            mockTodoistApi.getProject.mockResolvedValue({ id: ID } as never)
+
+            const result = await findComments.execute({ projectId: ID }, mockTodoistApi)
+
+            expect(mockTodoistApi.getProject).toHaveBeenCalledWith(ID)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+            expect(result.structuredContent).toMatchObject({
+                searchType: 'project',
+                comments: [],
+            })
+        })
+
+        it.each([
+            ['the inbox', { projectId: 'inbox' }],
+            ['a later page', { projectId: ID, cursor: 'next-page' }],
+            ['a legacy numeric ID', { projectId: '8485093748' }],
+        ])('should not check an empty project for %s', async (_, args) => {
+            mockTodoistApi.getComments.mockResolvedValue(empty)
+            mockTodoistApi.getUser.mockResolvedValue(createMockUser({ inboxProjectId: 'inbox-id' }))
+
+            const result = await findComments.execute(args, mockTodoistApi)
+
+            expect(mockTodoistApi.getProject).not.toHaveBeenCalled()
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+            expect(result.structuredContent.comments).toEqual([])
+        })
+
+        it('should keep a failure to check an empty project as it is', async () => {
+            const failure = createApiError({ status: 503, error: 'Service Unavailable' })
+            mockTodoistApi.getComments.mockResolvedValue(empty)
+            mockTodoistApi.getProject.mockRejectedValue(failure)
+
+            const error = await findComments
+                .execute({ projectId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(failure)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        it('should explain a workspace project the user has not joined', async () => {
+            mockUnjoinedWorkspaceProject(mockTodoistApi)
+            mockTodoistApi.getWorkspaceActiveProjects.mockResolvedValue({
+                results: [createMockWorkspaceProjectSummary({ id: ID })],
+                nextCursor: null,
+                hasMore: false,
+            })
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(empty)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(formatToolExecutionError(error)).toContain(
+                `Project ${ID} ("Sales Pipeline") is a workspace project the user hasn't joined`,
+            )
+        })
+
+        it('should say a missing ID may be an unjoined project when the projects cannot be listed', async () => {
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss).mockResolvedValueOnce(empty)
+            mockTodoistApi.getProject.mockRejectedValue(projectMiss)
+            mockTodoistApi.getWorkspaces.mockRejectedValue(new Error('Service Unavailable'))
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect((error as Error).message).toBe(
+                `No task or project the user can see has the ID ${ID}. It may be a workspace project they haven't joined: ${ToolNames.FIND_PROJECTS} with includeUnjoined lists those.`,
+            )
+        })
+
+        it.each([
+            ['a later page', { taskId: ID, cursor: 'next-page' }],
+            ['a legacy numeric ID', { taskId: '8485093748' }],
+        ])('should not try the other type for %s', async (_, args) => {
+            mockTodoistApi.getComments.mockRejectedValue(taskMiss)
+
+            const error = await findComments
+                .execute(args, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(taskMiss)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        it.each([
+            ['a server error', createApiError({ status: 503, error: 'Service Unavailable' })],
+            ['a rate limit', createApiError({ status: 429, error: 'Too many requests' })],
+        ])('should not try the other type after %s', async (_, failure) => {
+            mockTodoistApi.getComments.mockRejectedValue(failure)
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(failure)
+            expect(mockTodoistApi.getComments).toHaveBeenCalledTimes(1)
+        })
+
+        it.each([
+            ['the project lookup', 'getProject'],
+            ['the project comments', 'getComments'],
+        ] as const)('should keep a failure of %s as it is', async (_, failing) => {
+            const failure = createApiError({ status: 503, error: 'Service Unavailable' })
+            mockTodoistApi.getComments.mockRejectedValueOnce(taskMiss)
+            if (failing === 'getProject') {
+                mockTodoistApi.getComments.mockResolvedValueOnce(empty)
+                mockTodoistApi.getProject.mockRejectedValue(failure)
+            } else {
+                mockTodoistApi.getComments.mockRejectedValueOnce(failure)
+            }
+
+            const error = await findComments
+                .execute({ taskId: ID }, mockTodoistApi)
+                .catch((caught: unknown) => caught)
+
+            expect(error).toBe(failure)
         })
     })
 

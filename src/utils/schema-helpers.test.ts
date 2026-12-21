@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { dateOfDayBoundary, isoDate, pageLimit } from './schema-helpers.js'
+import { dateOfDayBoundary, isoDate, paddedDateOf, pageLimit } from './schema-helpers.js'
 
 describe('pageLimit', () => {
     const limit = pageLimit(100)
@@ -80,4 +80,23 @@ describe('dateOfDayBoundary', () => {
             expect(dateOfDayBoundary(value)).toBe(value)
         },
     )
+})
+
+describe('paddedDateOf', () => {
+    it.each([
+        ['2026-08-09T00:00:00.000Z', '2026-08-09'],
+        ['2026-08-09T00:00:00.000+05:30', '2026-08-09'],
+        ['2026-08-09T23:59:00.000-04:00', '2026-08-09'],
+        ['2026-08-09T23:59:59.000Z', '2026-08-09'],
+        ['2026-08-09T23:59:59.900Z', '2026-08-09'],
+        ['2026-08-09T23:59:59.990Z', '2026-08-09'],
+        ['2026-08-09T23:59:59.999', '2026-08-09'],
+        ['2026-08-09T00:00:00.001Z', undefined],
+        ['2026-08-09T23:58:59.999Z', undefined],
+        ['2026-08-09T23:59:00.001Z', undefined],
+        ['2026-08-09T23:59:59.901Z', undefined],
+        ['2026-08-09T12:00:00.000Z', undefined],
+    ])('should read %s as %s', (value, date) => {
+        expect(paddedDateOf(value)).toBe(date)
+    })
 })

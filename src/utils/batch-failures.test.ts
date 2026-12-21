@@ -1,3 +1,4 @@
+import { TodoistRequestError } from '@todoist/sdk'
 import { logBatchFailures, partitionSettled } from './batch-failures.js'
 import { LogLimits } from './constants.js'
 import { createApiError } from './test-helpers.js'
@@ -115,6 +116,39 @@ describe('partitionSettled', () => {
             { item: { name: 'Errands' }, index: 2, value: 'label-3' },
         ])
         expect(failures).toEqual([{ item: 'Home', error: 'Bad Gateway (HTTP 502)' }])
+    })
+
+    it('keeps the items that worked beside a failure whose cause loops back', () => {
+        const looped = new Error('looped')
+        Object.assign(looped, { cause: new Error('inner', { cause: looped }) })
+
+        const { succeeded, failures } = partitionSettled(
+            ['a', 'b'],
+            [
+                { status: 'fulfilled', value: 1 },
+                { status: 'rejected', reason: looped },
+            ],
+            (item) => item,
+        )
+
+        expect(succeeded).toEqual([{ item: 'a', index: 0, value: 1 }])
+        expect(failures).toEqual([{ item: 'b', error: 'looped' }])
+    })
+
+    it('marks a rate limit wrapped in another error', () => {
+        const wrapped = new Error('Failed to add task', {
+            cause: new TodoistRequestError('Too many requests', 429, {
+                error_extra: { retry_after: 60 },
+            }),
+        })
+
+        const { failures } = partitionSettled(
+            ['a'],
+            [{ status: 'rejected', reason: wrapped }],
+            (item) => item,
+        )
+
+        expect(failures[0]).toMatchObject({ code: 'RATE_LIMITED', retryAfterSeconds: 60 })
     })
 
     it('passes the index to describe, for items named by position', () => {

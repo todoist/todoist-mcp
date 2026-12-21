@@ -2,7 +2,7 @@ import type { McpServer } from '@modelcontextprotocol/server'
 import { createToolRegistrar } from '@todoist/mcp-core'
 import type { TodoistApi } from '@todoist/sdk'
 import type { AnyTodoistTool } from './todoist-tool.js'
-import { formatToolExecutionError } from './tool-execution-error.js'
+import { formatToolExecutionError, getRateLimitDetails } from './tool-execution-error.js'
 import { runWithUsageTrackingContext } from './usage-tracking.js'
 import { loggedFailure } from './utils/logged-failure.js'
 import { executeWithRetry } from './utils/retry.js'
@@ -113,6 +113,9 @@ function exposesUserEmails(toolName: string): boolean {
  */
 const ASK_BEFORE_IRREVERSIBLE_WRITES: boolean = false
 
+/** The `_meta` key on an error result that names what kind of error it is. */
+const ERROR_KIND_META_KEY = 'com.todoist/error-kind'
+
 /**
  * Register Todoist tools in an MCP server.
  *
@@ -138,6 +141,9 @@ function registerTools({
         titlePrefix: 'Todoist',
         createContext: () => client,
         formatError: formatToolExecutionError,
+        // Marks a rate-limited call, so a host counts it apart from a failure. Clients see it too.
+        errorMeta: (error) =>
+            getRateLimitDetails(error) ? { [ERROR_KIND_META_KEY]: 'rate_limited' } : undefined,
         // Clients that ignore structuredContent read this JSON block. The MCP spec asks
         // for it, and Cursor drops structured results that have no content block.
         structuredContentAsText: true,

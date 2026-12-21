@@ -1,6 +1,7 @@
 import { HEALTH_STATUSES } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
+import { explainProjectInsightsRefusal } from '../tool-execution-error.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const ArgsSchema = {
@@ -33,7 +34,7 @@ const OutputSchema = {
 const analyzeProjectHealth = {
     name: ToolNames.ANALYZE_PROJECT_HEALTH,
     description:
-        "Trigger a new health analysis for a project. Use this when the health data is stale or you want a fresh assessment. The analysis may take time to complete: read the project's health again afterwards to see the updated results.",
+        "Trigger a new health analysis for a project. Use this when the health data is stale or you want a fresh assessment. The analysis may take time to complete: read the project's health again afterwards to see the updated results. Only for workspace projects (ones with a workspaceId) on a Business plan.",
     parameters: ArgsSchema,
     outputSchema: OutputSchema,
     annotations: {
@@ -44,7 +45,9 @@ const analyzeProjectHealth = {
     async execute(args, client) {
         const { projectId } = args
 
-        const health = await client.analyzeProjectHealth(projectId)
+        const health = await client.analyzeProjectHealth(projectId).catch((error: unknown) => {
+            throw explainProjectInsightsRefusal(error, 'health')
+        })
 
         const message = health.updateInProgress
             ? 'Health analysis is in progress. Use get-project-health shortly to see updated results.'

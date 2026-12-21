@@ -21,7 +21,9 @@ const WorkspaceOutputSchema = {
     isLinkSharingEnabled: z
         .boolean()
         .optional()
-        .describe('Whether link sharing is enabled for the workspace. Absent for a guest.'),
+        .describe(
+            'Whether link sharing is enabled for the workspace. Omitted for a workspace the user is a guest of.',
+        ),
     isGuestAllowed: z.boolean().describe('Whether guests are allowed in the workspace.'),
     createdAt: z
         .string()
@@ -68,6 +70,7 @@ const listWorkspaces = {
             name: workspace.name,
             plan: workspace.plan,
             role: workspace.role,
+            // The API doesn't tell a guest whether link sharing is on.
             isLinkSharingEnabled: workspace.isLinkSharingEnabled ?? undefined,
             isGuestAllowed: workspace.isGuestAllowed,
             createdAt: workspace.createdAt?.toISOString(),

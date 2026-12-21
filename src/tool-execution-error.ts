@@ -1,5 +1,5 @@
 import { ZodError } from 'zod'
-import type { ToolName } from './utils/tool-names.js'
+import { type ToolName, ToolNames } from './utils/tool-names.js'
 
 type ApiErrorInfo = {
     statusCode?: number
@@ -15,23 +15,40 @@ type ApiErrorInfo = {
 export function getRateLimitDetails(
     error: unknown,
 ): { code: 'RATE_LIMITED'; retryAfterSeconds?: number } | undefined {
-    if (error instanceof UnconfirmedCreateError) {
-        return getRateLimitDetails(error.cause)
+    // An error that wraps the API's failure, such as "Failed to fetch task", has no
+    // status of its own, so its causes are followed, a few deep and never in a loop.
+    const seen = new Set<unknown>()
+    let current = error
+    while (current !== undefined && !seen.has(current) && seen.size < MAX_CAUSE_DEPTH) {
+        seen.add(current)
+        // Each error is read for its own fields only: the loop reaches the causes.
+        const { statusCode, responseData: data } = resolveApiErrorFields(current, true)
+        // ErrorWithContext copies its cause's status, but not the delay.
+        const wrapper =
+            current instanceof UnconfirmedCreateError ||
+            current instanceof ErrorWithContext ||
+            (statusCode === undefined && current instanceof Error)
+        if (wrapper) {
+            current = (current as Error).cause
+            continue
+        }
+        if (statusCode !== 429) return undefined
+        const extra = firstRecord(data?.errorExtra, data?.error_extra)
+        const delays = [extra?.retryAfter, extra?.retry_after, data?.retryAfter, data?.retry_after]
+            .map(toNumber)
+            .filter(
+                (value): value is number =>
+                    value !== undefined && Number.isFinite(value) && value >= 0,
+            )
+        return {
+            code: 'RATE_LIMITED',
+            ...(delays.length ? { retryAfterSeconds: Math.max(...delays) } : {}),
+        }
     }
-    const { statusCode, responseData: data } = resolveApiErrorFields(error)
-    if (statusCode !== 429) return undefined
-    const extra = firstRecord(data?.errorExtra, data?.error_extra)
-    const delays = [extra?.retryAfter, extra?.retry_after, data?.retryAfter, data?.retry_after]
-        .map(toNumber)
-        .filter(
-            (value): value is number => value !== undefined && Number.isFinite(value) && value >= 0,
-        )
-
-    return {
-        code: 'RATE_LIMITED',
-        ...(delays.length ? { retryAfterSeconds: Math.max(...delays) } : {}),
-    }
+    return undefined
 }
+
+const MAX_CAUSE_DEPTH = 5
 
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null
@@ -124,7 +141,7 @@ function extractStatusCodeFromText(message: string | undefined): number | undefi
     return toNumber(match[1])
 }
 
-function summarizeDetails(value: unknown): string | undefined {
+function summarizeDetails(value: unknown, skip?: ReadonlySet<string>): string | undefined {
     const primitive = toStringValue(value)
     if (primitive) {
         return sanitizeErrorText(primitive)
@@ -165,7 +182,7 @@ function summarizeDetails(value: unknown): string | undefined {
     const parts: string[] = []
     for (const [key, entry] of Object.entries(value)) {
         const asText = toStringValue(entry)
-        if (!asText) {
+        if (!asText || skip?.has(key)) {
             continue
         }
 
@@ -333,6 +350,14 @@ const TODOIST_ERROR_TAG_HINTS: Record<string, string> = {
         'This project has reached the maximum number of active tasks per project (subtasks count toward it; completed tasks do not). ' +
         'The cap is the same on every Todoist plan — upgrading will not raise it — and it is not an authentication or permission problem. ' +
         'Complete, delete, or move existing tasks out of the project, or add the task to a different project, then retry.',
+    // Seen for a raw or saved filter query on find-tasks: most often the words AND, OR
+    // or NOT, or a query for completed tasks.
+    INVALID_SEARCH_QUERY:
+        'Todoist could not parse the filter query. ' +
+        'Join conditions with & (and), | (or) and ! (not), never the words AND, OR or NOT, and close every parenthesis. ' +
+        'Name a project with # and a label with @, as in "#Inbox" or "@urgent". ' +
+        `A filter finds active tasks only, so there is no is:, status: or completed filter: use ${ToolNames.FIND_COMPLETED_TASKS} for finished tasks. ` +
+        'Fix the query and retry.',
     USER_CANNOT_VIEW_TEMPLATE:
         'This template exists but belongs to another account. Personal templates are private to whoever saved them, and a link to one cannot be used by anyone else. ' +
         'Use a public gallery template instead, or ask the owner to export the project with export-project and share the CSV.',
@@ -387,7 +412,10 @@ function getKnownErrorHint(error: ApiErrorInfo): string | undefined {
     return tag ? TODOIST_ERROR_TAG_HINTS[tag] : undefined
 }
 
-function getNextStepHint(error: ApiErrorInfo): string {
+function getNextStepHint(error: ApiErrorInfo, rateLimit?: RateLimitDetails): string {
+    if (rateLimit) {
+        return rateLimitHint(rateLimit.retryAfterSeconds)
+    }
     const knownErrorHint = getKnownErrorHint(error)
     if (knownErrorHint) {
         return knownErrorHint
@@ -411,8 +439,9 @@ function getNextStepHint(error: ApiErrorInfo): string {
         return 'Confirm the referenced IDs exist and are accessible, then retry.'
     }
 
+    // A 429 read from message text alone may not be one, so it gets no stop.
     if (statusCode === 429) {
-        return 'Rate limit reached. Wait briefly and retry.'
+        return 'The request may have been rate limited. Do not retry it right away.'
     }
 
     if (statusCode !== undefined && statusCode >= 500) {
@@ -430,10 +459,53 @@ function getNextStepHint(error: ApiErrorInfo): string {
     return 'Check the request parameters and retry.'
 }
 
-function resolveApiErrorFields(error: unknown) {
+type RateLimitDetails = NonNullable<ReturnType<typeof getRateLimitDetails>>
+
+const STOP_CALLING =
+    "don't retry, and don't switch to other Todoist tools, since most of them share this limit. Tell the user what is unfinished and when to try again."
+/** Longer than any real limit: a delay past it is a malformed response. */
+const MAX_RATE_LIMIT_SECONDS = 86_400
+
+/** The seconds a rate-limited error asks to wait, when it gives a delay that can be used. */
+export function usableRetryAfter(error: unknown): number | undefined {
+    const seconds = getRateLimitDetails(error)?.retryAfterSeconds
+    return seconds !== undefined && seconds <= MAX_RATE_LIMIT_SECONDS ? seconds : undefined
+}
+
+/** The rate limit with the longer usable wait, so the model isn't told to resume too early. */
+export function longerRateLimit(current: unknown, next: unknown): unknown {
+    if (current === undefined) return next
+    return (usableRetryAfter(next) ?? -1) > (usableRetryAfter(current) ?? -1) ? next : current
+}
+
+/**
+ * Every Todoist REST endpoint draws on one quota per user, so once it runs out
+ * most other Todoist tools fail too until it refills. A model can't wait between
+ * calls, and its retries only add failures, so it is told to stop and until when.
+ * The time is rounded up to the minute, so it is never before the limit lifts.
+ */
+function rateLimitHint(retryAfterSeconds: number | undefined): string {
+    const seconds =
+        retryAfterSeconds === undefined ? undefined : Math.max(1, Math.ceil(retryAfterSeconds))
+    if (seconds === undefined || seconds > MAX_RATE_LIMIT_SECONDS) {
+        return `Todoist is rate limiting this user. Stop calling Todoist tools for a few minutes: ${STOP_CALLING}`
+    }
+    const lifts = new Date(Math.ceil((Date.now() + seconds * 1000) / 60_000) * 60_000)
+    const clock = [lifts.getUTCHours(), lifts.getUTCMinutes()]
+        .map((part) => String(part).padStart(2, '0'))
+        .join(':')
+    const wait =
+        seconds < 90
+            ? `${seconds} second${seconds === 1 ? '' : 's'}`
+            : `about ${Math.ceil(seconds / 60)} minutes`
+    return `Todoist is rate limiting this user for ${wait}, until ${clock} UTC. Stop calling Todoist tools until then: ${STOP_CALLING}`
+}
+
+/** The API failure's fields on `error`, or on its direct cause unless `ownOnly`. */
+function resolveApiErrorFields(error: unknown, ownOnly = false) {
     const errorRecord = isRecord(error) ? error : undefined
     const errorCauseRecord =
-        error instanceof Error && isRecord(error.cause)
+        !ownOnly && error instanceof Error && isRecord(error.cause)
             ? (error.cause as Record<string, unknown>)
             : undefined
 
@@ -451,6 +523,10 @@ function resolveApiErrorFields(error: unknown) {
         toNumber(errorRecord?.statusCode),
         toNumber(errorRecord?.status),
         toNumber(responseRecord?.status),
+        // A cause's own status outranks the status written in a response body.
+        toNumber(errorCauseRecord?.httpStatusCode),
+        toNumber(errorCauseRecord?.statusCode),
+        toNumber(errorCauseRecord?.status),
         toNumber(responseData?.httpStatusCode),
         toNumber(responseData?.statusCode),
         toNumber(responseData?.status),
@@ -460,6 +536,9 @@ function resolveApiErrorFields(error: unknown) {
 
     return { errorRecord, errorCauseRecord, responseData, statusCode }
 }
+
+const RETRY_DELAY_KEYS: ReadonlySet<string> = new Set(['retry_after', 'retryAfter'])
+const REFUSAL_STATUSES: ReadonlySet<number> = new Set([400, 401, 403, 404, 410, 422])
 
 function extractApiErrorInfo(error: unknown): ApiErrorInfo | null {
     const {
@@ -506,13 +585,17 @@ function extractApiErrorInfo(error: unknown): ApiErrorInfo | null {
         rawMessageCandidates.find((candidate) => !isGenericHttpMessage(candidate)) ||
         rawMessageCandidates[0]
 
+    // The API sends a retry delay with every error. On a refusal that waiting can't
+    // change, it reads as an invitation to send the same request again.
+    const refused = statusCode !== undefined && REFUSAL_STATUSES.has(statusCode)
+    const skip = refused ? RETRY_DELAY_KEYS : undefined
     const details = firstDefined(
-        summarizeDetails(responseData?.errorExtra),
-        summarizeDetails(responseData?.error_extra),
-        summarizeDetails(responseData?.details),
-        summarizeDetails(responseData?.errorDetails),
-        summarizeDetails(responseData?.errors),
-        summarizeDetails(errorRecord?.details),
+        summarizeDetails(responseData?.errorExtra, skip),
+        summarizeDetails(responseData?.error_extra, skip),
+        summarizeDetails(responseData?.details, skip),
+        summarizeDetails(responseData?.errorDetails, skip),
+        summarizeDetails(responseData?.errors, skip),
+        summarizeDetails(errorRecord?.details, skip),
     )
 
     const fieldHints = extractFieldHints(responseData)
@@ -554,7 +637,7 @@ function buildErrorContext(error: ApiErrorInfo): string[] {
     return context
 }
 
-function formatApiErrorMessage(error: ApiErrorInfo): string {
+function formatApiErrorMessage(error: ApiErrorInfo, rateLimit?: RateLimitDetails): string {
     const context = buildErrorContext(error)
 
     const lines = [
@@ -575,7 +658,7 @@ function formatApiErrorMessage(error: ApiErrorInfo): string {
         lines.push(`Field hints: ${error.fieldHints.join('; ')}`)
     }
 
-    lines.push(`Try next: ${getNextStepHint(error)}`)
+    lines.push(`Try next: ${getNextStepHint(error, rateLimit)}`)
 
     return lines.join('\n')
 }
@@ -606,9 +689,14 @@ export class DueStringParseError extends Error {
  * truncated. `unjoined` says the project exists and the user can join it.
  */
 export class ProjectAccessError extends Error {
+    /**
+     * @param unjoined - It is a workspace project the user can join.
+     * @param scanFailed - The workspace projects could not be read, so it may still be one.
+     */
     constructor(
         message: string,
         readonly unjoined = false,
+        readonly scanFailed = false,
     ) {
         super(message)
         this.name = 'ProjectAccessError'
@@ -616,22 +704,104 @@ export class ProjectAccessError extends Error {
 }
 
 /**
- * The activity log refused a date older than the user's plan keeps. The message is the
- * recovery advice, shown as written. The API's
- * refusal is kept as the cause, and its tag and code are copied up, since a logged
- * cause's response sits deeper than the log line prints.
+ * An API refusal no retry gets past. The message is the recovery advice, shown as
+ * written. The refusal is kept as the cause, and its status, tag and code are copied
+ * up, since a logged cause's response sits deeper than the log line prints.
  */
-export class ActivityHistoryLimitError extends Error {
+abstract class ExplainedRefusalError extends Error {
+    readonly httpStatusCode?: number
     readonly tag?: string
     readonly code?: string | number
 
     constructor(message: string, cause: unknown) {
         super(message, { cause })
-        this.name = 'ActivityHistoryLimitError'
         const info = extractApiErrorInfo(cause)
+        this.httpStatusCode = info?.statusCode
         this.tag = info?.tag
         this.code = info?.code
     }
+}
+
+/** The activity log refused a date older than the user's plan keeps. */
+export class ActivityHistoryLimitError extends ExplainedRefusalError {
+    constructor(message: string, cause: unknown) {
+        super(message, cause)
+        this.name = 'ActivityHistoryLimitError'
+    }
+}
+
+/** Project insights refused the kind of project, or the plan it is on. */
+export class ProjectInsightsUnavailableError extends ExplainedRefusalError {
+    constructor(message: string, cause: unknown) {
+        super(message, cause)
+        this.name = 'ProjectInsightsUnavailableError'
+    }
+}
+
+/** No task, project, section or comment the user can see has the ID. */
+export class ObjectNotFoundError extends ExplainedRefusalError {
+    constructor(message: string, cause?: unknown) {
+        super(message, cause)
+        this.name = 'ObjectNotFoundError'
+    }
+}
+
+const NO_RETRY = 'It is not a permission problem, and retrying will not help.'
+const INSIGHTS_PLAN_REFUSALS = {
+    project: `The user's plan does not include project insights: a personal project needs Pro (not Pro Legacy), and a workspace project needs a Business workspace. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+    health: `The workspace's plan does not include project health, which needs Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+    personal: `This is a personal project: health covers only workspace projects on a Business plan, and progress needs Pro (not Pro Legacy), which the user's plan does not include. ${NO_RETRY} Tell the user Pro adds progress, and health needs a Business workspace.`,
+    workspace: `The workspace's plan does not include project insights, which need Business. ${NO_RETRY} Tell the user it needs a plan upgrade.`,
+}
+
+/**
+ * Whether project health refused a project for not being in a workspace: a personal
+ * project, or an ID that matches none. Progress tells the two apart.
+ */
+export function isPersonalProjectHealthRefusal(error: unknown): boolean {
+    const info = extractApiErrorInfo(error)
+    return (
+        info?.statusCode === 400 &&
+        info.tag?.toUpperCase() === 'BAD_REQUEST' &&
+        /only available for workspace projects/i.test(info.message ?? '')
+    )
+}
+
+/**
+ * Explains project insights' refusals of a project's kind or plan, so the model stops
+ * and tells the user rather than retrying. Project health covers only workspace
+ * projects; the rest needs Pro for a personal project and Business for a workspace.
+ * FORBIDDEN also covers a disabled feature and a non-member, so the generic tags are
+ * matched with the API's explanation; should its wording change, the API's own error
+ * is shown. Any other error is returned as it is.
+ */
+export function explainProjectInsightsRefusal(
+    error: unknown,
+    scope: keyof typeof INSIGHTS_PLAN_REFUSALS,
+): unknown {
+    const info = extractApiErrorInfo(error)
+    const tag = info?.tag?.toUpperCase()
+    const says = (explanation: RegExp) => explanation.test(info?.message ?? '')
+    if (scope === 'health' && isPersonalProjectHealthRefusal(error)) {
+        return new ProjectInsightsUnavailableError(
+            'Project health only covers workspace projects on a Business plan, and this is not one: it is a personal project, or the ID is wrong. Retrying will not help.',
+            error,
+        )
+    }
+    if (
+        info?.statusCode === 403 &&
+        tag === 'FORBIDDEN' &&
+        says(/not available on your current plan/i)
+    ) {
+        return new ProjectInsightsUnavailableError(INSIGHTS_PLAN_REFUSALS[scope], error)
+    }
+    if (info?.statusCode === 403 && tag === 'PROJECT_INSIGHTS_NOT_ENABLED') {
+        return new ProjectInsightsUnavailableError(
+            `Project insights are turned off for this project. ${NO_RETRY} Tell the user they need turning on for the project in Todoist.`,
+            error,
+        )
+    }
+    return error
 }
 
 /**
@@ -683,6 +853,11 @@ export function isActivityHistoryLimitError(error: unknown): boolean {
         Number(info.code) === 32 &&
         (info.message ?? '').startsWith("Activity older than the plan's history limit")
     )
+}
+
+/** The API could not parse a filter query. */
+export function isInvalidSearchQueryError(error: unknown): boolean {
+    return extractApiErrorInfo(error)?.tag === 'INVALID_SEARCH_QUERY'
 }
 
 /**
@@ -825,21 +1000,29 @@ export function formatToolExecutionError(error: unknown): string {
     }
 
     if (error instanceof ErrorWithContext) {
-        return `${formatToolExecutionError(error.cause)} ${error.context}`
+        return `${formatToolExecutionError(error.cause)} ${redactSecrets(error.context)}`
     }
 
     if (
         error instanceof DueStringParseError ||
         error instanceof ProjectAccessError ||
         error instanceof AmbiguousUserError ||
-        error instanceof ActivityHistoryLimitError
+        error instanceof ExplainedRefusalError
     ) {
         return error.message
     }
 
     const parsedApiError = extractApiErrorInfo(error)
+    // A rate limit is read from the API's structured failure, never from message text.
+    const rateLimit = getRateLimitDetails(error)
     if (parsedApiError) {
-        return formatApiErrorMessage(parsedApiError)
+        return formatApiErrorMessage(
+            rateLimit ? { ...parsedApiError, statusCode: 429 } : parsedApiError,
+            rateLimit,
+        )
+    }
+    if (rateLimit) {
+        return `${formatGenericError(error)}\nTry next: ${rateLimitHint(rateLimit.retryAfterSeconds)}`
     }
 
     return formatGenericError(error)
