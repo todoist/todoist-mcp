@@ -1,4 +1,11 @@
-import type { ColorKey, Project, Template, TodoistApi, WorkspaceProject } from '@todoist/sdk'
+import type {
+    ColorKey,
+    Project,
+    Template,
+    TodoistApi,
+    Workspace,
+    WorkspaceProject,
+} from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
 import { formatBatchItemError } from '../tool-execution-error.js'
@@ -160,27 +167,27 @@ async function getDraft({
     workspace?: string
     sharedWithWorkspaceMembers?: boolean
 }) {
-    if (content) {
-        return {
-            structuredContent: {
-                content,
-                notes: ['Template draft, not saved.', `${ASK_BEFORE_SAVING} and this \`content\`.`],
-            },
-        }
-    }
-
+    // Checked even when the draft was edited: saving it still follows the project's rules.
     if (projectId) {
-        const [preview, project, requested] = await Promise.all([
-            client.previewProjectAsTemplate(projectId),
+        const [draft, project, requested] = await Promise.all([
+            content ??
+                client
+                    .previewProjectAsTemplate(projectId)
+                    .then((preview) => toToolTemplateContent(preview.content)),
             getProjectOrExplain(client, projectId),
             workspace ? workspaceResolver.resolveWorkspace(client, workspace) : undefined,
         ])
         const projectWorkspace = await readProjectWorkspace(client, project)
         refuseGuest(projectWorkspace)
-        const notes = [
-            `Draft of project (id=${projectId}) as a template, not saved.`,
-            `${ASK_BEFORE_SAVING} and the edited \`content\` if it changed.`,
-        ]
+        const notes = content
+            ? [
+                  `Edited draft of project (id=${projectId}) as a template, not saved.`,
+                  `${ASK_BEFORE_SAVING} this \`projectId\` and this \`content\`.`,
+              ]
+            : [
+                  `Draft of project (id=${projectId}) as a template, not saved.`,
+                  `${ASK_BEFORE_SAVING} and the edited \`content\` if it changed.`,
+              ]
         const saveNote = describeWorkspaceSave(
             project,
             projectWorkspace,
@@ -192,8 +199,17 @@ async function getDraft({
         }
         return {
             structuredContent: {
-                content: toToolTemplateContent(preview.content),
+                content: draft,
                 notes,
+            },
+        }
+    }
+
+    if (content) {
+        return {
+            structuredContent: {
+                content,
+                notes: ['Template draft, not saved.', `${ASK_BEFORE_SAVING} and this \`content\`.`],
             },
         }
     }
@@ -312,6 +328,7 @@ async function save(
         shareWanted !== undefined &&
         shareWanted !== Boolean(template.sharedWithWorkspaceMembers)
     let workspaceError: string | undefined
+    let confirmed = true
     if (move || share) {
         try {
             // Its errors are caught below, so the registrar never retries it: retry here.
@@ -322,26 +339,57 @@ async function save(
                 }),
             )
         } catch (error) {
-            workspaceError = formatBatchItemError(error)
+            // The update may have gone through with its response lost: read back what it did.
+            const reread = await client.getTemplate(template.id).catch(() => undefined)
+            if (reread) {
+                template = reread
+            } else {
+                confirmed = false
+            }
+            const done =
+                reread !== undefined &&
+                (!move || reread.workspaceId === workspaceId) &&
+                (!share || Boolean(reread.sharedWithWorkspaceMembers) === shareWanted)
+            if (!done) {
+                workspaceError = formatBatchItemError(error)
+            }
         }
     }
 
-    const savedWorkspaceId = template.workspaceId ?? undefined
+    const update = [
+        move ? 'moving it into the workspace' : undefined,
+        share ? (shareWanted ? 'sharing it with members' : 'unsharing it') : undefined,
+    ]
+        .filter(Boolean)
+        .join(' and ')
+    // Left out when a move may or may not have happened.
+    const savedWorkspaceId = confirmed || !move ? (template.workspaceId ?? undefined) : undefined
     const notes: string[] = []
-    if (savedWorkspaceId) {
+    if (!confirmed) {
         notes.push(
-            template.sharedWithWorkspaceMembers
-                ? "It is in the workspace's templates, shared with members."
-                : "It is in the workspace's templates, not yet shared with members.",
+            `It was saved, but ${update} failed and the template could not be read back, so whether it is ${move ? 'in the workspace or ' : ''}shared with members is unknown: ${workspaceError}. Check it with fetch-object before retrying with update-template.`,
         )
-    }
-    if (savedWorkspaceId && shareDefault && !shareDefault.shared) {
-        notes.push(`Not shared by default: ${shareDefault.reason}.`)
-    }
-    if (workspaceError) {
-        notes.push(
-            `Moving it into the workspace or sharing it failed: ${workspaceError}. Retry with update-template.`,
-        )
+    } else {
+        if (savedWorkspaceId) {
+            notes.push(
+                template.sharedWithWorkspaceMembers
+                    ? "It is in the workspace's templates, shared with members."
+                    : "It is in the workspace's templates, not yet shared with members.",
+            )
+        }
+        if (
+            savedWorkspaceId &&
+            shareDefault &&
+            !shareDefault.shared &&
+            !template.sharedWithWorkspaceMembers
+        ) {
+            notes.push(`Not shared by default: ${shareDefault.reason}.`)
+        }
+        if (workspaceError) {
+            notes.push(
+                `${update[0]?.toUpperCase()}${update.slice(1)} failed: ${workspaceError}. Retry with update-template.`,
+            )
+        }
     }
 
     return {
@@ -371,9 +419,9 @@ function getTargetWorkspace(project: Project | undefined, requestedWorkspaceId?:
 type ProjectWorkspace = { name: string; role?: 'ADMIN' | 'MEMBER' | 'GUEST' }
 
 /**
- * The workspace of a team project, or undefined for a personal one. It never rejects:
- * the role only decides the sharing default and whether a guest is refused, so failing
- * to read it mustn't stop the save.
+ * The workspace of a team project, or undefined for a personal one. If it can't be read,
+ * nothing is drafted or saved: without the user's role, a guest can't be told apart from
+ * a member. It is read before saving, so a failed read never loses a saved template.
  */
 async function readProjectWorkspace(
     client: TodoistApi,
@@ -382,10 +430,20 @@ async function readProjectWorkspace(
     if (!isWorkspaceProject(project)) {
         return undefined
     }
-    const workspace = await client.getWorkspace(project.workspaceId).catch(() => undefined)
-    const role = workspace?.role
+    let workspace: Workspace
+    try {
+        workspace = await client.getWorkspace(project.workspaceId)
+    } catch (error) {
+        console.error(`${ToolNames.ADD_TEMPLATE}: the project's workspace could not be read`, {
+            error: formatBatchItemError(error),
+        })
+        throw new Error(
+            "The user's role in this project's workspace could not be read, and a guest can't save its projects as templates. Nothing was saved. Retry shortly.",
+        )
+    }
+    const role = workspace.role
     return {
-        name: workspace?.name ?? project.workspaceId,
+        name: workspace.name,
         role: role === 'ADMIN' || role === 'MEMBER' || role === 'GUEST' ? role : undefined,
     }
 }
@@ -406,8 +464,8 @@ type TeamShareDefault = { shared: true } | { shared: false; reason: string }
  * Whether a template saved from a team project into its own workspace is shared with the
  * workspace's members by default, as in the app. A restricted project stays unshared, so
  * its tasks and comments aren't shown to members who weren't invited. It is shared only
- * when the user is known to be an admin or member: if their role can't be read, it stays
- * unshared.
+ * when the user is known to be an admin or member: if the workspace names no known role,
+ * it stays unshared.
  */
 function getTeamShareDefault(
     project: WorkspaceProject,
@@ -417,7 +475,7 @@ function getTeamShareDefault(
         return { shared: false, reason: 'the project is restricted to the people invited to it' }
     }
     if (workspace.role !== 'ADMIN' && workspace.role !== 'MEMBER') {
-        return { shared: false, reason: "the user's role in the workspace could not be read" }
+        return { shared: false, reason: "the user's role in the workspace is unknown" }
     }
     return { shared: true }
 }
