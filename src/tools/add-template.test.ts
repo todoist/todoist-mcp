@@ -157,12 +157,6 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 'MEMBER' as const,
                 'Saving puts it in the "Test Workspace" workspace\'s templates, not shared with its members: the project is restricted to the people invited to it.',
             ],
-            [
-                'a team project whose role is not given',
-                {},
-                undefined,
-                'Saving puts it in the "Test Workspace" workspace\'s templates, not shared with its members: the user\'s role in the workspace is unknown.',
-            ],
         ])(
             "says in the draft of %s where it will be saved and whether it's shared",
             async (_, projectOverrides, role, note) => {
@@ -420,6 +414,53 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             )
         })
 
+        it('names only the share as failed when the move went through', async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject())
+            mockTodoistApi.updateTemplate.mockRejectedValue(new Error('Connection reset'))
+            mockTodoistApi.getTemplate.mockResolvedValue(
+                createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
+            )
+
+            const result = await addTemplate.execute(
+                {
+                    projectId: 'project-1',
+                    ...SAVE,
+                    workspace: 'Test Workspace',
+                    sharedWithWorkspaceMembers: true,
+                },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toMatchObject({
+                workspaceId: TEST_IDS.WORKSPACE_1,
+                workspaceError: 'Connection reset',
+                notes: [
+                    "It is in the workspace's templates, not yet shared with members.",
+                    'Sharing it with members failed: Connection reset. Retry with update-template.',
+                ],
+            })
+        })
+
+        it("names only the move as unknown when a move alone can't be confirmed", async () => {
+            mockTodoistApi.getProject.mockResolvedValue(createMockProject())
+            mockTodoistApi.updateTemplate.mockRejectedValue(new Error('Connection reset'))
+            mockTodoistApi.getTemplate.mockRejectedValue(new Error('Connection reset'))
+
+            const result = await addTemplate.execute(
+                { projectId: 'project-1', ...SAVE, workspace: 'Test Workspace' },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent).toEqual({
+                templateId: 'UT_28Ex1',
+                name: 'Launch plan',
+                workspaceError: 'Connection reset',
+                notes: [
+                    'It was saved, but moving it into the workspace failed and the template could not be read back, so whether it is in the workspace is unknown: Connection reset. Check it with fetch-object before retrying with update-template.',
+                ],
+            })
+        })
+
         it('saves a personal project as a personal template, then moves it into the workspace', async () => {
             mockTodoistApi.getProject.mockResolvedValue(createMockProject({ id: 'project-1' }))
             mockTodoistApi.updateTemplate.mockResolvedValue(
@@ -465,6 +506,10 @@ describe(`${ADD_TEMPLATE} tool`, () => {
                 mockTodoistApi,
             )
 
+            // Naming the project's own workspace still saves straight into it, keeping assignees.
+            expect(mockTodoistApi.saveProjectAsTemplate).toHaveBeenCalledWith(
+                expect.objectContaining({ forWorkspace: true }),
+            )
             expect(mockTodoistApi.updateTemplate).toHaveBeenCalledWith('UT_28Ex1', {
                 workspaceId: undefined,
                 sharedWithWorkspaceMembers: true,
@@ -597,34 +642,8 @@ describe(`${ADD_TEMPLATE} tool`, () => {
             },
         )
 
-        it('saves a team project into its workspace without sharing it when its role is not given', async () => {
-            mockTodoistApi.getProject.mockResolvedValue(createMockWorkspaceProject())
-            mockWorkspaces(async () => [createMockWorkspace({ role: undefined })])
-            mockTodoistApi.saveProjectAsTemplate.mockResolvedValue(
-                createMockTemplate({ workspaceId: TEST_IDS.WORKSPACE_1 }),
-            )
-
-            const result = await addTemplate.execute(
-                { projectId: TEST_IDS.PROJECT_WORKSPACE, ...SAVE },
-                mockTodoistApi,
-            )
-
-            expect(mockTodoistApi.saveProjectAsTemplate).toHaveBeenCalledWith(
-                expect.objectContaining({ forWorkspace: true }),
-            )
-            expect(mockTodoistApi.updateTemplate).not.toHaveBeenCalled()
-            expect(result.structuredContent).toEqual({
-                templateId: 'UT_28Ex1',
-                name: 'Launch plan',
-                workspaceId: TEST_IDS.WORKSPACE_1,
-                notes: [
-                    "It is in the workspace's templates, not yet shared with members.",
-                    "Not shared by default: the user's role in the workspace is unknown.",
-                ],
-            })
-        })
-
         it.each([
+            ['its role is not given', async () => [createMockWorkspace({ role: undefined })]],
             ["its workspace is not among the user's", async () => []],
             ['the workspace lookup fails', () => Promise.reject(new Error('Service unavailable'))],
         ])('saves nothing from a team project when %s', async (_, getWorkspaces) => {

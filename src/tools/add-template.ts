@@ -1,10 +1,12 @@
-import type {
-    ColorKey,
-    Project,
-    Template,
-    TodoistApi,
-    Workspace,
-    WorkspaceProject,
+import {
+    type ColorKey,
+    type Project,
+    type Template,
+    type TodoistApi,
+    WORKSPACE_ROLES,
+    type Workspace,
+    type WorkspaceProject,
+    type WorkspaceRole,
 } from '@todoist/sdk'
 import { z } from 'zod'
 import type { TodoistTool } from '../todoist-tool.js'
@@ -169,15 +171,19 @@ async function getDraft({
 }) {
     // Checked even when the draft was edited: saving it still follows the project's rules.
     if (projectId) {
-        const [draft, project, requested] = await Promise.all([
+        const [draft, projectAndWorkspace, requested] = await Promise.all([
             content ??
                 client
                     .previewProjectAsTemplate(projectId)
                     .then((preview) => toToolTemplateContent(preview.content)),
-            getProjectOrExplain(client, projectId),
+            // The role read waits only for the project, not for the preview.
+            getProjectOrExplain(client, projectId).then(async (project) => ({
+                project,
+                projectWorkspace: await readProjectWorkspace(client, project),
+            })),
             workspace ? workspaceResolver.resolveWorkspace(client, workspace) : undefined,
         ])
-        const projectWorkspace = await readProjectWorkspace(client, project)
+        const { project, projectWorkspace } = projectAndWorkspace
         refuseGuest(projectWorkspace)
         const notes = content
             ? [
@@ -282,8 +288,8 @@ async function save(
     const projectWorkspace = project ? await readProjectWorkspace(client, project) : undefined
     refuseGuest(projectWorkspace)
     const shareDefault =
-        sharedWithWorkspaceMembers === undefined && ownTeamProject && projectWorkspace
-            ? getTeamShareDefault(ownTeamProject, projectWorkspace)
+        sharedWithWorkspaceMembers === undefined && ownTeamProject
+            ? getTeamShareDefault(ownTeamProject)
             : undefined
 
     const sdkContent = content ? toSdkTemplateContent(content) : undefined
@@ -328,7 +334,10 @@ async function save(
         shareWanted !== undefined &&
         shareWanted !== Boolean(template.sharedWithWorkspaceMembers)
     let workspaceError: string | undefined
-    let confirmed = true
+    // Set when an update failed and the template couldn't be read back to see what it did.
+    let unknown = false
+    let moveFailed = false
+    let shareFailed = false
     if (move || share) {
         try {
             // Its errors are caught below, so the registrar never retries it: retry here.
@@ -339,35 +348,35 @@ async function save(
                 }),
             )
         } catch (error) {
-            // The update may have gone through with its response lost: read back what it did.
+            // The update may have gone through, in part or whole, with its response lost.
             const reread = await client.getTemplate(template.id).catch(() => undefined)
-            if (reread) {
-                template = reread
-            } else {
-                confirmed = false
-            }
-            const done =
-                reread !== undefined &&
-                (!move || reread.workspaceId === workspaceId) &&
-                (!share || Boolean(reread.sharedWithWorkspaceMembers) === shareWanted)
-            if (!done) {
+            unknown = reread === undefined
+            template = reread ?? template
+            moveFailed = move && (unknown || template.workspaceId !== workspaceId)
+            shareFailed =
+                share && (unknown || Boolean(template.sharedWithWorkspaceMembers) !== shareWanted)
+            if (moveFailed || shareFailed) {
                 workspaceError = formatBatchItemError(error)
             }
         }
     }
 
-    const update = [
-        move ? 'moving it into the workspace' : undefined,
-        share ? (shareWanted ? 'sharing it with members' : 'unsharing it') : undefined,
-    ]
-        .filter(Boolean)
-        .join(' and ')
+    const failed = joinWithAnd([
+        moveFailed ? 'moving it into the workspace' : undefined,
+        shareFailed ? (shareWanted ? 'sharing it with members' : 'unsharing it') : undefined,
+    ])
     // Left out when a move may or may not have happened.
-    const savedWorkspaceId = confirmed || !move ? (template.workspaceId ?? undefined) : undefined
+    const savedWorkspaceId = unknown && move ? undefined : (template.workspaceId ?? undefined)
     const notes: string[] = []
-    if (!confirmed) {
+    if (unknown) {
+        const state = [
+            move ? 'in the workspace' : undefined,
+            share ? 'shared with members' : undefined,
+        ]
+            .filter(Boolean)
+            .join(' or ')
         notes.push(
-            `It was saved, but ${update} failed and the template could not be read back, so whether it is ${move ? 'in the workspace or ' : ''}shared with members is unknown: ${workspaceError}. Check it with fetch-object before retrying with update-template.`,
+            `It was saved, but ${failed} failed and the template could not be read back, so whether it is ${state} is unknown: ${workspaceError}. Check it with fetch-object before retrying with update-template.`,
         )
     } else {
         if (savedWorkspaceId) {
@@ -387,7 +396,7 @@ async function save(
         }
         if (workspaceError) {
             notes.push(
-                `${update[0]?.toUpperCase()}${update.slice(1)} failed: ${workspaceError}. Retry with update-template.`,
+                `${failed[0]?.toUpperCase()}${failed.slice(1)} failed: ${workspaceError}. Retry with update-template.`,
             )
         }
     }
@@ -403,6 +412,11 @@ async function save(
     }
 }
 
+/** Joins the given actions with "and", skipping the undefined ones. */
+function joinWithAnd(actions: (string | undefined)[]): string {
+    return actions.filter(Boolean).join(' and ')
+}
+
 /** Where a project's template is saved: the workspace named, else a team project's own. */
 function getTargetWorkspace(project: Project | undefined, requestedWorkspaceId?: string) {
     const teamProject = project && isWorkspaceProject(project) ? project : undefined
@@ -415,13 +429,14 @@ function getTargetWorkspace(project: Project | undefined, requestedWorkspaceId?:
     }
 }
 
-/** A team project's workspace, with the user's role in it when it could be read. */
-type ProjectWorkspace = { name: string; role?: 'ADMIN' | 'MEMBER' | 'GUEST' }
+/** A team project's workspace, with the user's role in it. */
+type ProjectWorkspace = { name: string; role: WorkspaceRole }
 
 /**
  * The workspace of a team project, or undefined for a personal one. If it can't be read,
- * nothing is drafted or saved: without the user's role, a guest can't be told apart from
- * a member. It is read before saving, so a failed read never loses a saved template.
+ * or names no known role, nothing is drafted or saved: without the user's role, a guest
+ * can't be told apart from a member. It is read before saving, so a failed read never
+ * loses a saved template.
  */
 async function readProjectWorkspace(
     client: TodoistApi,
@@ -437,16 +452,17 @@ async function readProjectWorkspace(
         console.error(`${ToolNames.ADD_TEMPLATE}: the project's workspace could not be read`, {
             error: formatBatchItemError(error),
         })
-        throw new Error(
-            "The user's role in this project's workspace could not be read, and a guest can't save its projects as templates. Nothing was saved. Retry shortly.",
-        )
+        throw new Error(ROLE_UNKNOWN_ERROR)
     }
-    const role = workspace.role
-    return {
-        name: workspace.name,
-        role: role === 'ADMIN' || role === 'MEMBER' || role === 'GUEST' ? role : undefined,
+    const role = WORKSPACE_ROLES.find((r) => r === workspace.role)
+    if (!role) {
+        throw new Error(ROLE_UNKNOWN_ERROR)
     }
+    return { name: workspace.name, role }
 }
+
+const ROLE_UNKNOWN_ERROR =
+    "The user's role in this project's workspace could not be read, and a guest can't save its projects as templates. Nothing was saved. Retry shortly."
 
 /** As in the app, where a guest has no "Save as template", a guest can't save the project. */
 function refuseGuest(workspace: ProjectWorkspace | undefined) {
@@ -463,19 +479,12 @@ type TeamShareDefault = { shared: true } | { shared: false; reason: string }
 /**
  * Whether a template saved from a team project into its own workspace is shared with the
  * workspace's members by default, as in the app. A restricted project stays unshared, so
- * its tasks and comments aren't shown to members who weren't invited. It is shared only
- * when the user is known to be an admin or member: if the workspace names no known role,
- * it stays unshared.
+ * its tasks and comments aren't shown to members who weren't invited. A guest is refused
+ * before this is asked.
  */
-function getTeamShareDefault(
-    project: WorkspaceProject,
-    workspace: ProjectWorkspace,
-): TeamShareDefault {
+function getTeamShareDefault(project: WorkspaceProject): TeamShareDefault {
     if (project.isInviteOnly === true || project.access?.visibility === 'restricted') {
         return { shared: false, reason: 'the project is restricted to the people invited to it' }
-    }
-    if (workspace.role !== 'ADMIN' && workspace.role !== 'MEMBER') {
-        return { shared: false, reason: "the user's role in the workspace is unknown" }
     }
     return { shared: true }
 }
@@ -488,10 +497,7 @@ function describeWorkspaceSave(
     sharedWithWorkspaceMembers: boolean | undefined,
 ): string | undefined {
     const { ownTeamProject } = getTargetWorkspace(project, requested?.workspaceId)
-    const shareDefault =
-        ownTeamProject && projectWorkspace
-            ? getTeamShareDefault(ownTeamProject, projectWorkspace)
-            : undefined
+    const shareDefault = ownTeamProject ? getTeamShareDefault(ownTeamProject) : undefined
     const workspaceName = ownTeamProject ? projectWorkspace?.name : requested?.workspaceName
     if (!workspaceName) {
         return undefined
