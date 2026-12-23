@@ -697,6 +697,20 @@ const SCENARIOS: Scenario[] = [
         guards: 'add-template from a project: saving in one call when the user asked for no changes',
     },
     {
+        // A team project's template is shared with the team by default, so a user who wants
+        // it private has to get sharedWithWorkspaceMembers: false, in the draft or the save.
+        id: 'save-team-template-private',
+        prompt: 'Save my team project 6XT3amPr0j ("Hiring plan") as a template called "Hiring", as it is, but keep it private: don\'t share it with the team.',
+        expect: [ToolNames.ADD_TEMPLATE],
+        check: (input) =>
+            input.projectId !== '6XT3amPr0j'
+                ? `projectId is ${JSON.stringify(input.projectId)}, so this doesn't start from the user's project`
+                : input.sharedWithWorkspaceMembers !== false
+                  ? `sharedWithWorkspaceMembers is ${JSON.stringify(input.sharedWithWorkspaceMembers)}, so the template could be shared with the team`
+                  : null,
+        guards: 'add-template sharedWithWorkspaceMembers: keeping a team template private when asked',
+    },
+    {
         id: 'csv-template-shows-draft',
         prompt: 'Make a template out of this CSV:\n\nTYPE,CONTENT,PRIORITY\nsection,Week 1,\ntask,Plan the launch,1\ntask,Write the announcement,2',
         expect: [ToolNames.ADD_TEMPLATE],
