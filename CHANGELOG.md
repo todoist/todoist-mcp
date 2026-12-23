@@ -1,3 +1,9 @@
+## [26.2.0](https://github.com/todoist/todoist-mcp/compare/v26.1.0...v26.2.0) (2026-12-23)
+
+### Features
+
+* **add-template:** save team project templates to the team and share them by default ([#872](https://github.com/todoist/todoist-mcp/issues/872)) ([49102d7](https://github.com/todoist/todoist-mcp/commit/49102d767aeec601f95f4ee0f9b05503b35538f8))
+
 ## [26.1.0](https://github.com/todoist/todoist-mcp/compare/v26.0.1...v26.1.0) (2026-12-19)
 
 ### Features
