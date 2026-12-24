@@ -1,3 +1,9 @@
+## [26.3.0](https://github.com/todoist/todoist-mcp/compare/v26.2.0...v26.3.0) (2026-12-24)
+
+### Features
+
+* **find-tasks-by-date:** list tasks in the user's Today order ([#897](https://github.com/todoist/todoist-mcp/issues/897)) ([edf96c3](https://github.com/todoist/todoist-mcp/commit/edf96c3471fab6d919b88a9789b09c3c33d136aa))
+
 ## [26.2.0](https://github.com/todoist/todoist-mcp/compare/v26.1.0...v26.2.0) (2026-12-23)
 
 ### Features
