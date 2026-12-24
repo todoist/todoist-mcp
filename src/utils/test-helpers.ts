@@ -501,6 +501,7 @@ export function createMappedTask(overrides: Partial<MappedTask> = {}): MappedTas
         projectId: TEST_IDS.PROJECT_TEST,
         sectionId: undefined,
         parentId: undefined,
+        dayOrder: undefined,
         labels: undefined,
         duration: undefined,
         responsibleUid: undefined,

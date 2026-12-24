@@ -551,6 +551,8 @@ function mapTask(task: Task) {
         projectId: task.projectId,
         sectionId: task.sectionId ?? undefined,
         parentId: task.parentId ?? undefined,
+        // The API sends -1 for a task the user has never placed by hand.
+        dayOrder: task.dayOrder === -1 ? undefined : task.dayOrder,
         labels: task.labels.length > 0 ? task.labels : undefined,
         duration: task.duration
             ? formatDuration(task.duration.amount, task.duration.unit)
