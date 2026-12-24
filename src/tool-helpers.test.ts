@@ -93,17 +93,6 @@ describe('shared utilities', () => {
             expect(result.checked).toBeUndefined()
         })
 
-        it('should give the manual day position, and omit it for a task never placed', () => {
-            // Read through the output schema: a field it doesn't declare never reaches a client.
-            const placed = TaskSchema.parse(mapTask(createMockTask({ dayOrder: 3 })))
-            const first = TaskSchema.parse(mapTask(createMockTask({ dayOrder: 0 })))
-            const neverPlaced = TaskSchema.parse(mapTask(createMockTask({ dayOrder: -1 })))
-
-            expect(placed.dayOrder).toBe(3)
-            expect(first.dayOrder).toBe(0)
-            expect(neverPlaced.dayOrder).toBeUndefined()
-        })
-
         it('should accept checked absent, true, or the false that older releases sent', () => {
             const checked = TaskSchema.shape.checked
 

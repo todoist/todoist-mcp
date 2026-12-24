@@ -62,6 +62,7 @@ const tasks = [
         content: 'Water the plants',
         description: 'Twice on Sundays.',
         priority: 'p3',
+        dayOrder: 1,
         due: {
             isRecurring: true,
             string: 'every day',
@@ -446,6 +447,7 @@ function syncAnswer(request: Record<string, unknown>) {
         sections,
         user_plan_limits: { current: { max_projects: 300 }, next: null },
         user: syncUser,
+        view_options: [{ view_type: 'UPCOMING', sorted_by: 'MANUAL', sort_order: 'ASC' }],
     }
     const asked = [request.resource_types ?? []]
         .flat()
