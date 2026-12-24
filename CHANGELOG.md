@@ -1,3 +1,9 @@
+## [26.4.0](https://github.com/todoist/todoist-mcp/compare/v26.3.0...v26.4.0) (2026-12-24)
+
+### Features
+
+* return each task's manual Today position as dayOrder ([#898](https://github.com/todoist/todoist-mcp/issues/898)) ([e3d96aa](https://github.com/todoist/todoist-mcp/commit/e3d96aaaa5d6f6738721b1d658fa78d6f34279a1)), closes [#897](https://github.com/todoist/todoist-mcp/issues/897) [#897](https://github.com/todoist/todoist-mcp/issues/897) [#896](https://github.com/todoist/todoist-mcp/issues/896)
+
 ## [26.3.0](https://github.com/todoist/todoist-mcp/compare/v26.2.0...v26.3.0) (2026-12-24)
 
 ### Features
