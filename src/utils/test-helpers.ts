@@ -63,6 +63,11 @@ export function createMockTask({
     }
 }
 
+/** A due date (YYYY-MM-DD, or with a time) that doesn't repeat, for `createMockTask`. */
+export function createMockDue(date: string): NonNullable<Task['due']> {
+    return { date, string: date, isRecurring: false }
+}
+
 /**
  * Creates a mock Section with all required properties and sensible defaults.
  * Pass only the properties you want to override for your specific test.

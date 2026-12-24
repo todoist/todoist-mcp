@@ -1,4 +1,4 @@
-import type { CurrentUser, TodoistApi } from '@todoist/sdk'
+import type { GetTasksByFilterArgs, GetTasksResponse, Task, TodoistApi } from '@todoist/sdk'
 import { addDays, formatISO } from 'date-fns'
 import { z } from 'zod'
 import {
@@ -8,9 +8,27 @@ import {
     resolveResponsibleUser,
 } from '../filter-helpers.js'
 import type { TodoistTool } from '../todoist-tool.js'
-import { getTasksByFilter, normalizePaginationCursor, toListedTasks } from '../tool-helpers.js'
+import {
+    fetchAllPages,
+    mapTask,
+    normalizePaginationCursor,
+    toListedTasks,
+} from '../tool-helpers.js'
 import { ApiLimits } from '../utils/constants.js'
-import { getDateInOffset, parseGmtOffsetToMinutes, shiftDateStringByDays } from '../utils/date.js'
+import { shiftDateStringByDays } from '../utils/date.js'
+import {
+    dateAt,
+    type DaySettings,
+    DaySettingsSchema,
+    DEFAULT_DAY_SETTINGS,
+    fetchDaySettings,
+    sortByDay,
+} from '../utils/day-view.js'
+import {
+    collectFilteredPage,
+    INVALID_CURSOR_MESSAGE,
+    readFilteredPageCursor,
+} from '../utils/filtered-pages.js'
 import { generateLabelsFilter, LabelsSchema } from '../utils/labels.js'
 import {
     AppliedFiltersSchema,
@@ -18,7 +36,6 @@ import {
     NotesSchema,
     PageFields,
 } from '../utils/output-schemas.js'
-import { executeWithRetry } from '../utils/retry.js'
 import { dateOfDayBoundary, pageLimit } from '../utils/schema-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { SELF_USER_KEYWORD } from '../utils/user-resolver.js'
@@ -30,30 +47,28 @@ function parseLocalDate(dateStr: string): Date {
     return new Date(`${dateStr}T00:00:00`)
 }
 
-const UTC_OFFSET = '+00:00'
-
 /**
- * The user's GMT offset (+HH:MM), from `knownUser` when the caller already has it.
- * A failed lookup falls back to UTC rather than failing the search, at the cost of
- * a range that can start a day off for a user near midnight.
+ * The user's day settings. A failed lookup falls back to UTC and Todoist's default order
+ * rather than failing the search, at the cost of a range that can start a day off for a
+ * user near midnight.
  */
-async function getUserGmtOffset(
-    client: TodoistApi,
-    knownUser: CurrentUser | undefined,
-): Promise<string> {
-    if (knownUser) {
-        return knownUser.tzInfo?.gmtString || UTC_OFFSET
-    }
+async function loadDaySettings(client: TodoistApi): Promise<DaySettings> {
     try {
-        const user = await executeWithRetry(() => client.getUser())
-        return user.tzInfo?.gmtString || UTC_OFFSET
+        return await fetchDaySettings(client)
     } catch (error) {
         console.error(
-            `${ToolNames.FIND_TASKS_BY_DATE}: could not load the user's timezone, using UTC`,
+            `${ToolNames.FIND_TASKS_BY_DATE}: could not load the user's timezone and sorting, using UTC and the default order`,
             error,
         )
-        return UTC_OFFSET
+        return DEFAULT_DAY_SETTINGS
     }
+}
+
+/** The settings the first page was sorted with, so that later pages keep its order. */
+function readDaySettings(state: unknown): DaySettings {
+    const parsed = DaySettingsSchema.safeParse(state)
+    if (!parsed.success) throw new Error(INVALID_CURSOR_MESSAGE)
+    return parsed.data
 }
 
 export const ArgsSchema = {
@@ -105,7 +120,7 @@ export const ArgsSchema = {
 }
 
 const OutputSchema = {
-    tasks: z.array(ListedTaskSchema).describe('The found tasks.'),
+    tasks: z.array(ListedTaskSchema).describe("In the user's Today or Upcoming order."),
     ...PageFields,
     appliedFilters: AppliedFiltersSchema,
     notes: NotesSchema,
@@ -123,7 +138,8 @@ const findTasksByDate = {
             input.startDate !== undefined || input.overdueOption === 'overdue-only'
                 ? input
                 : { ...input, startDate: 'today' }
-        const normalizedCursor = normalizePaginationCursor(args.cursor)
+        const resumeFrom = readFilteredPageCursor(normalizePaginationCursor(args.cursor))
+        const savedSettings = resumeFrom ? readDaySettings(resumeFrom.state) : undefined
 
         // Resolve assignee name to user ID if provided
         const resolved = await resolveResponsibleUser(client, args.responsibleUser)
@@ -134,6 +150,9 @@ const findTasksByDate = {
             resolvedAssigneeId && !isCurrentUserQuery ? await client.getUser() : undefined
         const currentUserId = isCurrentUserQuery ? resolvedAssigneeId : currentUser?.id
 
+        const settingsLookup = savedSettings
+            ? Promise.resolve(savedSettings)
+            : loadDaySettings(client)
         let query = ''
 
         if (args.overdueOption === 'overdue-only') {
@@ -144,8 +163,7 @@ const findTasksByDate = {
                 // "Today" is the user's date in their Todoist timezone, not the server's:
                 // the hosted server runs on UTC, where it is already tomorrow for a user
                 // west of Greenwich in the evening.
-                const gmtOffset = await getUserGmtOffset(client, currentUser)
-                const todayStr = getDateInOffset(new Date(), parseGmtOffsetToMinutes(gmtOffset))
+                const todayStr = dateAt(Date.now(), await settingsLookup)
                 const endDateStr = shiftDateStringByDays(todayStr, args.daysCount)
                 const dateRangeQuery = `(due after: ${todayStr} | due: ${todayStr}) & due before: ${endDateStr}`
                 query =
@@ -180,14 +198,34 @@ const findTasksByDate = {
         })
         query = appendToQuery(query, responsibleUserFilter)
 
-        const { tasks, nextCursor } = await getTasksByFilter({
-            client,
-            query,
-            cursor: normalizedCursor,
+        // The API lists matches by ID, so putting them in the user's order takes all of them.
+        const [settings, matches] = await Promise.all([
+            settingsLookup,
+            fetchAllPages<GetTasksByFilterArgs, GetTasksResponse, Task>({
+                apiMethod: (page) => client.getTasksByFilter(page),
+                args: { query },
+                limit: ApiLimits.TASKS_PAGE_MAX,
+            }),
+        ])
+        const today = dateAt(Date.now(), settings)
+        const isToday =
+            args.overdueOption === 'overdue-only' ||
+            (args.daysCount === 1 && (args.startDate === 'today' || args.startDate === today))
+        const sorted = sortByDay(matches, {
+            view: isToday ? 'today' : 'upcoming',
+            today,
+            settings,
+        })
+        const { items, nextCursor } = await collectFilteredPage({
+            fetchPage: async () => ({ results: sorted, nextCursor: null }),
+            matches: () => true,
             limit: args.limit,
+            maxPageSize: ApiLimits.TASKS_PAGE_MAX,
+            from: resumeFrom,
+            state: settings,
         })
 
-        const listed = toListedTasks(tasks)
+        const listed = toListedTasks(items.map(mapTask))
         return {
             structuredContent: {
                 tasks: listed.tasks,
