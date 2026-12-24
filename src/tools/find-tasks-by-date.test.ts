@@ -1,10 +1,10 @@
 import { getToolOutput } from '@todoist/mcp-core'
-import type { TodoistApi } from '@todoist/sdk'
+import type { SyncResponse, TodoistApi } from '@todoist/sdk'
 import { type Mocked, type MockedFunction, vi } from 'vitest'
 import { z } from 'zod'
-import { getTasksByFilter, MappedTask } from '../tool-helpers.js'
 import {
-    createMappedTask,
+    createMockDue,
+    createMockTask,
     createMockUser,
     TEST_ERRORS,
     TEST_IDS,
@@ -14,28 +14,20 @@ import { ToolNames } from '../utils/tool-names.js'
 import { resolveUserNameToId } from '../utils/user-resolver.js'
 import { findTasksByDate } from './find-tasks-by-date.js'
 
-// Mock only getTasksByFilter, use actual implementations for everything else
-vi.mock('../tool-helpers', async () => {
-    const actual = (await vi.importActual('../tool-helpers')) as typeof import('../tool-helpers.js')
-    return {
-        ...actual,
-        getTasksByFilter: vi.fn(),
-    }
-})
-
 // Mock user resolver
 vi.mock('../utils/user-resolver', () => ({
     resolveUserNameToId: vi.fn(),
     SELF_USER_KEYWORD: 'me',
 }))
 
-const mockGetTasksByFilter = getTasksByFilter as MockedFunction<typeof getTasksByFilter>
 const mockResolveUserNameToId = resolveUserNameToId as MockedFunction<typeof resolveUserNameToId>
 
-// Mock the Todoist API (not directly used by find-tasks-by-date, but needed for type)
 const mockTodoistApi = {
     getUser: vi.fn(),
+    getTasksByFilter: vi.fn(),
+    sync: vi.fn(),
 } as unknown as Mocked<TodoistApi>
+const mockGetTasksByFilter = mockTodoistApi.getTasksByFilter
 
 // Mock the Todoist User
 const mockTodoistUser = createMockUser()
@@ -68,6 +60,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
         mockTodoistApi.getUser.mockResolvedValue(mockTodoistUser)
+        mockTodoistApi.sync.mockResolvedValue({ user: mockTodoistUser } as unknown as SyncResponse)
 
         // Mock current date to make tests deterministic
         vi.spyOn(Date, 'now').mockReturnValue(new Date('2025-08-15T10:00:00Z').getTime())
@@ -79,7 +72,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
     describe('listing tasks by date range', () => {
         it("takes a day's start timestamp in startDate as its date", async () => {
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+            mockGetTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
             const parameters = z.object(findTasksByDate.parameters)
 
             const args = parameters.parse({ startDate: '2025-08-20T00:00:00Z', daysCount: 1 })
@@ -102,9 +95,12 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
         it('only returns tasks for the startDate when daysCount is 1', async () => {
             const mockTasks = [
-                createMappedTask({ content: 'Task for specific date', dueDate: '2025-08-20' }),
+                createMockTask({
+                    content: 'Task for specific date',
+                    due: createMockDue('2025-08-20'),
+                }),
             ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -114,18 +110,21 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
             // Verify the query uses daysCount=1 by checking the end date calculation
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: '(due after: 2025-08-20 | due: 2025-08-20) & due before: 2025-08-21 & !assigned to: others',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
-            expect(result.structuredContent.tasks).toEqual(mockTasks)
+            expect(result.structuredContent.tasks).toMatchObject([
+                { content: 'Task for specific date', dueDate: '2025-08-20' },
+            ])
         })
 
         it('should get tasks for today when startDate is "today" with daysCount=1 (includes overdue)', async () => {
-            const mockTasks = [createMappedTask({ content: 'Today task', dueDate: '2025-08-15' })]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockTasks = [
+                createMockTask({ content: 'Today task', due: createMockDue('2025-08-15') }),
+            ]
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -134,17 +133,20 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             )
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: '(today | overdue) & !assigned to: others',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
-            expect(result.structuredContent.tasks).toEqual(mockTasks)
+            expect(result.structuredContent.tasks).toMatchObject([
+                { content: 'Today task', dueDate: '2025-08-15' },
+            ])
         })
 
         it('should get tasks for today + multi-day range when daysCount > 1 (includes overdue)', async () => {
-            const mockTasks = [createMappedTask({ content: 'Today task', dueDate: '2025-08-15' })]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockTasks = [
+                createMockTask({ content: 'Today task', due: createMockDue('2025-08-15') }),
+            ]
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -154,22 +156,25 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
             // With daysCount > 1, should build a date-range query instead of simple '(today | overdue)'
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: expect.stringContaining('due before:'),
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
             // Verify it includes overdue by default
             const call = mockGetTasksByFilter.mock.calls[0]?.[0]
             expect(call?.query).toContain('overdue')
 
-            expect(result.structuredContent.tasks).toEqual(mockTasks)
+            expect(result.structuredContent.tasks).toMatchObject([
+                { content: 'Today task', dueDate: '2025-08-15' },
+            ])
         })
 
         it('should exclude overdue for today + multi-day range when exclude-overdue', async () => {
-            const mockTasks = [createMappedTask({ content: 'Today task', dueDate: '2025-08-15' })]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockTasks = [
+                createMockTask({ content: 'Today task', due: createMockDue('2025-08-15') }),
+            ]
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -187,63 +192,44 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             expect(call?.query).toContain('due before:')
             expect(call?.query).not.toContain('overdue')
 
-            expect(result.structuredContent.tasks).toEqual(mockTasks)
+            expect(result.structuredContent.tasks).toMatchObject([
+                { content: 'Today task', dueDate: '2025-08-15' },
+            ])
         })
 
-        it.each([
-            {
-                name: 'specific date',
-                params: { startDate: '2025-08-20', limit: 50, daysCount: 7 },
-                tasks: [createMappedTask({ content: 'Specific date task', dueDate: '2025-08-20' })],
-                cursor: null,
-            },
-            {
-                name: 'multiple days with pagination',
-                params: {
-                    startDate: '2025-08-20',
-                    daysCount: 3,
-                    limit: 20,
-                    cursor: 'current-cursor',
-                },
-                tasks: [
-                    createMappedTask({
-                        id: TEST_IDS.TASK_2,
-                        content: 'Multi-day task 1',
-                        dueDate: '2025-08-20',
-                    }),
-                    createMappedTask({
-                        id: TEST_IDS.TASK_3,
-                        content: 'Multi-day task 2',
-                        dueDate: '2025-08-21',
-                    }),
-                ],
-                cursor: 'next-page-cursor',
-            },
-        ])('should handle $name', async ({ params, tasks, cursor }) => {
-            const mockResponse = { tasks, nextCursor: cursor }
-            mockGetTasksByFilter.mockResolvedValue(mockResponse)
+        it('should read every page of a range spanning several days', async () => {
+            const tasks = [
+                createMockTask({ id: TEST_IDS.TASK_2, due: createMockDue('2025-08-20') }),
+                createMockTask({ id: TEST_IDS.TASK_3, due: createMockDue('2025-08-21') }),
+            ]
+            mockGetTasksByFilter
+                .mockResolvedValueOnce({ results: tasks.slice(0, 1), nextCursor: 'api-page-2' })
+                .mockResolvedValueOnce({ results: tasks.slice(1), nextCursor: null })
 
-            const result = await findTasksByDate.execute(params, mockTodoistApi)
+            const result = await findTasksByDate.execute(
+                { startDate: '2025-08-20', daysCount: 3, limit: 20 },
+                mockTodoistApi,
+            )
 
-            expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
+            expect(mockGetTasksByFilter).toHaveBeenLastCalledWith({
                 query: expect.stringContaining('2025-08-20'),
-                cursor: params.cursor || undefined,
-                limit: params.limit,
+                cursor: 'api-page-2',
+                limit: 200,
             })
-            expect(result.structuredContent).toMatchObject({
-                tasks,
-                nextCursor: cursor ?? undefined,
-            })
+            expect(result.structuredContent.tasks.map((task) => task.id)).toEqual([
+                TEST_IDS.TASK_2,
+                TEST_IDS.TASK_3,
+            ])
+            expect(result.structuredContent.hasMore).toBe(false)
         })
     })
 
     describe('long descriptions', () => {
         it('should replace a long description with a preview, and say so once', async () => {
             mockGetTasksByFilter.mockResolvedValue({
-                tasks: [
-                    createMappedTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(1801) }),
-                    createMappedTask({ id: '2', description: 'Short note' }),
+                results: [
+                    createMockTask({ id: '1', description: 'a'.repeat(200) + 'b'.repeat(1801) }),
+                    createMockTask({ id: '2', description: 'Short note' }),
                 ],
                 nextCursor: null,
             })
@@ -271,7 +257,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
         it('should add no note when no description is cut', async () => {
             mockGetTasksByFilter.mockResolvedValue({
-                tasks: [createMappedTask({ id: '1', description: 'a'.repeat(200) })],
+                results: [createMockTask({ id: '1', description: 'a'.repeat(200) })],
                 nextCursor: null,
             })
 
@@ -308,7 +294,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
         ])(
             'stops the query after the last day for $name',
             async ({ startDate, daysCount, dayAfter }) => {
-                mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+                mockGetTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
 
                 await findTasksByDate.execute({ startDate, daysCount, limit: 50 }, mockTodoistApi)
 
@@ -323,40 +309,8 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
     })
 
     describe('pagination and limits', () => {
-        it.each([
-            {
-                name: 'pagination parameters',
-                params: {
-                    startDate: 'today',
-                    limit: 25,
-                    daysCount: 1,
-                    cursor: 'pagination-cursor',
-                },
-                expectedCursor: 'pagination-cursor',
-                expectedLimit: 25,
-            },
-            {
-                name: 'default values',
-                params: { startDate: '2025-08-15', limit: 50, daysCount: 7 },
-                expectedCursor: undefined,
-                expectedLimit: 50,
-            },
-        ])('should handle $name', async ({ params, expectedCursor, expectedLimit }) => {
-            const mockResponse = { tasks: [], nextCursor: null }
-            mockGetTasksByFilter.mockResolvedValue(mockResponse)
-
-            await findTasksByDate.execute(params, mockTodoistApi)
-
-            expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
-                query: expect.any(String),
-                cursor: expectedCursor,
-                limit: expectedLimit,
-            })
-        })
-
         it.each(['', '   ', '0'])('should omit first-page cursor sentinel %j', async (cursor) => {
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+            mockGetTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
 
             await findTasksByDate.execute(
                 { startDate: 'today', limit: 10, daysCount: 1, cursor },
@@ -364,7 +318,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             )
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith(
-                expect.objectContaining({ cursor: undefined }),
+                expect.objectContaining({ cursor: null }),
             )
         })
     })
@@ -375,7 +329,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             { name: 'maximum daysCount', daysCount: 30 },
             { name: 'minimum daysCount', daysCount: 1 },
         ])('should handle $name', async ({ daysCount }) => {
-            const mockResponse = { tasks: [], nextCursor: null }
+            const mockResponse = { results: [], nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const startDate = daysCount === 7 ? 'today' : '2025-08-15'
@@ -426,32 +380,30 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             },
         ])('should filter tasks by labels: $name', async ({ params, expectedQueryPattern }) => {
             const mockTasks = [
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_1,
                     content: 'Task with work label',
                     labels: ['work'],
-                    dueDate: '2025-08-20',
+                    due: createMockDue('2025-08-20'),
                 }),
             ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(params, mockTodoistApi)
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: expect.stringContaining('(@'),
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
             // For today specifically, check the exact pattern
             if (params.startDate === 'today') {
                 expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                    client: mockTodoistApi,
                     query: expectedQueryPattern,
-                    cursor: undefined,
-                    limit: 50,
+                    cursor: null,
+                    limit: 200,
                 })
             }
 
@@ -465,7 +417,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
         })
 
         it('should strip a leading @ and spaces from labels in the query', async () => {
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+            mockGetTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
 
             await findTasksByDate.execute(
                 {
@@ -479,10 +431,9 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             )
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: '(due after: 2025-08-20 | due: 2025-08-20) & due before: 2025-08-21 & ((@work  &  @personal)) & !assigned to: others',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
         })
 
@@ -493,16 +444,15 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
                 limit: 50,
             }
 
-            const mockResponse = { tasks: [], nextCursor: null }
+            const mockResponse = { results: [], nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             await findTasksByDate.execute(params, mockTodoistApi)
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: expect.not.stringContaining('@'),
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
         })
 
@@ -515,27 +465,32 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             }
 
             const mockTasks = [
-                createMappedTask({
+                createMockTask({
                     content: 'Important task for specific date',
                     labels: ['important'],
-                    dueDate: '2025-08-15',
+                    due: createMockDue('2025-08-15'),
                 }),
             ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(params, mockTodoistApi)
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query:
                     expect.stringContaining('due after:') &&
                     expect.stringContaining('(@important)'),
-                cursor: undefined,
-                limit: 25,
+                cursor: null,
+                limit: 200,
             })
 
-            expect(result.structuredContent.tasks).toEqual(mockTasks)
+            expect(result.structuredContent.tasks).toMatchObject([
+                {
+                    content: 'Important task for specific date',
+                    dueDate: '2025-08-15',
+                    labels: ['important'],
+                },
+            ])
         })
     })
 
@@ -543,21 +498,21 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
         it('should filter results to show only unassigned tasks or tasks assigned to current user', async () => {
             // Backend filtering: API should only return unassigned + assigned to me
             const mockTasks = [
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_1,
                     content: 'My task',
-                    dueDate: '2025-08-15',
+                    due: createMockDue('2025-08-15'),
                     responsibleUid: TEST_IDS.USER_ID, // Assigned to current user
                 }),
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_2,
                     content: 'Unassigned task',
-                    dueDate: '2025-08-15',
-                    responsibleUid: undefined, // Unassigned
+                    due: createMockDue('2025-08-15'),
+                    responsibleUid: null, // Unassigned
                 }),
             ]
 
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -572,16 +527,15 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
             // Verify the query includes the assignment filter
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: '(today | overdue) & !assigned to: others',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
             const structuredContent = result.structuredContent
             // Should only return tasks 1 and 2, not task 3
-            expect(structuredContent.tasks as MappedTask[]).toHaveLength(2)
-            expect((structuredContent.tasks as MappedTask[]).map((t: MappedTask) => t.id)).toEqual([
+            expect(structuredContent.tasks).toHaveLength(2)
+            expect(structuredContent.tasks.map((task) => task.id)).toEqual([
                 TEST_IDS.TASK_1,
                 TEST_IDS.TASK_2,
             ])
@@ -590,21 +544,21 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
         it('should filter overdue results to show only unassigned tasks or tasks assigned to current user', async () => {
             // Backend filtering: API should only return unassigned + assigned to me
             const mockTasks = [
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_1,
                     content: 'My overdue task',
-                    dueDate: '2025-08-10',
+                    due: createMockDue('2025-08-10'),
                     responsibleUid: TEST_IDS.USER_ID, // Assigned to current user
                 }),
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_2,
                     content: 'Unassigned overdue task',
-                    dueDate: '2025-08-10',
-                    responsibleUid: undefined, // Unassigned
+                    due: createMockDue('2025-08-10'),
+                    responsibleUid: null, // Unassigned
                 }),
             ]
 
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -619,16 +573,15 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
             // Verify the query includes the assignment filter
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: 'overdue & !assigned to: others',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
             const structuredContent = result.structuredContent
             // Should only return tasks 1 and 2, not task 3
             expect(structuredContent.tasks).toHaveLength(2)
-            expect((structuredContent.tasks as MappedTask[]).map((t: MappedTask) => t.id)).toEqual([
+            expect(structuredContent.tasks.map((task) => task.id)).toEqual([
                 TEST_IDS.TASK_1,
                 TEST_IDS.TASK_2,
             ])
@@ -644,14 +597,14 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             })
 
             const mockTasks = [
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_1,
                     content: 'Task assigned to John',
-                    dueDate: '2025-08-15',
+                    due: createMockDue('2025-08-15'),
                     responsibleUid: 'user-123',
                 }),
             ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             const result = await findTasksByDate.execute(
@@ -668,35 +621,35 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: '(today | overdue) & assigned to: john@example.com',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
-            expect(result.structuredContent.tasks).toEqual(mockTasks)
+            expect(result.structuredContent.tasks).toMatchObject([
+                { id: TEST_IDS.TASK_1, responsibleUid: 'user-123' },
+            ])
         })
 
-        it('fetches the current user once for an assignee on a multi-day "today" range', async () => {
-            // 03:00 UTC on Aug 16 is 9 PM on Aug 15 for a user at -06:00, so the range only
-            // starts on Aug 15 if the user fetched for the assignee filter also sets "today".
-            mockTodoistApi.getUser.mockResolvedValue(
-                createMockUser({
+        it('starts a multi-day "today" range for an assignee on the user\'s own date', async () => {
+            // 03:00 UTC on Aug 16 is 9 PM on Aug 15 for a user at -06:00.
+            mockTodoistApi.sync.mockResolvedValue({
+                user: createMockUser({
                     tzInfo: {
-                        timezone: 'America/Chicago',
+                        timezone: 'GMT -6:00',
                         gmtString: '-06:00',
                         hours: -6,
                         minutes: 0,
                         isDst: 0,
                     },
                 }),
-            )
+            } as unknown as SyncResponse)
             mockResolveUserNameToId.mockResolvedValue({
                 userId: 'user-123',
                 displayName: 'John Doe',
                 email: 'john@example.com',
             })
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+            mockGetTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
             vi.useFakeTimers()
             vi.setSystemTime(new Date('2025-08-16T03:00:00Z'))
 
@@ -713,10 +666,9 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
 
                 expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
                 expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                    client: mockTodoistApi,
                     query: '((due after: 2025-08-15 | due: 2025-08-15) & due before: 2025-08-18 | overdue) & assigned to: john@example.com',
-                    cursor: undefined,
-                    limit: 50,
+                    cursor: null,
+                    limit: 200,
                 })
             } finally {
                 vi.useRealTimers()
@@ -730,7 +682,7 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
                 email: 'avery.inboxworthy@example.com',
             })
 
-            mockGetTasksByFilter.mockResolvedValue({ tasks: [], nextCursor: null })
+            mockGetTasksByFilter.mockResolvedValue({ results: [], nextCursor: null })
 
             await findTasksByDate.execute(
                 {
@@ -746,10 +698,9 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: '(today | overdue) & !assigned to: others',
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
         })
 
@@ -779,15 +730,15 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             })
 
             const mockTasks = [
-                createMappedTask({
+                createMockTask({
                     id: TEST_IDS.TASK_1,
                     content: 'Important task for Bob',
-                    dueDate: '2025-08-20',
+                    due: createMockDue('2025-08-20'),
                     responsibleUid: 'user-789',
                     labels: ['urgent'],
                 }),
             ]
-            const mockResponse = { tasks: mockTasks, nextCursor: null }
+            const mockResponse = { results: mockTasks, nextCursor: null }
             mockGetTasksByFilter.mockResolvedValue(mockResponse)
 
             await findTasksByDate.execute(
@@ -802,10 +753,9 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             )
 
             expect(mockGetTasksByFilter).toHaveBeenCalledWith({
-                client: mockTodoistApi,
                 query: expect.stringContaining('2025-08-20'),
-                cursor: undefined,
-                limit: 50,
+                cursor: null,
+                limit: 200,
             })
 
             const call = mockGetTasksByFilter.mock.calls[0]?.[0]
@@ -823,15 +773,6 @@ describe(`${FIND_TASKS_BY_DATE} tool`, () => {
             {
                 error: TEST_ERRORS.API_RATE_LIMIT,
                 params: { startDate: 'today', limit: 50, daysCount: 7 },
-            },
-            {
-                error: TEST_ERRORS.INVALID_CURSOR,
-                params: {
-                    startDate: '2025-08-15',
-                    limit: 50,
-                    daysCount: 7,
-                    cursor: 'invalid-cursor',
-                },
             },
         ])('should propagate $error', async ({ error, params }) => {
             mockGetTasksByFilter.mockRejectedValue(new Error(error))

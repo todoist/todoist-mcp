@@ -1,40 +1,35 @@
-import type { TodoistApi } from '@todoist/sdk'
-import { type Mocked, type MockedFunction, vi } from 'vitest'
-import { getTasksByFilter } from '../tool-helpers.js'
-import { createMappedTask, createMockUser } from '../utils/test-helpers.js'
+import type { SyncResponse, TodoistApi } from '@todoist/sdk'
+import { type Mocked, vi } from 'vitest'
+import { createMockDue, createMockTask, createMockUser } from '../utils/test-helpers.js'
 import { findTasksByDate } from './find-tasks-by-date.js'
 
-// Mock only getTasksByFilter and user resolver — do NOT mock date-fns
-vi.mock('../tool-helpers', async () => {
-    const actual = (await vi.importActual('../tool-helpers')) as typeof import('../tool-helpers.js')
-    return {
-        ...actual,
-        getTasksByFilter: vi.fn(),
-    }
-})
-
+// Mock only the user resolver — do NOT mock date-fns
 vi.mock('../utils/user-resolver', () => ({
     resolveUserNameToId: vi.fn(),
     SELF_USER_KEYWORD: 'me',
 }))
 
-const mockGetTasksByFilter = getTasksByFilter as MockedFunction<typeof getTasksByFilter>
-
 const mockTodoistApi = {
-    getUser: vi.fn(),
+    getTasksByFilter: vi.fn(),
+    sync: vi.fn(),
 } as unknown as Mocked<TodoistApi>
+const mockGetTasksByFilter = mockTodoistApi.getTasksByFilter
 
-const mockTodoistUser = createMockUser()
+function answerUser(user = createMockUser()): SyncResponse {
+    return { user } as unknown as SyncResponse
+}
 
 describe('find-tasks-by-date timezone handling', () => {
     const originalTZ = process.env.TZ
 
     beforeEach(() => {
         vi.clearAllMocks()
-        mockTodoistApi.getUser.mockResolvedValue(mockTodoistUser)
+        mockTodoistApi.sync.mockResolvedValue(answerUser())
 
-        const mockTasks = [createMappedTask({ content: 'Test task', dueDate: '2025-08-20' })]
-        mockGetTasksByFilter.mockResolvedValue({ tasks: mockTasks, nextCursor: null })
+        const mockTasks = [
+            createMockTask({ content: 'Test task', due: createMockDue('2025-08-20') }),
+        ]
+        mockGetTasksByFilter.mockResolvedValue({ results: mockTasks, nextCursor: null })
     })
 
     afterEach(() => {
@@ -116,7 +111,9 @@ describe('find-tasks-by-date timezone handling', () => {
             { serverTZ: 'UTC', label: 'on a UTC server' },
         ])("uses the New York user's today (Aug 15) $label", async ({ serverTZ }) => {
             process.env.TZ = serverTZ
-            mockTodoistApi.getUser.mockResolvedValue(userAt('America/New_York', '-04:00', -4))
+            mockTodoistApi.sync.mockResolvedValue(
+                answerUser(userAt('America/New_York', '-04:00', -4)),
+            )
             vi.useFakeTimers()
             vi.setSystemTime(new Date('2025-08-15T23:00:00Z'))
 
@@ -138,7 +135,9 @@ describe('find-tasks-by-date timezone handling', () => {
             // 9 PM on Aug 15 at -06:00 is already 03:00 on Aug 16 on a UTC server. Starting the
             // range on Aug 16 would drop tasks due Aug 15: they are neither overdue nor in range.
             process.env.TZ = 'UTC'
-            mockTodoistApi.getUser.mockResolvedValue(userAt('America/Chicago', '-06:00', -6))
+            mockTodoistApi.sync.mockResolvedValue(
+                answerUser(userAt('America/Chicago', '-06:00', -6)),
+            )
             vi.useFakeTimers()
             vi.setSystemTime(new Date('2025-08-16T03:00:00Z'))
 
@@ -162,7 +161,7 @@ describe('find-tasks-by-date timezone handling', () => {
             { serverTZ: 'UTC', label: 'on a UTC server' },
         ])("uses the Tokyo user's today (Aug 16) $label", async ({ serverTZ }) => {
             process.env.TZ = serverTZ
-            mockTodoistApi.getUser.mockResolvedValue(userAt('Asia/Tokyo', '+09:00', 9))
+            mockTodoistApi.sync.mockResolvedValue(answerUser(userAt('Asia/Tokyo', '+09:00', 9)))
             vi.useFakeTimers()
             vi.setSystemTime(new Date('2025-08-15T23:00:00Z'))
 
@@ -184,7 +183,7 @@ describe('find-tasks-by-date timezone handling', () => {
             // 03:00 UTC on Aug 16 is still Aug 15 on a server in New York.
             process.env.TZ = 'America/New_York'
             const lookupError = new Error('Network error')
-            mockTodoistApi.getUser.mockRejectedValue(lookupError)
+            mockTodoistApi.sync.mockRejectedValue(lookupError)
             const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
             vi.useFakeTimers()
             vi.setSystemTime(new Date('2025-08-16T03:00:00Z'))
@@ -200,7 +199,7 @@ describe('find-tasks-by-date timezone handling', () => {
                     '((due after: 2025-08-16 | due: 2025-08-16) & due before: 2025-08-19 | overdue) & !assigned to: others',
                 )
                 expect(consoleError).toHaveBeenCalledWith(
-                    "find-tasks-by-date: could not load the user's timezone, using UTC",
+                    "find-tasks-by-date: could not load the user's timezone and sorting, using UTC and the default order",
                     lookupError,
                 )
             } finally {
@@ -210,11 +209,11 @@ describe('find-tasks-by-date timezone handling', () => {
 
         it('retries a transient user lookup failure before falling back', async () => {
             process.env.TZ = 'UTC'
-            mockTodoistApi.getUser
+            mockTodoistApi.sync
                 .mockRejectedValueOnce(
                     Object.assign(new Error('Service Unavailable'), { httpStatusCode: 503 }),
                 )
-                .mockResolvedValueOnce(userAt('America/Chicago', '-06:00', -6))
+                .mockResolvedValueOnce(answerUser(userAt('America/Chicago', '-06:00', -6)))
             vi.useFakeTimers()
             vi.setSystemTime(new Date('2025-08-16T03:00:00Z'))
 
@@ -226,7 +225,7 @@ describe('find-tasks-by-date timezone handling', () => {
                 await vi.runAllTimersAsync()
                 await pending
 
-                expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(2)
+                expect(mockTodoistApi.sync).toHaveBeenCalledTimes(2)
                 const call = mockGetTasksByFilter.mock.calls[0]?.[0]
                 expect(call?.query).toBe(
                     '((due after: 2025-08-15 | due: 2025-08-15) & due before: 2025-08-18 | overdue) & !assigned to: others',

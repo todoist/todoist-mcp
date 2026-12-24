@@ -55,12 +55,17 @@ export function createMockTask({
         checked: false,
         updatedAt: new Date('2025-08-13T22:09:56.123456Z'),
         due: null,
-        dayOrder: 0,
+        dayOrder: -1,
         userId: '713437',
         priority: convertPriorityToNumber(priority),
         isUncompletable: false,
         ...overrides,
     }
+}
+
+/** A due date (YYYY-MM-DD, or with a time) that doesn't repeat, for `createMockTask`. */
+export function createMockDue(date: string): NonNullable<Task['due']> {
+    return { date, string: date, isRecurring: false }
 }
 
 /**

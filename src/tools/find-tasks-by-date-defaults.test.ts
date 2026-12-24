@@ -30,7 +30,7 @@ describe('find-tasks-by-date without a start date', () => {
         'uses today with overdueOption=$overdueOption and daysCount=$daysCount',
         async ({ overdueOption, daysCount, query }) => {
             const client = {
-                getUser: vi.fn().mockResolvedValue(createMockUser()),
+                sync: vi.fn().mockResolvedValue({ user: createMockUser() }),
                 getTasksByFilter: vi
                     .fn()
                     .mockResolvedValue(
@@ -43,8 +43,8 @@ describe('find-tasks-by-date without a start date', () => {
 
             expect(client.getTasksByFilter).toHaveBeenCalledWith({
                 query,
-                limit: 10,
-                cursor: undefined,
+                limit: 200,
+                cursor: null,
             })
             expect(result.structuredContent).toMatchObject({
                 tasks: [{ id: TEST_IDS.TASK_1 }],
