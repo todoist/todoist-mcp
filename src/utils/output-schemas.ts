@@ -20,6 +20,7 @@ const TaskSchema = z.object({
     projectId: z.string().describe('Containing project ID.'),
     sectionId: z.string().optional().describe('Containing section ID.'),
     parentId: z.string().optional().describe('Parent task ID.'),
+    dayOrder: z.number().optional().describe('Manual Today order; absent if never placed.'),
     labels: z.array(z.string()).optional().describe('Label names.'),
     duration: z.string().optional().describe('e.g. "2h30m", or "3d" for a day-based duration.'),
     responsibleUid: z.string().optional().describe('Assignee ID.'),
