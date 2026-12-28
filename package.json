@@ -106,7 +106,7 @@
         "oxlint": "1.95.0",
         "react": "19.3.1",
         "react-dom": "19.3.1",
-        "rimraf": "6.1.4",
+        "rimraf": "6.1.6",
         "semantic-release": "25.0.9",
         "snarkdown": "2.0.0",
         "tsx": "4.23.16",
