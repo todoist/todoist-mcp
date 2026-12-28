@@ -68,7 +68,7 @@
         "prepare": "lefthook install --reset-hooks-path"
     },
     "dependencies": {
-        "@modelcontextprotocol/ext-apps": "2.0.4",
+        "@modelcontextprotocol/ext-apps": "2.2.0",
         "@todoist/mcp-core": "2.3.0",
         "@todoist/sdk": "25.3.0",
         "date-fns": "4.4.0",
