@@ -1,3 +1,9 @@
+## [26.4.3](https://github.com/todoist/todoist-mcp/compare/v26.4.2...v26.4.3) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** update dependency dotenv to v18 ([#920](https://github.com/todoist/todoist-mcp/issues/920)) ([5351592](https://github.com/todoist/todoist-mcp/commit/5351592f49b48ea915d9795ed9c87e2306952053))
+
 ## [26.4.2](https://github.com/todoist/todoist-mcp/compare/v26.4.1...v26.4.2) (2026-12-28)
 
 ### Bug Fixes
