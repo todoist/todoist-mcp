@@ -1,3 +1,9 @@
+## [26.4.2](https://github.com/todoist/todoist-mcp/compare/v26.4.1...v26.4.2) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** update dependency @modelcontextprotocol/ext-apps to v2.2.0 ([#914](https://github.com/todoist/todoist-mcp/issues/914)) ([8c32e9c](https://github.com/todoist/todoist-mcp/commit/8c32e9c852000f76aa851a5b7963baa90fc3000b))
+
 ## [26.4.1](https://github.com/todoist/todoist-mcp/compare/v26.4.0...v26.4.1) (2026-12-28)
 
 ### Bug Fixes
