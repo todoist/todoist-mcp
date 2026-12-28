@@ -1,3 +1,9 @@
+## [26.4.1](https://github.com/todoist/todoist-mcp/compare/v26.4.0...v26.4.1) (2026-12-28)
+
+### Bug Fixes
+
+* **deps:** update dependency dompurify to v3.5.2 ([#904](https://github.com/todoist/todoist-mcp/issues/904)) ([6b17711](https://github.com/todoist/todoist-mcp/commit/6b177117cdac0ec58e862213988a7a8f7c48cab5))
+
 ## [26.4.0](https://github.com/todoist/todoist-mcp/compare/v26.3.0...v26.4.0) (2026-12-24)
 
 ### Features
