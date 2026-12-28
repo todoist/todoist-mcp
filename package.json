@@ -98,7 +98,7 @@
         "concurrently": "10.1.0",
         "conventional-changelog-conventionalcommits": "9.3.1",
         "gpt-tokenizer": "3.4.0",
-        "jsdom": "31.0.1",
+        "jsdom": "31.3.0",
         "lefthook": "2.3.3",
         "morgan": "1.12.1",
         "nodemon": "3.1.14",
