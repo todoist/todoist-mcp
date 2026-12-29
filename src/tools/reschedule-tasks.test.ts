@@ -294,6 +294,30 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
             expect(result.structuredContent.failures).toEqual([])
         })
 
+        it('notes the tasks with neither a due date nor a deadline, and reschedules the rest', async () => {
+            mockTodoistApi.getTask.mockImplementation(async (id: string) =>
+                id.startsWith('undated')
+                    ? createMockTask({ id, due: null, deadline: null })
+                    : dated(id),
+            )
+
+            const result = await rescheduleTasks.execute(
+                {
+                    tasks: [
+                        { id: 'undated-1', date: '2026-03-20' },
+                        { id: 'task-1', date: '2026-03-20' },
+                        { id: 'undated-2', date: '2026-03-20' },
+                    ],
+                },
+                mockTodoistApi,
+            )
+
+            expect(result.structuredContent.rescheduledTaskIds).toEqual(['task-1'])
+            expect(result.structuredContent.notes).toEqual([
+                'Not rescheduled, no due date or deadline to move: undated-1, undated-2. Set a date with update-tasks.',
+            ])
+        })
+
         it('keeps a deadline date-only when given a datetime', async () => {
             mockTodoistApi.getTask.mockResolvedValue(
                 createMockTask({

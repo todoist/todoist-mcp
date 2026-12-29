@@ -80,10 +80,14 @@ const rescheduleTasks = {
         failures.push(...read.failures)
 
         const toReschedule: Array<{ id: string; command: SyncCommand }> = []
+        const undatedIds: string[] = []
         for (const { item: input, index, value: task } of read.succeeded) {
             const dateFields = buildRescheduleFields(input.date, task)
             // A task with neither date is not overdue; leave it alone.
-            if (!dateFields) continue
+            if (!dateFields) {
+                undatedIds.push(input.id)
+                continue
+            }
             toReschedule.push({
                 id: input.id,
                 command: createCommand('item_update', {
@@ -136,9 +140,16 @@ const rescheduleTasks = {
             }
         }
 
-        const notes = readBackError
-            ? [`Could not read back ${unreadIds.join(', ')}: ${readBackError}`]
-            : []
+        const notes: string[] = []
+        if (undatedIds.length > 0) {
+            notes.push(
+                `Not rescheduled, no due date or deadline to move: ${undatedIds.join(', ')}. ` +
+                    `Set a date with ${ToolNames.UPDATE_TASKS}.`,
+            )
+        }
+        if (readBackError) {
+            notes.push(`Could not read back ${unreadIds.join(', ')}: ${readBackError}`)
+        }
 
         return {
             structuredContent: {
