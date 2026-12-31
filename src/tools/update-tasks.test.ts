@@ -359,7 +359,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
             expect(structuredContent.tasks).toHaveLength(1)
         })
 
-        it('should update task duration', async () => {
+        it('returns a matching stored duration without looking up the plan', async () => {
             const mockApiResponse: Task = createMockTask({
                 id: '8485093753',
                 content: 'Task with updated duration',
@@ -375,7 +375,7 @@ describe(`${UPDATE_TASKS} tool`, () => {
                     tasks: [
                         {
                             id: '8485093753',
-                            duration: '2h30m',
+                            duration: '150m',
                         },
                     ],
                 },
@@ -394,6 +394,9 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 }),
             )
             expect(structuredContent.tasks).toHaveLength(1)
+            expect(structuredContent.tasks[0]?.duration).toBe('2h30m')
+            expect(structuredContent.notes).toBeUndefined()
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
         })
 
         it('should handle various duration formats', async () => {
@@ -480,6 +483,8 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 content: 'Renamed',
             })
             expect(result.structuredContent.tasks[0]?.duration).toBe('4d')
+            expect(result.structuredContent.notes).toBeUndefined()
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
         })
 
         it('should update task with duration and move at once', async () => {
@@ -839,6 +844,100 @@ describe(`${UPDATE_TASKS} tool`, () => {
                 labels: ['personal', 'todo'],
                 priority: convertPriorityToNumber('p2'),
             })
+        })
+    })
+
+    describe('ignored duration updates', () => {
+        it('keeps repeated task IDs separate when only one requested duration matches', async () => {
+            mockTodoistApi.updateTask.mockResolvedValue(
+                createMockTask({ id: 'same-task', duration: { amount: 60, unit: 'minute' } }),
+            )
+
+            const { structuredContent } = await updateTasks.execute(
+                {
+                    tasks: [
+                        { id: 'same-task', duration: '2h' },
+                        { id: 'same-task', duration: '60m' },
+                        { id: 'same-task', duration: '60d' },
+                    ],
+                },
+                mockTodoistApi,
+            )
+
+            expect(structuredContent.updatedTaskIds).toEqual(['same-task'])
+            expect(structuredContent.tasks).toEqual([
+                expect.objectContaining({ id: 'same-task', duration: '1h' }),
+            ])
+            expect(structuredContent.failures).toEqual([
+                {
+                    item: 'same-task',
+                    code: 'DURATION_NOT_APPLIED',
+                    error: expect.stringContaining('requested duration of 2h was not saved'),
+                },
+                {
+                    item: 'same-task',
+                    code: 'DURATION_NOT_APPLIED',
+                    error: expect.stringContaining('requested duration of 60d was not saved'),
+                },
+            ])
+            expect(structuredContent.appliedOperations).toMatchObject({
+                updateCount: 1,
+                failureCount: 2,
+            })
+            expect(structuredContent.notes).toBeUndefined()
+            expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
+        })
+
+        it('preserves a successful move but does not count a redundant move as an edit', async () => {
+            mockTodoistApi.getTasks.mockResolvedValue({
+                results: [
+                    createMockTask({ id: 'moved', projectId: 'source-project' }),
+                    createMockTask({ id: 'redundant', projectId: 'target-project' }),
+                ],
+                nextCursor: null,
+            })
+            mockTodoistApi.moveTask.mockResolvedValue(
+                createMockTask({ id: 'moved', projectId: 'target-project' }),
+            )
+            mockTodoistApi.updateTask.mockImplementation(async (id) =>
+                createMockTask({
+                    id,
+                    projectId: 'target-project',
+                    duration: { amount: 60, unit: 'minute' },
+                }),
+            )
+
+            const { structuredContent } = await updateTasks.execute(
+                {
+                    tasks: [
+                        { id: 'moved', projectId: 'target-project', duration: '2h' },
+                        { id: 'redundant', projectId: 'target-project', duration: '2h' },
+                    ],
+                },
+                mockTodoistApi,
+            )
+
+            expect(structuredContent.tasks).toEqual([
+                expect.objectContaining({
+                    id: 'moved',
+                    projectId: 'target-project',
+                    duration: '1h',
+                }),
+            ])
+            expect(structuredContent.updatedTaskIds).toEqual(['moved'])
+            expect(structuredContent.failures).toEqual([
+                expect.objectContaining({ item: 'redundant', code: 'DURATION_NOT_APPLIED' }),
+            ])
+            expect(structuredContent.appliedOperations).toEqual({
+                updateCount: 1,
+                skippedCount: 0,
+                failureCount: 1,
+                redundantMovesSkipped: 1,
+            })
+            expect(structuredContent.notes).toEqual([
+                expect.stringContaining('Task moved: the requested duration of 2h was not saved'),
+            ])
+            expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
         })
     })
 

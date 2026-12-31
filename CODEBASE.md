@@ -148,6 +148,7 @@ New tool? Full checklist in `AGENTS.md`. Short version: copy `add-tasks.ts`; add
 - `children.ts` — `ChildrenOutputSchema` plus `getTaskChildren`/`getProjectChildren` for returning an object's direct subtasks or sub-projects
 - `priorities.ts` — `"p1"`–`"p4"` ↔ SDK integer conversion (**strings only in tool I/O**)
 - `duration-parser.ts` — `"2h30m"` / `"3d"` ↔ `{ amount, unit }` (minutes or days, no 24h cap), plus `formatDuration` and the shared `DURATION_INPUT_DESCRIPTION`
+- `task-duration-result.ts` — compares requested and stored durations for task updates and reschedules; loads the account entitlement only for a confirmed mismatch and explains unsaved durations without hiding other edits
 - `date.ts` — date parsing/formatting (ISO, Todoist strings)
 - `filter-resolver.ts` — resolve saved filter by id/name to raw filter string
 - `labels.ts` — label name normalization, and `matchesLabels`/`findLabelName`, which compare names the way the filter query does (ignoring case and accents)

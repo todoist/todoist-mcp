@@ -24,6 +24,7 @@ import {
 } from '../utils/move-planner.js'
 import {
     FailureSchema,
+    NotesSchema,
     ResultCountSchema,
     TaskSchema as TaskOutputSchema,
 } from '../utils/output-schemas.js'
@@ -33,6 +34,12 @@ import {
     PrioritySchema,
 } from '../utils/priorities.js'
 import { executeWithRetry } from '../utils/retry.js'
+import {
+    formatTaskDurationMismatch,
+    getTaskDurationMismatch,
+    loadTaskDurationEntitlement,
+    type TaskDurationMismatch,
+} from '../utils/task-duration-result.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const TasksUpdateSchema = z.object({
@@ -134,7 +141,7 @@ type TaskUpdateOutcome =
 /** A task's outcome, including a failure that must not abort the rest of the batch. */
 type BatchOutcome =
     | TaskUpdateOutcome
-    | { kind: 'failed'; error: string; rateLimit?: RateLimitDetails }
+    | { kind: 'failed'; error: string; code?: string; rateLimit?: RateLimitDetails }
 
 /** One task's requested changes, normalised into what the API needs. */
 type PreparedTask = {
@@ -197,6 +204,7 @@ const OutputSchema = {
     failures: z
         .array(FailureSchema)
         .describe('Tasks that could not be updated, with the reason for each.'),
+    notes: NotesSchema,
     appliedOperations: z
         .object({
             updateCount: z.number().describe('The number of tasks actually updated.'),
@@ -322,6 +330,7 @@ const updateTasks = {
         }
 
         const movedTasks = new Map<number, MoveResult>()
+        const durationMismatches = new Map<number, TaskDurationMismatch>()
         const fieldUpdates: Array<Promise<void>> = []
 
         const queueFieldUpdates = (items: PreparedTask[]) => {
@@ -335,6 +344,16 @@ const updateTasks = {
                     items: pending,
                     onUpdated: (item, task) => {
                         outcomes[item.index] = { kind: 'updated', task }
+                        const { duration, durationUnit } = item.updateArgs
+                        const mismatch = getTaskDurationMismatch(
+                            duration !== undefined && durationUnit !== undefined
+                                ? { amount: duration, unit: durationUnit }
+                                : undefined,
+                            task.duration,
+                        )
+                        if (mismatch) {
+                            durationMismatches.set(item.index, mismatch)
+                        }
                     },
                     onFailed: (item, error) => {
                         const moved = movedTasks.get(item.index)
@@ -399,6 +418,36 @@ const updateTasks = {
             }
         }
 
+        // The API can accept the other fields while silently dropping a duration on
+        // a free account. Explain only discrepancies confirmed by the write response;
+        // a failed plan lookup must never discard writes that already succeeded.
+        const notes: string[] = []
+        if (durationMismatches.size > 0) {
+            const entitlement = await loadTaskDurationEntitlement(client)
+            for (const item of ready) {
+                const mismatch = durationMismatches.get(item.index)
+                if (!mismatch) continue
+                const warning = formatTaskDurationMismatch(item.id, mismatch, entitlement)
+                const moved = movedTasks.get(item.index)
+                const hasOtherFields = Object.entries(item.updateArgs).some(
+                    ([field, value]) =>
+                        field !== 'duration' && field !== 'durationUnit' && value !== undefined,
+                )
+                if (!hasOtherFields && !(moved && 'task' in moved)) {
+                    outcomes[item.index] = {
+                        kind: 'failed',
+                        error: warning,
+                        code: 'DURATION_NOT_APPLIED',
+                    }
+                } else {
+                    notes.push(
+                        `${warning} Other changes shown in the returned task were saved. ` +
+                            'Tell the user the duration was not saved; do not retry the whole update.',
+                    )
+                }
+            }
+        }
+
         const { updatedTasks, failures, skippedCount } = collectOutcomes({ tasks, outcomes })
         const redundantMovesSkipped = ready.filter((item) => item.redundantMoveSkipped).length
 
@@ -415,6 +464,7 @@ const updateTasks = {
                 tasks: mappedTasks,
                 updatedTaskIds: updatedTasks.map((task) => task.id),
                 failures,
+                notes: notes.length > 0 ? notes : undefined,
                 appliedOperations: {
                     updateCount: mappedTasks.length,
                     skippedCount,
@@ -446,7 +496,12 @@ function collectOutcomes({ tasks, outcomes }: { tasks: TaskUpdate[]; outcomes: B
             continue
         }
         if (outcome.kind === 'failed') {
-            failures.push({ item, error: outcome.error, ...outcome.rateLimit })
+            failures.push({
+                item,
+                error: outcome.error,
+                ...outcome.rateLimit,
+                ...(outcome.code && { code: outcome.code }),
+            })
             continue
         }
 

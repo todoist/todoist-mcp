@@ -16,6 +16,12 @@ import {
 } from '../utils/output-schemas.js'
 import { executeWithRetry } from '../utils/retry.js'
 import { settleSyncCommands } from '../utils/sync-commands.js'
+import {
+    formatTaskDurationMismatch,
+    getTaskDurationMismatch,
+    loadTaskDurationEntitlement,
+    type TaskDurationMismatch,
+} from '../utils/task-duration-result.js'
 import { ToolNames } from '../utils/tool-names.js'
 
 const TaskRescheduleSchema = z.object({
@@ -79,13 +85,14 @@ const rescheduleTasks = {
         const read = partitionSettled(taskInputs, fetched, (input) => input.id)
         failures.push(...read.failures)
 
-        const toReschedule: Array<{ id: string; command: SyncCommand }> = []
+        const toReschedule: Array<{ id: string; index: number; command: SyncCommand }> = []
         for (const { item: input, index, value: task } of read.succeeded) {
             const dateFields = buildRescheduleFields(input.date, task)
             // A task with neither date is not overdue; leave it alone.
             if (!dateFields) continue
             toReschedule.push({
                 id: input.id,
+                index,
                 command: createCommand('item_update', {
                     id: input.id,
                     ...dateFields,
@@ -94,7 +101,7 @@ const rescheduleTasks = {
             })
         }
 
-        const rescheduledIds: string[] = []
+        const rescheduled: typeof toReschedule = []
         if (toReschedule.length > 0) {
             // One Sync request; each command is settled on its own.
             const { outcomes } = await settleSyncCommands(
@@ -102,9 +109,10 @@ const rescheduleTasks = {
                 toReschedule.map(({ command }) => command),
             )
             const synced = partitionSettled(toReschedule, outcomes, ({ id }) => id)
-            rescheduledIds.push(...synced.succeeded.map(({ item }) => item.id))
+            rescheduled.push(...synced.succeeded.map(({ item }) => item))
             failures.push(...synced.failures)
         }
+        const rescheduledIds = rescheduled.map(({ id }) => id)
 
         logBatchFailures(ToolNames.RESCHEDULE_TASKS, taskInputs.length, failures)
 
@@ -112,6 +120,8 @@ const rescheduleTasks = {
         // Each read is settled on its own so one failed read keeps the others.
         const mappedTasks: Array<z.infer<typeof TaskOutputSchema>> = []
         const unreadIds: string[] = []
+        const unverifiedDurationIds: string[] = []
+        const durationMismatches: Array<{ id: string; mismatch: TaskDurationMismatch }> = []
         let readBackError: string | undefined
         if (rescheduledIds.length > 0) {
             const readBack = await Promise.allSettled(
@@ -119,13 +129,24 @@ const rescheduleTasks = {
             )
             // Mapping stays outside the settled reads: a task that fails to map is a
             // schema mismatch, which should still fail loudly.
-            for (const [index, outcome] of readBack.entries()) {
-                if (outcome.status === 'fulfilled') {
+            for (const [position, item] of rescheduled.entries()) {
+                const outcome = readBack[position]
+                if (outcome?.status === 'fulfilled') {
+                    const mismatch = getTaskDurationMismatch(
+                        durations[item.index],
+                        outcome.value.duration,
+                    )
+                    if (mismatch) {
+                        durationMismatches.push({ id: item.id, mismatch })
+                    }
                     mappedTasks.push(mapTask(outcome.value))
-                    continue
+                } else if (outcome?.status === 'rejected') {
+                    unreadIds.push(item.id)
+                    readBackError ??= formatBatchItemError(outcome.reason)
+                    if (durations[item.index]) {
+                        unverifiedDurationIds.push(item.id)
+                    }
                 }
-                unreadIds.push(rescheduledIds[index] ?? `Task ${index + 1}`)
-                readBackError ??= formatBatchItemError(outcome.reason)
             }
             if (readBackError) {
                 console.error(`${ToolNames.RESCHEDULE_TASKS}: read-back failed`, {
@@ -139,6 +160,21 @@ const rescheduleTasks = {
         const notes = readBackError
             ? [`Could not read back ${unreadIds.join(', ')}: ${readBackError}`]
             : []
+        if (unverifiedDurationIds.length > 0) {
+            notes.push(
+                `Could not verify the requested duration for ${unverifiedDurationIds.join(', ')}. ` +
+                    'The reschedule commands were applied, but the updated tasks could not be read back; do not retry the whole reschedule.',
+            )
+        }
+        if (durationMismatches.length > 0) {
+            const entitlement = await loadTaskDurationEntitlement(client)
+            for (const { id, mismatch } of durationMismatches) {
+                notes.push(
+                    `${formatTaskDurationMismatch(id, mismatch, entitlement)} The date change was applied. ` +
+                        'Tell the user the duration was not saved; do not retry the whole reschedule.',
+                )
+            }
+        }
 
         return {
             structuredContent: {
