@@ -1,3 +1,9 @@
+## [26.5.0](https://github.com/todoist/todoist-mcp/compare/v26.4.3...v26.5.0) (2026-12-31)
+
+### Features
+
+* **user-info:** declare lang in the output schema ([#869](https://github.com/todoist/todoist-mcp/issues/869)) ([fa641a5](https://github.com/todoist/todoist-mcp/commit/fa641a5a828307ce6e39aaa26f2ef41a93186ae9)), closes [#846](https://github.com/todoist/todoist-mcp/issues/846) [#870](https://github.com/todoist/todoist-mcp/issues/870) [#846](https://github.com/todoist/todoist-mcp/issues/846) [#854](https://github.com/todoist/todoist-mcp/issues/854)
+
 ## [26.4.3](https://github.com/todoist/todoist-mcp/compare/v26.4.2...v26.4.3) (2026-12-28)
 
 ### Bug Fixes
