@@ -78,6 +78,7 @@ describe(`${USER_INFO} tool`, () => {
                 fullName: 'Test User',
                 email: 'test@example.com',
                 timezone: 'Europe/Madrid',
+                lang: 'en',
                 startDay: 1,
                 startDayName: 'Monday',
                 completedToday: 12,
@@ -147,20 +148,27 @@ describe(`${USER_INFO} tool`, () => {
         )
     })
 
+    // Todoist writes regional variants with an underscore, which the tool passes on as it is.
+    it.each(['en', 'pt_BR', 'zh_TW'])('should return the user’s language, %s', async (lang) => {
+        mockTodoistApi.getUser.mockResolvedValue(createMockUser({ lang }))
+
+        const { structuredContent } = await userInfo.execute({}, mockTodoistApi)
+
+        expect(structuredContent.lang).toBe(lang)
+    })
+
     // Clients cache the tool list for up to an hour and reject a result carrying a field their
-    // cached output schema doesn't declare, so the schema declares `lang` a release before the
-    // tool returns it.
+    // cached output schema doesn't declare, so the schema declared `lang` a release before the
+    // tool returned it.
     it('should advertise an output schema that accepts the user’s language', async () => {
         const tools = await listAdvertisedTools(getMcpServer({ token: 'test-token' }))
         const schema = tools.find((tool) => tool.name === USER_INFO)?.outputSchema
-        mockTodoistApi.getUser.mockResolvedValue(createMockUser())
+        mockTodoistApi.getUser.mockResolvedValue(createMockUser({ lang: 'pt_BR' }))
         const { structuredContent } = await userInfo.execute({}, mockTodoistApi)
 
         expect(schema).toBeDefined()
-        const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})({
-            ...structuredContent,
-            lang: 'pt_BR',
-        })
+        const check = new AjvJsonSchemaValidator().getValidator(schema ?? {})(structuredContent)
+        expect(structuredContent.lang).toBe('pt_BR')
         expect(check).toEqual(expect.objectContaining({ valid: true, errorMessage: undefined }))
     })
 
