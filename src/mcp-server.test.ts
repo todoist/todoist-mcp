@@ -7,6 +7,7 @@ import { type Features, getMcpServer } from './mcp-server.js'
 import { ApiLimits } from './utils/constants.js'
 import {
     createMockApiResponse,
+    createMockDue,
     createMockProject,
     createMockSection,
     createMockTask,
@@ -448,6 +449,53 @@ describe('tool results over MCP', () => {
         expect(result.content).toEqual([
             { type: 'text', text: JSON.stringify(result.structuredContent) },
         ])
+    })
+
+    it.each([
+        { name: 'update-tasks', changes: { description: 'Saved description' } },
+        { name: 'reschedule-tasks', changes: { date: '2026-12-31T10:00:00' } },
+    ])('sends $name duration warnings in both MCP result forms', async ({ name, changes }) => {
+        const stored = createMockTask({
+            id: 'duration-task',
+            description: 'Saved description',
+            due: createMockDue('2026-12-31T10:00:00'),
+            duration: { amount: 60, unit: 'minute' },
+        })
+        vi.spyOn(TodoistApi.prototype, 'updateTask').mockResolvedValue(stored)
+        vi.spyOn(TodoistApi.prototype, 'getTask').mockResolvedValue(stored)
+        vi.spyOn(TodoistApi.prototype, 'sync').mockImplementation(async ({ commands = [] }) => ({
+            syncStatus: Object.fromEntries(commands.map(({ uuid }) => [uuid, 'ok' as const])),
+        }))
+        const getUser = vi.spyOn(TodoistApi.prototype, 'getUser').mockResolvedValue(createMockUser())
+
+        const [warned, withoutDuration] = await withClient(async (client) => {
+            const { tools } = await client.listTools()
+            const advertised = tools.find((tool) => tool.name === name)?.outputSchema
+            expect(advertised?.properties).toHaveProperty('notes')
+            expect(advertised?.required ?? []).not.toContain('notes')
+            const warned = await client.callTool({
+                name,
+                arguments: { tasks: [{ id: 'duration-task', ...changes, duration: '2h' }] },
+            })
+            const withoutDuration = await client.callTool({
+                name,
+                arguments: { tasks: [{ id: 'duration-task', ...changes }] },
+            })
+            return [warned, withoutDuration] as const
+        })
+
+        expect(warned.isError).toBeFalsy()
+        expect(warned.structuredContent).toMatchObject({
+            tasks: [{ id: 'duration-task', duration: '1h' }],
+            failures: [],
+            notes: [expect.stringContaining('Task durations require Todoist Pro or Business')],
+        })
+        expect(warned.content).toEqual([
+            { type: 'text', text: JSON.stringify(warned.structuredContent) },
+        ])
+        expect(withoutDuration.isError).toBeFalsy()
+        expect(withoutDuration.structuredContent).not.toHaveProperty('notes')
+        expect(getUser).toHaveBeenCalledTimes(1)
     })
 
     it('sends section archive states after the JSON accepted by clients with cached schemas', async () => {

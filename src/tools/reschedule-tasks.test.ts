@@ -1,11 +1,12 @@
 import { type TodoistApi, TodoistSyncError } from '@todoist/sdk'
 import { type Mocked, vi } from 'vitest'
-import { createMockTask } from '../utils/test-helpers.js'
+import { createMockTask, createMockUser } from '../utils/test-helpers.js'
 import { ToolNames } from '../utils/tool-names.js'
 import { buildRescheduleDate, rescheduleTasks } from './reschedule-tasks.js'
 
 const mockTodoistApi = {
     getTask: vi.fn(),
+    getUser: vi.fn(),
     sync: vi.fn(),
 } as unknown as Mocked<TodoistApi>
 
@@ -14,6 +15,7 @@ const { RESCHEDULE_TASKS } = ToolNames
 describe(`${RESCHEDULE_TASKS} tool`, () => {
     beforeEach(() => {
         vi.clearAllMocks()
+        mockTodoistApi.getUser.mockResolvedValue(createMockUser())
         // Todoist reports each applied command as 'ok' under its uuid.
         mockTodoistApi.sync.mockImplementation(async ({ commands }) => ({
             syncStatus: Object.fromEntries(
@@ -366,9 +368,9 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                 {
                     tasks: [
                         { id: 'skipped', date: '2026-03-20' },
-                        { id: 'task-1', date: '2026-03-20' },
-                        { id: 'task-2', date: '2026-03-20' },
-                        { id: 'task-3', date: '2026-03-20' },
+                        { id: 'task-1', date: '2026-03-20', duration: '1h' },
+                        { id: 'task-2', date: '2026-03-20', duration: '2h' },
+                        { id: 'task-3', date: '2026-03-20', duration: '3h' },
                     ],
                 },
                 mockTodoistApi,
@@ -384,6 +386,10 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                     ],
                 }),
             )
+            expect(result.structuredContent.notes).toEqual([
+                expect.stringContaining('Task task-2: the requested duration of 2h was not saved'),
+            ])
+            expect(mockTodoistApi.getUser).toHaveBeenCalledTimes(1)
         })
 
         it('reports the tasks it could not read back, keeping the ones it could', async () => {
@@ -400,7 +406,7 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                     {
                         tasks: [
                             { id: 'task-1', date: '2026-03-20' },
-                            { id: 'task-2', date: '2026-03-20' },
+                            { id: 'task-2', date: '2026-03-20', duration: '2h' },
                         ],
                     },
                     mockTodoistApi,
@@ -415,7 +421,12 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                 )
                 expect(result.structuredContent.notes).toEqual([
                     expect.stringMatching(/^Could not read back task-2: .*Connection reset/),
+                    expect.stringContaining('Could not verify the requested duration for task-2'),
                 ])
+                expect(result.structuredContent.notes?.[1]).toContain(
+                    'do not retry the whole reschedule',
+                )
+                expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
                 expect(consoleErrorSpy).toHaveBeenCalledWith('reschedule-tasks: read-back failed', {
                     updated: 2,
                     unread: 1,
@@ -548,6 +559,8 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
 
             // Verify getTask called twice: once for reading, once for re-fetch
             expect(mockTodoistApi.getTask).toHaveBeenCalledTimes(2)
+            expect(result.structuredContent.notes).toBeUndefined()
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
         })
     })
 
@@ -561,9 +574,11 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                     isRecurring: true,
                 },
             })
-            mockTodoistApi.getTask.mockResolvedValue(task)
+            mockTodoistApi.getTask
+                .mockResolvedValueOnce(task)
+                .mockResolvedValueOnce({ ...task, duration: { amount: 15, unit: 'minute' } })
 
-            await rescheduleTasks.execute(
+            const result = await rescheduleTasks.execute(
                 { tasks: [{ id: 'task-1', date: '2026-10-29T10:00:00', duration: '15m' }] },
                 mockTodoistApi,
             )
@@ -584,6 +599,9 @@ describe(`${RESCHEDULE_TASKS} tool`, () => {
                     }),
                 ],
             })
+            expect(result.structuredContent.tasks[0]?.duration).toBe('15m')
+            expect(result.structuredContent.notes).toBeUndefined()
+            expect(mockTodoistApi.getUser).not.toHaveBeenCalled()
         })
 
         it('rejects an invalid duration before any request', async () => {
