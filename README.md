@@ -135,6 +135,21 @@ The assistant can read and change your Todoist tasks and projects. Revoke access
 }
 ```
 
+#### Agent Foundation (a13n)
+
+[Agent Foundation (a13n)](https://a13n.dev/integrations/#todoist) includes Todoist as a built-in remote MCP preset using OAuth DCR:
+
+```yaml
+schema_version: "2"
+kind: mcp_server
+id: mcp-todoist
+name: Todoist
+transport:
+  url: https://ai.todoist.net/mcp
+  oauth:
+    registration: dcr
+```
+
 #### Other MCP Clients
 
 ```bash
